@@ -10,7 +10,7 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T0.5 EAS development build configured for Android. AC: dev build installs on a device.
 
 ## M1: Design system (STOP for review after)
-- [ ] T1.1 `src/theme/`: colors, moodPalette, heatmapPalette, typography, spacing, radii, motion, theme + `useTheme()` (light/dark). AC: values match docs/design/DESIGN_TOKENS.md.
+- [x] T1.1 `src/theme/`: colors, moodPalette, heatmapPalette, typography, spacing, radii, motion, theme + `useTheme()` (light/dark). AC: values match docs/design/DESIGN_TOKENS.md.
 - [ ] T1.2 Fonts (Inter, Lora) bundled with expo-font. AC: no network font loading.
 - [ ] T1.3 Shared components in `src/components/`: MoodChip, MoodDot, CalendarDayCell, HeatmapCell, MemoryCard, PrimaryButton, SecondaryButton, EmptyState, SectionHeader, AppBottomSheet, StreakPill (ContributorBadge deferred to V2). AC: each supports light/dark and 2.0x text.
 - [ ] T1.4 Dev-only Design Gallery route `app/(dev)/gallery.tsx` showing every token and component at 1.0x and 2.0x. AC: reviewed by developer.

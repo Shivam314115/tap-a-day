@@ -1,4 +1,16 @@
-export const colors = {
+export interface ThemeColors {
+  background: string;
+  surface: string;
+  surfaceVariant: string;
+  onSurface: string;
+  onSurfaceMuted: string;
+  outline: string;
+  primary: string;
+  onPrimary: string;
+  danger: string;
+}
+
+export const colors: { light: ThemeColors; dark: ThemeColors } = {
   light: {
     background: '#FBF8F3',
     surface: '#FFFFFF',
@@ -22,5 +34,3 @@ export const colors = {
     danger: '#E07A6A',
   },
 } as const;
-
-export type ThemeColors = typeof colors.light;
