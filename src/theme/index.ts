@@ -7,3 +7,4 @@ export * from './radii';
 export * from './motion';
 export * from './theme';
 export * from './useTheme';
+export * from './fonts';
