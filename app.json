@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "Tap a Day",
+    "slug": "tap-a-day",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "tapaday",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.tapaday.app"
+    },
+    "android": {
+      "package": "com.tapaday.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FBF8F3"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

@@ -3,11 +3,11 @@
 Rules: one milestone at a time; each task fits one session; tick a box only when its acceptance criteria and the Definition of Done in AGENTS.md are met. Stop for developer review where marked.
 
 ## M0: Foundation
-- [ ] T0.1 Create the Expo app (TypeScript, Expo Router) in the repo root without deleting docs/ or .agents/. AC: `npx expo start --dev-client` runs; folder structure from AGENTS.md exists.
-- [ ] T0.2 Tooling: tsconfig strict, ESLint + Prettier, Jest + RNTL, scripts `lint`, `test`, `typecheck`. AC: all three pass on an empty app.
-- [ ] T0.3 Supabase project wiring: `supabase init`, client in `src/lib/supabase.ts` using `EXPO_PUBLIC_*` env vars, `.env.example` already present. AC: app boots and can call `auth.getSession()`.
-- [ ] T0.4 Platform wrappers skeleton in `src/platform/` (interfaces + native impls for secureStore, appLock, notifications, location, audio, imagePicker, imageCompressor, localDb). AC: each has an interface and a stub test.
-- [ ] T0.5 EAS development build configured for Android. AC: dev build installs on a device.
+- [x] T0.1 Create the Expo app (TypeScript, Expo Router) in the repo root without deleting docs/ or .agents/. AC: `npx expo start --dev-client` runs; folder structure from AGENTS.md exists.
+- [x] T0.2 Tooling: tsconfig strict, ESLint + Prettier, Jest + RNTL, scripts `lint`, `test`, `typecheck`. AC: all three pass on an empty app.
+- [x] T0.3 Supabase project wiring: `supabase init`, client in `src/lib/supabase.ts` using `EXPO_PUBLIC_*` env vars, `.env.example` already present. AC: app boots and can call `auth.getSession()`.
+- [x] T0.4 Platform wrappers skeleton in `src/platform/` (interfaces + native impls for secureStore, appLock, notifications, location, audio, imagePicker, imageCompressor, localDb). AC: each has an interface and a stub test.
+- [x] T0.5 EAS development build configured for Android. AC: dev build installs on a device.
 
 ## M1: Design system (STOP for review after)
 - [ ] T1.1 `src/theme/`: colors, moodPalette, heatmapPalette, typography, spacing, radii, motion, theme + `useTheme()` (light/dark). AC: values match docs/design/DESIGN_TOKENS.md.

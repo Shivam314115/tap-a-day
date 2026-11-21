@@ -19,6 +19,17 @@
 | D14 | Reminder time consolidated into `notification_prefs.preferred_time` | Eliminate dual-write redundancy across profiles and notification_prefs |
 | D15 | Offline forgot-PIN requires network to re-authenticate with Supabase | Prevents local PIN bypass without verified credentials |
 | D16 | Static English prompt bank in `src/config/prompts.ts` for V1 | 10-15 prompts per interest without external dependency |
+| D17 | Native capability wrappers in `src/platform/` with TypeScript interfaces | Ensures platform independence; screens/repositories import interfaces only |
+
+### Platform Wrappers Architecture Notes (D17)
+- **`secureStore`**: Powered by `expo-secure-store` on Android (Keystore) and iOS (Keychain). Fallback: in-memory / session store for test/web.
+- **`appLock`**: Powered by `expo-local-authentication` on Android (BiometricPrompt) and iOS (LocalAuthentication). Fallback: PIN entry.
+- **`notifications`**: Powered by `expo-notifications` for single daily local scheduling. Fallback: no-op on platforms without notification support.
+- **`location`**: Powered by `expo-location` for GPS coordinates and reverse geocoding. Fallback: manual location text entry without requiring permissions.
+- **`audio`**: Powered by `expo-audio` for recording voice notes and playback. Fallback: web audio/mock for test environments.
+- **`imagePicker`**: Powered by `expo-image-picker` for photo gallery and camera capture. Fallback: standard file picker.
+- **`imageCompressor`**: Powered by `expo-image-manipulator` for local compression before queueing upload. Fallback: pass-through with metadata calculation.
+- **`localDb`**: Powered by `expo-sqlite` for offline draft storage and cache. Fallback: in-memory mock for tests.
 
 ## Open questions (developer to decide; agent must not guess)
 1. Plus and Family exact limits: photo storage, video length, voice length, Free shared-memory cap.
