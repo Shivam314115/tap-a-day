@@ -5,4 +5,4 @@ Add an entry whenever a bug, wrong assumption or repeated mistake costs time. Re
 Format:
 - Date | Area | What went wrong | Root cause | Fix / rule to follow next time
 
-(No entries yet.)
+- 2026-11-22 | Testing (RNTL v14 + React 19) | `render(<Component />)` threw `getByText is not a function` when called synchronously | In RNTL v14 with React 19, `render` is asynchronous and returns a Promise | Always `await render(...)` in component tests.
