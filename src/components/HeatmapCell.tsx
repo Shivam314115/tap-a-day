@@ -1,0 +1,54 @@
+import React from 'react';
+import { Pressable, StyleSheet, ViewStyle } from 'react-native';
+import { useTheme, HeatmapLevel, getHeatmapLevel } from '@/src/theme';
+
+export interface HeatmapCellProps {
+  dateString: string;
+  itemCount: number;
+  level?: HeatmapLevel;
+  size?: number;
+  onPress?: () => void;
+  onLongPress?: () => void;
+  style?: ViewStyle;
+}
+
+export function HeatmapCell({
+  dateString,
+  itemCount,
+  level,
+  size = 14,
+  onPress,
+  onLongPress,
+  style,
+}: HeatmapCellProps) {
+  const theme = useTheme();
+  const effectiveLevel = level !== undefined ? level : getHeatmapLevel(itemCount);
+  const cellColor = theme.heatmap[effectiveLevel];
+
+  return (
+    <Pressable
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={`${dateString}, ${itemCount} items`}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      style={({ pressed }) => [
+        styles.cell,
+        {
+          width: size,
+          height: size,
+          borderRadius: theme.radii.heatmapCell,
+          backgroundColor: cellColor,
+          opacity: pressed ? 0.7 : 1,
+        },
+        style,
+      ]}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  cell: {
+    margin: 1,
+  },
+});
