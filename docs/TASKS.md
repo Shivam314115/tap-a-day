@@ -14,7 +14,7 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T1.2 Fonts (Inter, Lora) bundled with expo-font. AC: no network font loading.
 - [x] T1.3 Shared components in `src/components/`: MoodChip, MoodDot, CalendarDayCell, HeatmapCell, MemoryCard, PrimaryButton, SecondaryButton, EmptyState, SectionHeader, AppBottomSheet, StreakPill (ContributorBadge deferred to V2). AC: each supports light/dark and 2.0x text.
 - [x] T1.4 Dev-only Design Gallery route `app/(dev)/gallery.tsx` showing every token and component at 1.0x and 2.0x. AC: reviewed by developer.
-- [ ] T1.5 Theme test/lint rule failing on hex literals outside `src/theme/`. AC: rule fails on a deliberate violation.
+- [x] T1.5 Theme test/lint rule failing on hex literals outside `src/theme/`. AC: rule fails on a deliberate violation.
 - [ ] T1.6 Contrast check script for text on every mood fill in both themes; fix foregrounds; log results in DECISIONS.md. AC: all pairs at least 4.5:1.
 
 ## M2: Database and security
