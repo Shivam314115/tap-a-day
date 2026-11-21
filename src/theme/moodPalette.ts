@@ -70,14 +70,14 @@ export const moodPalette: Record<MoodType, MoodToken> = {
     label: 'Anxious',
     glyph: 'swirl',
     light: { fill: '#AE92CF', foreground: '#1E1B18' },
-    dark: { fill: '#9577BA', foreground: '#FFFFFF' },
+    dark: { fill: '#9577BA', foreground: '#121110' },
   },
   loved: {
     id: 'loved',
     label: 'Loved',
     glyph: 'heart',
     light: { fill: '#EC7B97', foreground: '#1E1B18' },
-    dark: { fill: '#D9627F', foreground: '#FFFFFF' },
+    dark: { fill: '#D9627F', foreground: '#121110' },
   },
 } as const;
 

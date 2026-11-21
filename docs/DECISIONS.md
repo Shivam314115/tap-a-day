@@ -20,6 +20,7 @@
 | D15 | Offline forgot-PIN requires network to re-authenticate with Supabase | Prevents local PIN bypass without verified credentials |
 | D16 | Static English prompt bank in `src/config/prompts.ts` for V1 | 10-15 prompts per interest without external dependency |
 | D17 | Native capability wrappers in `src/platform/` with TypeScript interfaces | Ensures platform independence; screens/repositories import interfaces only |
+| D18 | Mood foregrounds adjusted for WCAG AA compliance (>= 4.5:1) | Dark-mode anxious and loved foreground set to #121110 to achieve 5.05:1 and 5.39:1 |
 
 ### Platform Wrappers Architecture Notes (D17)
 - **`secureStore`**: Powered by `expo-secure-store` on Android (Keystore) and iOS (Keychain). Fallback: in-memory / session store for test/web.
@@ -30,6 +31,26 @@
 - **`imagePicker`**: Powered by `expo-image-picker` for photo gallery and camera capture. Fallback: standard file picker.
 - **`imageCompressor`**: Powered by `expo-image-manipulator` for local compression before queueing upload. Fallback: pass-through with metadata calculation.
 - **`localDb`**: Powered by `expo-sqlite` for offline draft storage and cache. Fallback: in-memory mock for tests.
+
+### Mood Contrast Verification Results (T1.6)
+| Mood | Theme | Fill | Foreground | Contrast Ratio | WCAG AA Status |
+|---|---|---|---|---|---|
+| Happy | Light | #F6C453 | #1E1B18 | 10.56:1 | PASS |
+| Happy | Dark | #E0AE3C | #121110 | 9.24:1 | PASS |
+| Calm | Light | #7CBFCF | #1E1B18 | 8.33:1 | PASS |
+| Calm | Dark | #5AA3B4 | #121110 | 6.59:1 | PASS |
+| Excited | Light | #F28B5B | #1E1B18 | 7.04:1 | PASS |
+| Excited | Dark | #E0703F | #121110 | 5.89:1 | PASS |
+| Grateful | Light | #8DC48A | #1E1B18 | 8.48:1 | PASS |
+| Grateful | Dark | #6FAE6C | #121110 | 7.14:1 | PASS |
+| Tired | Light | #A4A8BC | #1E1B18 | 7.27:1 | PASS |
+| Tired | Dark | #868AA0 | #121110 | 5.53:1 | PASS |
+| Sad | Light | #6A8CC0 | #1E1B18 | 5.00:1 | PASS |
+| Sad | Dark | #5675AB | #FFFFFF | 4.64:1 | PASS |
+| Anxious | Light | #AE92CF | #1E1B18 | 6.38:1 | PASS |
+| Anxious | Dark | #9577BA | #121110 | 5.05:1 | PASS (Adjusted from #FFFFFF) |
+| Loved | Light | #EC7B97 | #1E1B18 | 6.40:1 | PASS |
+| Loved | Dark | #D9627F | #121110 | 5.39:1 | PASS (Adjusted from #FFFFFF) |
 
 ## Open questions (developer to decide; agent must not guess)
 1. Plus and Family exact limits: photo storage, video length, voice length, Free shared-memory cap.
