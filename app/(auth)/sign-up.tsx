@@ -49,6 +49,12 @@ export default function SignUpScreen() {
       setSubmitting(false);
       if (error) {
         setLocalError(error.message);
+        if (
+          error.message.toLowerCase().includes('already exists') ||
+          error.message.toLowerCase().includes('already registered')
+        ) {
+          setIsSignUp(false);
+        }
       } else {
         router.replace('/(onboarding)/interests' as any);
       }

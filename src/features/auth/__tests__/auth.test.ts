@@ -117,6 +117,18 @@ describe('Auth Repository & Store (T3.1)', () => {
       expect(result.data).toEqual(mockUser);
     });
 
+    it('signUpWithPassword returns error if user already exists (identities is empty array)', async () => {
+      jest.spyOn(supabase.auth, 'signUp').mockResolvedValue({
+        data: { user: { ...mockUser, identities: [] }, session: null },
+        error: null,
+      });
+
+      const result = await authRepository.signUpWithPassword('test@example.com', 'secret123');
+
+      expect(result.data).toBeNull();
+      expect(result.error?.message).toContain('An account with this email already exists');
+    });
+
     it('signInWithPassword delegates to supabase auth.signInWithPassword', async () => {
       const spy = jest.spyOn(supabase.auth, 'signInWithPassword').mockResolvedValue({
         data: { user: mockUser, session: mockSession },

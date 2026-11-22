@@ -1,7 +1,7 @@
 import { supabase } from '@/src/lib/supabase';
 import { Session, User } from '@supabase/supabase-js';
 import * as WebBrowser from 'expo-web-browser';
-import * as Linking from 'expo-linking';
+import { makeRedirectUri } from 'expo-auth-session';
 import { useAuthStore } from './authStore';
 
 try {
@@ -132,6 +132,15 @@ export const authRepository = {
       if (error) {
         return { data: null, error: new Error(error.message) };
       }
+      if (data?.user) {
+        // When email enumeration protection is on, existing users return with empty identities array
+        if (Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          return {
+            data: null,
+            error: new Error('An account with this email already exists. Please log in instead.'),
+          };
+        }
+      }
       return { data: data.user, error: null };
     } catch (err: unknown) {
       return {
@@ -216,13 +225,14 @@ export const authRepository = {
    */
   async signInWithGoogle(): Promise<AuthResponse<{ url: string | null; session?: Session | null }>> {
     try {
-      // Dynamic redirect URL:
-      // - In Expo Go: resolves to exp://<ip>:8081/--/auth/callback
-      // - In Standalone APK / Dev Client: resolves to tapaday://auth/callback
-      // - On Web: resolves to http://localhost:8081/auth/callback
-      const redirectUrl = Linking.createURL
-        ? Linking.createURL('auth/callback')
-        : 'tapaday://auth/callback';
+      // makeRedirectUri generates the correct URI across environments:
+      // - Expo Go: exp://<ip>:8081/--/auth/callback
+      // - Standalone APK: tapaday://auth/callback
+      // - Web: http://localhost:8081/auth/callback
+      const redirectUrl = makeRedirectUri({
+        scheme: 'tapaday',
+        path: 'auth/callback',
+      });
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
