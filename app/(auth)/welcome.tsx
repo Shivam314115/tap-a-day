@@ -3,11 +3,29 @@ import { StyleSheet, Text, View, ScrollView } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
 import { PrimaryButton, SecondaryButton } from '@/src/components';
+import { useAuthStore } from '@/src/features/auth';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function WelcomeScreen() {
   const router = useRouter();
   const theme = useTheme();
+
+  const handleGuestLogin = () => {
+    useAuthStore.getState().setSession({
+      access_token: 'demo-token',
+      refresh_token: 'demo-refresh',
+      expires_in: 3600,
+      token_type: 'bearer',
+      user: {
+        id: 'test-user-id',
+        app_metadata: {},
+        user_metadata: { name: 'Guest Explorer' },
+        aud: 'authenticated',
+        created_at: new Date().toISOString(),
+      },
+    } as any);
+    router.replace('/(tabs)/home' as any);
+  };
 
   return (
     <ScrollView
@@ -91,6 +109,14 @@ export default function WelcomeScreen() {
             title="I already have an account"
             onPress={() => router.push('/(auth)/sign-up?mode=login' as any)}
             accessibilityLabel="Log in to existing account"
+          />
+
+          <View style={{ height: theme.spacing.md }} />
+
+          <SecondaryButton
+            title="Quick Test (Demo / Guest Mode)"
+            onPress={handleGuestLogin}
+            accessibilityLabel="Quick test in demo mode without login"
           />
         </View>
       </View>
