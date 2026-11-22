@@ -1,11 +1,25 @@
 import { StyleSheet, Text, View } from 'react-native';
-import { colors } from '@/src/theme';
+import { useRouter } from 'expo-router';
+import { useTheme } from '@/src/theme';
+import { PrimaryButton } from '@/src/components/PrimaryButton';
 
 export default function IndexScreen() {
+  const router = useRouter();
+  const theme = useTheme();
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Tap a Day</Text>
-      <Text style={styles.subtitle}>Tap a day. Relive it.</Text>
+    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <Text style={[styles.title, { color: theme.colors.onSurface }]}>Tap a Day</Text>
+      <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
+        Tap a day. Relive it.
+      </Text>
+      <View style={styles.buttonWrapper}>
+        <PrimaryButton
+          title="Explore Design Gallery"
+          onPress={() => router.push('/(dev)/gallery')}
+          accessibilityLabel="Explore Design Gallery"
+        />
+      </View>
     </View>
   );
 }
@@ -15,16 +29,21 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: colors.light.background,
+    padding: 24,
   },
   title: {
-    fontSize: 24,
+    fontSize: 28,
+    fontFamily: 'Inter_700Bold',
     fontWeight: 'bold',
-    color: colors.light.onSurface,
   },
   subtitle: {
     fontSize: 16,
-    color: colors.light.onSurfaceMuted,
+    fontFamily: 'Inter_400Regular',
     marginTop: 8,
+  },
+  buttonWrapper: {
+    marginTop: 32,
+    width: '100%',
+    maxWidth: 280,
   },
 });
