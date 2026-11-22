@@ -27,16 +27,24 @@ export default function LockSetupScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
+    let isMounted = true;
     async function checkHardware() {
       try {
         const hardware = await appLock.hasHardwareAsync();
         const enrolled = await appLock.isEnrolledAsync();
-        setHasBiometrics(hardware && enrolled);
+        if (isMounted) {
+          setHasBiometrics(hardware && enrolled);
+        }
       } catch {
-        setHasBiometrics(false);
+        if (isMounted) {
+          setHasBiometrics(false);
+        }
       }
     }
     void checkHardware();
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   const handleSave = async () => {
