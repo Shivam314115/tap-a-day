@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { useTheme, MoodType } from '@/src/theme';
-import { MoodChip } from '@/src/components';
+import { MoodChip, VoiceNoteCard } from '@/src/components';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -57,7 +57,10 @@ export default function DayScreen() {
 
         // Request signed URLs for synced media items that don't have a local uri
         for (const item of loadedItems) {
-          if (item.item_type === 'photo' && item.media_path) {
+          if (
+            (item.item_type === 'photo' || item.item_type === 'voice') &&
+            item.media_path
+          ) {
             if (!item.media_path.startsWith('file://')) {
               void (async () => {
                 const { signedUrl } = await createMediaSignedUrl(
@@ -107,6 +110,7 @@ export default function DayScreen() {
   };
 
   const photoItems = items.filter((i) => i.item_type === 'photo');
+  const voiceItems = items.filter((i) => i.item_type === 'voice');
   const textItems = items.filter((i) => i.item_type === 'text');
 
   const formattedDate = format(parseISO(dateStr), 'EEEE, MMMM d, yyyy');
@@ -276,6 +280,44 @@ export default function DayScreen() {
                   ]}
                 >
                   Add Photo
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Record Voice"
+                style={({ pressed }) => [
+                  styles.secondaryButton,
+                  {
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.full,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+                onPress={() =>
+                  router.push({
+                    pathname: '/voice' as any,
+                    params: { date: dateStr },
+                  })
+                }
+              >
+                <Ionicons
+                  name="mic-outline"
+                  size={18}
+                  color={theme.colors.onSurface}
+                  style={styles.buttonIcon}
+                />
+                <Text
+                  style={[
+                    styles.secondaryButtonText,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: 'Inter_600SemiBold',
+                    },
+                  ]}
+                >
+                  Voice
                 </Text>
               </Pressable>
             </View>
@@ -508,6 +550,44 @@ export default function DayScreen() {
               </View>
             )}
 
+            {/* Voice Notes Section (M6) */}
+            {voiceItems.length > 0 && (
+              <View style={styles.voiceSection}>
+                <Text
+                  style={[
+                    styles.sectionHeading,
+                    { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+                  ]}
+                >
+                  Voice Notes
+                </Text>
+                <View style={styles.voiceList}>
+                  {voiceItems.map((item) => {
+                    const upload = uploads.find((u) => u.item_id === item.id);
+                    const audioSourceUri =
+                      item.media_path?.startsWith('file://')
+                        ? item.media_path
+                        : upload?.local_uri ||
+                          signedUrls[item.id] ||
+                          item.media_path;
+
+                    return (
+                      <VoiceNoteCard
+                        key={item.id}
+                        uri={audioSourceUri || ''}
+                        durationSec={item.duration_sec || 15}
+                        caption={item.text_content}
+                        uploadStatus={upload?.status || 'synced'}
+                        onRetryUpload={
+                          upload ? () => handleRetryUpload(upload.id) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
             {/* Add More Section */}
             <View style={styles.addMoreRow}>
               <Pressable
@@ -545,6 +625,44 @@ export default function DayScreen() {
                   ]}
                 >
                   Add Photo
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Record Voice note for this day"
+                style={({ pressed }) => [
+                  styles.addMoreButton,
+                  {
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.full,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+                onPress={() =>
+                  router.push({
+                    pathname: '/voice' as any,
+                    params: { date: dateStr },
+                  })
+                }
+              >
+                <Ionicons
+                  name="mic-outline"
+                  size={16}
+                  color={theme.colors.onSurface}
+                  style={styles.buttonIcon}
+                />
+                <Text
+                  style={[
+                    styles.addMoreText,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: 'Inter_600SemiBold',
+                    },
+                  ]}
+                >
+                  Voice
                 </Text>
               </Pressable>
 
@@ -751,6 +869,13 @@ const styles = StyleSheet.create({
   },
   gallerySection: {
     marginTop: 8,
+    gap: 12,
+  },
+  voiceSection: {
+    marginTop: 8,
+    gap: 12,
+  },
+  voiceList: {
     gap: 12,
   },
   sectionHeading: {

@@ -113,3 +113,93 @@ jest.mock('expo-image-manipulator', () => ({
     height: 1080,
   })),
 }));
+
+// Mock expo-audio
+class MockAudioPlayer {
+  constructor(source) {
+    this.source = source;
+    this.playing = false;
+    this.currentTime = 0;
+    this.duration = 15;
+    this.listeners = new Map();
+  }
+  play() {
+    this.playing = true;
+    this.emitStatus();
+  }
+  pause() {
+    this.playing = false;
+    this.emitStatus();
+  }
+  seekTo(seconds) {
+    this.currentTime = seconds;
+    this.emitStatus();
+  }
+  remove() {
+    this.playing = false;
+  }
+  addListener(event, cb) {
+    if (!this.listeners.has(event)) {
+      this.listeners.set(event, new Set());
+    }
+    this.listeners.get(event).add(cb);
+    return {
+      remove: () => {
+        this.listeners.get(event)?.delete(cb);
+      },
+    };
+  }
+  emitStatus() {
+    const listeners = this.listeners.get('playbackStatusUpdate');
+    if (listeners) {
+      listeners.forEach((cb) =>
+        cb({
+          playing: this.playing,
+          currentTime: this.currentTime,
+          duration: this.duration,
+          isLoaded: true,
+          isBuffering: false,
+        }),
+      );
+    }
+  }
+}
+
+class MockAudioRecorder {
+  constructor(options) {
+    this.options = options;
+    this.isRecording = false;
+    this.currentTime = 0;
+    this.uri = 'file:///mock/recording.m4a';
+    this.listeners = new Map();
+  }
+  async prepareToRecordAsync() {}
+  record() {
+    this.isRecording = true;
+  }
+  pause() {
+    this.isRecording = false;
+  }
+  async stop() {
+    this.isRecording = false;
+  }
+  getStatus() {
+    return {
+      isRecording: this.isRecording,
+      durationMillis: this.currentTime * 1000,
+    };
+  }
+}
+
+jest.mock('expo-audio', () => ({
+  requestRecordingPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+  getRecordingPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+  setAudioModeAsync: jest.fn(async () => {}),
+  setIsAudioActiveAsync: jest.fn(async () => {}),
+  createAudioPlayer: jest.fn((source) => new MockAudioPlayer(source)),
+  AudioRecorder: MockAudioRecorder,
+  RecordingPresets: {
+    HIGH_QUALITY: { extension: '.m4a' },
+    LOW_QUALITY: { extension: '.m4a' },
+  },
+}));

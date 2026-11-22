@@ -17,7 +17,7 @@ import {
 } from '@/src/platform/imageCompressor';
 import { INetworkService, networkService } from '@/src/platform/network';
 import { buildMediaStoragePath, uploadMediaFile } from '@/src/lib/storage';
-import { canAddPhoto, PlanType } from '@/src/config/plans';
+import { canAddPhoto, canAddVoice, PlanType } from '@/src/config/plans';
 
 export interface QueuePhotoInput {
   ownerId: string;
@@ -33,6 +33,23 @@ export interface QueuePhotoResult {
   uploadId?: string;
   storagePath?: string;
   localUri?: string;
+  error?: string;
+}
+
+export interface QueueVoiceInput {
+  ownerId: string;
+  memoryId: string;
+  uri: string;
+  durationSec: number;
+  caption?: string | null;
+  plan?: PlanType;
+}
+
+export interface QueueVoiceResult {
+  success: boolean;
+  itemId?: string;
+  uploadId?: string;
+  storagePath?: string;
   error?: string;
 }
 
@@ -193,6 +210,65 @@ export class PhotoUploadQueue {
     };
   }
 
+  async queueVoiceNote(input: QueueVoiceInput): Promise<QueueVoiceResult> {
+    const { ownerId, memoryId, uri, durationSec, caption, plan = 'free' } = input;
+
+    // 1. Quota check against plans.ts (Free: 3 mins)
+    const check = canAddVoice(plan, durationSec);
+    if (!check.allowed) {
+      return {
+        success: false,
+        error: check.gentleMessage,
+      };
+    }
+
+    const itemId = `item_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const storagePath = buildMediaStoragePath(ownerId, memoryId, itemId, 'm4a');
+    const now = new Date().toISOString();
+    const sizeBytes = Math.round(durationSec * 16 * 1024);
+
+    // 2. Save local memory item
+    await this.localMemoryRepo.saveItem({
+      id: itemId,
+      memory_id: memoryId,
+      item_type: 'voice',
+      text_content: caption?.trim() || null,
+      media_path: uri,
+      latitude: null,
+      longitude: null,
+      place_name: null,
+      order_index: 0,
+      sync_status: 'pending_insert',
+      created_at: now,
+      updated_at: now,
+    });
+
+    // 3. Save upload record
+    const uploadId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    await this.uploadRepo.insertUpload({
+      id: uploadId,
+      item_id: itemId,
+      memory_id: memoryId,
+      local_uri: uri,
+      storage_path: storagePath,
+      status: 'pending',
+      size_bytes: sizeBytes,
+      error: null,
+      created_at: now,
+      updated_at: now,
+    });
+
+    this.notify();
+    void this.processQueue();
+
+    return {
+      success: true,
+      itemId,
+      uploadId,
+      storagePath,
+    };
+  }
+
   async retryUpload(uploadId: string): Promise<void> {
     const upload = await this.uploadRepo.getUploadById(uploadId);
     if (!upload) return;
@@ -253,6 +329,10 @@ export class PhotoUploadQueue {
             );
             const thisItem = item.find((i) => i.id === upload.item_id);
 
+            const itemType =
+              thisItem?.item_type ||
+              (upload.storage_path.endsWith('.m4a') ? 'voice' : 'photo');
+
             await this.syncQueueRepo.enqueue({
               entity_type: 'memory_item',
               entity_id: upload.item_id,
@@ -260,7 +340,7 @@ export class PhotoUploadQueue {
               payload: JSON.stringify({
                 id: upload.item_id,
                 memory_id: upload.memory_id,
-                item_type: 'photo',
+                item_type: itemType,
                 storage_path: upload.storage_path,
                 text_content: thisItem?.text_content ?? null,
                 caption: thisItem?.text_content ?? null,

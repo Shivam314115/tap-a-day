@@ -90,6 +90,21 @@ describe('DayScreen (T5.2)', () => {
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       },
+      {
+        id: 'item-voice',
+        memory_id: 'mem-1',
+        item_type: 'voice',
+        text_content: 'Bird songs in the canopy',
+        media_path: 'user-1/mem-1/item-voice.m4a',
+        duration_sec: 45,
+        latitude: null,
+        longitude: null,
+        place_name: null,
+        order_index: 2,
+        sync_status: 'synced',
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
     ]);
 
     const { getByText } = await render(<DayScreen />);
@@ -100,9 +115,15 @@ describe('DayScreen (T5.2)', () => {
       expect(getByText('Walked through the autumn woods with family.')).toBeTruthy();
       expect(getByText('Photos')).toBeTruthy();
       expect(getByText('Golden maple trees')).toBeTruthy();
-      // Verifies signed URL was requested on demand
+      expect(getByText('Voice Notes')).toBeTruthy();
+      expect(getByText('Bird songs in the canopy')).toBeTruthy();
+      // Verifies signed URLs were requested on demand
       expect(storageLib.createMediaSignedUrl).toHaveBeenCalledWith(
         'user-1/mem-1/item-photo.jpg',
+        600,
+      );
+      expect(storageLib.createMediaSignedUrl).toHaveBeenCalledWith(
+        'user-1/mem-1/item-voice.m4a',
         600,
       );
     });

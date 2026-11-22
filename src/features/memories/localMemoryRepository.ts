@@ -21,6 +21,7 @@ export interface LocalMemoryItem {
   latitude: number | null;
   longitude: number | null;
   place_name: string | null;
+  duration_sec?: number | null;
   order_index: number;
   sync_status: 'synced' | 'pending_insert' | 'pending_update' | 'pending_delete';
   created_at: string;
@@ -150,6 +151,7 @@ export class LocalMemoryRepository {
       latitude: row.latitude,
       longitude: row.longitude,
       place_name: row.place_name,
+      duration_sec: row.duration_sec ?? null,
       order_index: row.order_index,
       sync_status: row.sync_status,
       created_at: row.created_at,

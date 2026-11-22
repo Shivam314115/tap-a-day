@@ -164,4 +164,48 @@ describe('PhotoUploadQueue (T5.1 & T5.3)', () => {
     const uploads = await uploadRepo.getUploadsByMemoryId('mem-new');
     expect(uploads.length).toBe(0);
   });
+
+  it('queues a voice note: saves local item with item_type voice and uploads (T6.1)', async () => {
+    const result = await queue.queueVoiceNote({
+      ownerId: 'user-1',
+      memoryId: 'mem-voice',
+      uri: 'file:///voice.m4a',
+      durationSec: 45,
+      caption: 'Evening reflections',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.itemId).toBeDefined();
+    expect(result.storagePath).toContain('user-1/mem-voice/');
+    expect(result.storagePath).toContain('.m4a');
+
+    await new Promise((r) => setTimeout(r, 50));
+
+    // Item was saved
+    const items = await localMemoryRepo.getItemsByMemoryId('mem-voice');
+    expect(items.length).toBe(1);
+    expect(items[0].item_type).toBe('voice');
+    expect(items[0].text_content).toBe('Evening reflections');
+    expect(items[0].sync_status).toBe('synced');
+
+    // Sync queue received memory_item with voice type
+    const queueItems = await syncQueueRepo.peekQueue(10);
+    const voiceItem = queueItems.find((q) => q.entity_id === result.itemId);
+    expect(voiceItem).toBeDefined();
+    const payload = JSON.parse(voiceItem!.payload);
+    expect(payload.item_type).toBe('voice');
+  });
+
+  it('enforces 3-minute voice limit from plans.ts (T6.1)', async () => {
+    const result = await queue.queueVoiceNote({
+      ownerId: 'user-1',
+      memoryId: 'mem-voice-cap',
+      uri: 'file:///too_long.m4a',
+      durationSec: 181, // Over 3 minutes!
+      plan: 'free',
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain('limited to 3 minutes');
+  });
 });

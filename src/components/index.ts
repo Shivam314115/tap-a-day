@@ -10,3 +10,5 @@ export * from './SectionHeader';
 export * from './AppBottomSheet';
 export * from './AddSheet';
 export * from './StreakPill';
+export * from './WaveformVisualizer';
+export * from './VoiceNoteCard';
