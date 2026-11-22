@@ -75,7 +75,9 @@ export const MIGRATIONS: LocalMigration[] = [
 ];
 
 export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {
-  await db.init();
+  if (db.init) {
+    await db.init();
+  }
 
   // Ensure migrations tracking table exists
   await db.execAsync(`

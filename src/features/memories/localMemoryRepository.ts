@@ -153,6 +153,26 @@ export class LocalMemoryRepository {
   async deleteItem(id: string): Promise<void> {
     await this.db.runAsync(`DELETE FROM local_memory_items WHERE id = ?`, [id]);
   }
+
+  async updateMemorySyncStatus(
+    id: string,
+    sync_status: LocalMemory['sync_status'],
+  ): Promise<void> {
+    await this.db.runAsync(
+      `UPDATE local_memories SET sync_status = ?, updated_at = ? WHERE id = ?`,
+      [sync_status, new Date().toISOString(), id],
+    );
+  }
+
+  async updateItemSyncStatus(
+    id: string,
+    sync_status: LocalMemoryItem['sync_status'],
+  ): Promise<void> {
+    await this.db.runAsync(
+      `UPDATE local_memory_items SET sync_status = ?, updated_at = ? WHERE id = ?`,
+      [sync_status, new Date().toISOString(), id],
+    );
+  }
 }
 
 export const localMemoryRepository = new LocalMemoryRepository();

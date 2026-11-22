@@ -33,7 +33,7 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 
 ## M4: Home, capture core and Write
 - [x] T4.1 Local DB schema (expo-sqlite) for drafts, items and sync queue. AC: migrations run; repository tests pass.
-- [ ] T4.2 Sync worker (start, resume, connectivity, after save). AC: offline edits sync when back online.
+- [x] T4.2 Sync worker (start, resume, connectivity, after save). AC: offline edits sync when back online.
 - [ ] T4.3 Home: greeting, date, daily prompt (from prompt bank filtered by interests), streak pill, recent memories, + button. AC: states handled; streak never shames.
 - [ ] T4.4 Add sheet. AC: opens from + in one tap; Video and Tag tiles hidden or disabled with no dead ends.
 - [ ] T4.5 Write screen: mood selector, rich text (bold, bullets, headings), optional title, autosave draft, Highlight toggle. AC: Home to saved memory in at most 3 taps; draft survives app kill.

@@ -1,10 +1,20 @@
-export class InMemoryDatabase {
+import { ILocalDb } from './index';
+
+export class InMemoryDatabase implements ILocalDb {
   private tables = new Map<string, Record<string, any>[]>();
   private autoIncrements = new Map<string, number>();
 
   reset() {
     this.tables.clear();
     this.autoIncrements.clear();
+  }
+
+  async init(): Promise<void> {
+    // In-memory db is immediately ready
+  }
+
+  async closeAsync(): Promise<void> {
+    this.reset();
   }
 
   async execAsync(source: string): Promise<void> {
@@ -86,10 +96,13 @@ export class InMemoryDatabase {
       let paramIdx = 0;
       for (let i = 0; i < cols.length; i++) {
         const col = cols[i];
-        if (paramIdx < params.length) {
+        const valToken = valuesList[i];
+        if (valToken === '?') {
           row[col] = params[paramIdx++];
-        } else if (i < valuesList.length) {
-          row[col] = valuesList[i];
+        } else if (typeof valToken === 'string' && valToken.toUpperCase() === 'NULL') {
+          row[col] = null;
+        } else {
+          row[col] = valToken;
         }
       }
 
