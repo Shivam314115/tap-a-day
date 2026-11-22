@@ -40,3 +40,58 @@ export async function createMediaSignedUrl(
     };
   }
 }
+
+/**
+ * Uploads a local file to the private media bucket.
+ */
+export async function uploadMediaFile(
+  path: string,
+  fileUri: string,
+  contentType = 'image/jpeg',
+): Promise<{ error: Error | null }> {
+  try {
+    let body: any;
+    if (typeof FormData !== 'undefined') {
+      const formData = new FormData();
+      formData.append('file', {
+        uri: fileUri,
+        name: path.split('/').pop() || 'photo.jpg',
+        type: contentType,
+      } as any);
+      body = formData;
+    } else {
+      body = fileUri;
+    }
+
+    const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, body, {
+      contentType,
+      upsert: true,
+    });
+
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+    return { error: null };
+  } catch (err: unknown) {
+    return {
+      error: err instanceof Error ? err : new Error(String(err)),
+    };
+  }
+}
+
+/**
+ * Deletes a file from the private media bucket.
+ */
+export async function deleteMediaFile(path: string): Promise<{ error: Error | null }> {
+  try {
+    const { error } = await supabase.storage.from(MEDIA_BUCKET).remove([path]);
+    if (error) {
+      return { error: new Error(error.message) };
+    }
+    return { error: null };
+  } catch (err: unknown) {
+    return {
+      error: err instanceof Error ? err : new Error(String(err)),
+    };
+  }
+}

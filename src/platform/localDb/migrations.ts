@@ -72,6 +72,26 @@ export const MIGRATIONS: LocalMigration[] = [
       `);
     },
   },
+  {
+    id: 2,
+    name: '002_photo_uploads_schema',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_media_uploads (
+          id TEXT PRIMARY KEY,
+          item_id TEXT NOT NULL,
+          memory_id TEXT NOT NULL,
+          local_uri TEXT NOT NULL,
+          storage_path TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          size_bytes INTEGER NOT NULL DEFAULT 0,
+          error TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+    },
+  },
 ];
 
 export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {

@@ -68,3 +68,48 @@ jest.mock('expo-crypto', () => ({
   }),
   getRandomBytesAsync: jest.fn(async (byteCount) => new Uint8Array(byteCount).fill(7)),
 }));
+
+// Mock expo-image-picker
+jest.mock('expo-image-picker', () => ({
+  requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  requestCameraPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  launchImageLibraryAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [
+      {
+        uri: 'file:///mock/library_photo.jpg',
+        width: 1920,
+        height: 1080,
+        fileSize: 200 * 1024,
+        mimeType: 'image/jpeg',
+        fileName: 'library_photo.jpg',
+      },
+    ],
+  })),
+  launchCameraAsync: jest.fn(async () => ({
+    canceled: false,
+    assets: [
+      {
+        uri: 'file:///mock/camera_photo.jpg',
+        width: 1920,
+        height: 1080,
+        fileSize: 250 * 1024,
+        mimeType: 'image/jpeg',
+        fileName: 'camera_photo.jpg',
+      },
+    ],
+  })),
+}));
+
+// Mock expo-image-manipulator
+jest.mock('expo-image-manipulator', () => ({
+  SaveFormat: {
+    JPEG: 'jpeg',
+    PNG: 'png',
+  },
+  manipulateAsync: jest.fn(async (uri) => ({
+    uri: `${uri}_compressed.jpg`,
+    width: 1920,
+    height: 1080,
+  })),
+}));
