@@ -1,67 +1,84 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
+import { StreakInfo } from '@/src/features/memories/streak';
 
 export interface StreakPillProps {
-  currentStreak: number;
+  streak?: StreakInfo;
+  currentStreak?: number;
   isWelcomeBack?: boolean;
   style?: ViewStyle;
 }
 
-export function StreakPill({ currentStreak, isWelcomeBack = false, style }: StreakPillProps) {
+export const StreakPill: React.FC<StreakPillProps> = ({
+  streak,
+  currentStreak,
+  isWelcomeBack,
+  style,
+}) => {
   const theme = useTheme();
 
-  const text = isWelcomeBack
-    ? 'Welcome back'
-    : currentStreak > 0
-    ? `${currentStreak} day${currentStreak === 1 ? '' : 's'}`
-    : 'Welcome';
+  const count = streak !== undefined ? streak.current : (currentStreak ?? 0);
+  const isZeroOrWelcome =
+    isWelcomeBack || (streak ? streak.current === 0 : count === 0);
 
   return (
     <View
-      accessible
-      accessibilityRole="text"
-      accessibilityLabel={`Streak status: ${text}`}
       style={[
-        styles.pill,
+        styles.container,
         {
-          backgroundColor: theme.colors.surfaceVariant,
-          borderColor: theme.colors.outline,
-          borderRadius: theme.radii.full,
-          paddingHorizontal: theme.spacing.md,
-          paddingVertical: theme.spacing.xs,
-          minHeight: 32,
+          backgroundColor: isZeroOrWelcome
+            ? theme.colors.surfaceVariant
+            : theme.colors.primary,
         },
         style,
       ]}
+      accessibilityRole="text"
+      accessibilityLabel={
+        isZeroOrWelcome ? 'Welcome back' : `${count} day streak`
+      }
     >
       <Ionicons
-        name="sparkles"
+        name={isZeroOrWelcome ? 'sparkles-outline' : 'flame'}
         size={14}
-        color={theme.colors.primary}
-        style={{ marginRight: 6 }}
+        color={
+          isZeroOrWelcome
+            ? theme.colors.onSurfaceMuted
+            : theme.colors.onPrimary
+        }
       />
       <Text
         style={[
-          theme.typography.label,
+          styles.text,
           {
-            color: theme.colors.onSurface,
-            fontFamily: theme.fonts.uiMedium,
+            color: isZeroOrWelcome
+              ? theme.colors.onSurfaceMuted
+              : theme.colors.onPrimary,
           },
         ]}
       >
-        {text}
+        {isZeroOrWelcome
+          ? 'Welcome back'
+          : `${count} ${count === 1 ? 'day' : 'days'}`}
       </Text>
     </View>
   );
-}
+};
 
 const styles = StyleSheet.create({
-  pill: {
+  container: {
     flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 16,
+    gap: 6,
     alignSelf: 'flex-start',
-    borderWidth: 1,
+  },
+  text: {
+    fontSize: 13,
+    fontFamily: 'Inter_600SemiBold',
+    fontWeight: '600',
   },
 });

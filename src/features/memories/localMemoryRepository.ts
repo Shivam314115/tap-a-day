@@ -104,6 +104,13 @@ export class LocalMemoryRepository {
     }));
   }
 
+  async getAllMemoryDates(): Promise<string[]> {
+    const rows = await this.db.getAllAsync<{ date: string }>(
+      `SELECT date FROM local_memories ORDER BY date DESC`,
+    );
+    return rows.map((r) => r.date);
+  }
+
   async deleteMemory(id: string): Promise<void> {
     await this.db.runAsync(`DELETE FROM local_memory_items WHERE memory_id = ?`, [id]);
     await this.db.runAsync(`DELETE FROM local_memories WHERE id = ?`, [id]);
