@@ -32,7 +32,7 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T3.4 Reminder time + notification permission step in onboarding. AC: choice saved.
 
 ## M4: Home, capture core and Write
-- [ ] T4.1 Local DB schema (expo-sqlite) for drafts, items and sync queue. AC: migrations run; repository tests pass.
+- [x] T4.1 Local DB schema (expo-sqlite) for drafts, items and sync queue. AC: migrations run; repository tests pass.
 - [ ] T4.2 Sync worker (start, resume, connectivity, after save). AC: offline edits sync when back online.
 - [ ] T4.3 Home: greeting, date, daily prompt (from prompt bank filtered by interests), streak pill, recent memories, + button. AC: states handled; streak never shames.
 - [ ] T4.4 Add sheet. AC: opens from + in one tap; Video and Tag tiles hidden or disabled with no dead ends.
