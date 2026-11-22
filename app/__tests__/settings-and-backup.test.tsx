@@ -147,7 +147,7 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
         .spyOn(useAuthStore.getState(), 'signOut')
         .mockResolvedValue();
 
-      const { getByText, getByLabelText } = await render(
+      const { getByText } = await render(
         <ThemeProvider>
           <SettingsScreen />
         </ThemeProvider>,
