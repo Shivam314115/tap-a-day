@@ -1,0 +1,89 @@
+import { create } from 'zustand';
+import { Session, User } from '@supabase/supabase-js';
+import { authRepository } from './authRepository';
+
+export interface AuthState {
+  session: Session | null;
+  user: User | null;
+  isLoading: boolean;
+  isInitialized: boolean;
+  error: string | null;
+
+  // Actions
+  initialize: () => Promise<void>;
+  setSession: (session: Session | null) => void;
+  setError: (error: string | null) => void;
+  signOut: () => Promise<void>;
+}
+
+export const useAuthStore = create<AuthState>((set, get) => ({
+  session: null,
+  user: null,
+  isLoading: true,
+  isInitialized: false,
+  error: null,
+
+  initialize: async () => {
+    try {
+      set({ isLoading: true, error: null });
+      const { data: session, error } = await authRepository.getSession();
+
+      if (error) {
+        set({ session: null, user: null, isLoading: false, isInitialized: true, error: error.message });
+        return;
+      }
+
+      set({
+        session,
+        user: session?.user ?? null,
+        isLoading: false,
+        isInitialized: true,
+        error: null,
+      });
+
+      // Listen to continuous auth state changes (login, token refresh, logout)
+      authRepository.onAuthStateChange((newSession, newUser) => {
+        set({
+          session: newSession,
+          user: newUser,
+          isLoading: false,
+        });
+      });
+    } catch (err: unknown) {
+      set({
+        session: null,
+        user: null,
+        isLoading: false,
+        isInitialized: true,
+        error: err instanceof Error ? err.message : 'Failed to initialize auth',
+      });
+    }
+  },
+
+  setSession: (session: Session | null) => {
+    set({
+      session,
+      user: session?.user ?? null,
+      error: null,
+    });
+  },
+
+  setError: (error: string | null) => {
+    set({ error });
+  },
+
+  signOut: async () => {
+    set({ isLoading: true });
+    const { error } = await authRepository.signOut();
+    if (error) {
+      set({ isLoading: false, error: error.message });
+      return;
+    }
+    set({
+      session: null,
+      user: null,
+      isLoading: false,
+      error: null,
+    });
+  },
+}));
