@@ -27,7 +27,7 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 
 ## M3: Auth, onboarding and app lock
 - [x] T3.1 Sign up and login: email, phone OTP, Google. AC: session persists; logout works.
-- [ ] T3.2 Welcome, Sign up, Your interests screens saving to `profiles`. AC: interests persisted.
+- [x] T3.2 Welcome, Sign up, Your interests screens saving to `profiles`. AC: interests persisted.
 - [ ] T3.3 App lock setup (mandatory) and lock screen on cold start and every resume; PIN hash + salt in secure store; biometrics; backoff after 5 wrong PINs; forgot-PIN via re-auth. AC: cannot reach Home without passing lock; tests cover backoff.
 - [ ] T3.4 Reminder time + notification permission step in onboarding. AC: choice saved.
 
