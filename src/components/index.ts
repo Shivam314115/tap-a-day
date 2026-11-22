@@ -8,4 +8,5 @@ export * from './SecondaryButton';
 export * from './EmptyState';
 export * from './SectionHeader';
 export * from './AppBottomSheet';
+export * from './AddSheet';
 export * from './StreakPill';

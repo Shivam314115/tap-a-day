@@ -1,0 +1,105 @@
+import { ILocalDb, localDb } from './index';
+
+export interface LocalMigration {
+  id: number;
+  name: string;
+  up: (db: ILocalDb) => Promise<void>;
+}
+
+export const MIGRATIONS: LocalMigration[] = [
+  {
+    id: 1,
+    name: '001_initial_local_schema',
+    up: async (db: ILocalDb) => {
+      // 1. local_memories table
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_memories (
+          id TEXT PRIMARY KEY,
+          owner_id TEXT NOT NULL,
+          date TEXT NOT NULL UNIQUE,
+          title TEXT,
+          mood TEXT,
+          is_highlight INTEGER NOT NULL DEFAULT 0,
+          sync_status TEXT NOT NULL DEFAULT 'synced',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+
+      // 2. local_memory_items table
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_memory_items (
+          id TEXT PRIMARY KEY,
+          memory_id TEXT NOT NULL,
+          item_type TEXT NOT NULL,
+          text_content TEXT,
+          media_path TEXT,
+          latitude REAL,
+          longitude REAL,
+          place_name TEXT,
+          order_index INTEGER NOT NULL DEFAULT 0,
+          sync_status TEXT NOT NULL DEFAULT 'synced',
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )
+      `);
+
+      // 3. local_drafts table
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_drafts (
+          id TEXT PRIMARY KEY,
+          date TEXT NOT NULL UNIQUE,
+          title TEXT,
+          mood TEXT,
+          text_content TEXT,
+          is_highlight INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        )
+      `);
+
+      // 4. sync_queue table
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS sync_queue (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          operation TEXT NOT NULL,
+          payload TEXT NOT NULL,
+          attempts INTEGER NOT NULL DEFAULT 0,
+          last_error TEXT,
+          created_at TEXT NOT NULL
+        )
+      `);
+    },
+  },
+];
+
+export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {
+  if (db.init) {
+    await db.init();
+  }
+
+  // Ensure migrations tracking table exists
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS local_migrations (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      applied_at TEXT NOT NULL
+    )
+  `);
+
+  const appliedRows = await db.getAllAsync<{ id: number; name: string }>(
+    'SELECT id, name FROM local_migrations ORDER BY id ASC',
+  );
+  const appliedIds = new Set(appliedRows.map((r) => r.id));
+
+  for (const migration of MIGRATIONS) {
+    if (!appliedIds.has(migration.id)) {
+      await migration.up(db);
+      await db.runAsync(
+        'INSERT INTO local_migrations (id, name, applied_at) VALUES (?, ?, ?)',
+        [migration.id, migration.name, new Date().toISOString()],
+      );
+    }
+  }
+}

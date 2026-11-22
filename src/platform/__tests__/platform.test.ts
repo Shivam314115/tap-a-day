@@ -19,6 +19,9 @@ describe('Platform Wrappers Skeleton', () => {
     const hashOther = await crypto.hashPin('5678', salt);
     expect(hash1).toBe(hash2);
     expect(hash1).not.toBe(hashOther);
+    expect(crypto.generateUUID()).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    );
   });
   it('secureStore sets, gets, and deletes items', async () => {
     await secureStore.setItem('test_key', 'test_val');
