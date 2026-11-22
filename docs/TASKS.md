@@ -39,17 +39,17 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T4.5 Write screen: mood selector, rich text (bold, bullets, headings), optional title, autosave draft, Highlight toggle. AC: Home to saved memory in at most 3 taps; draft survives app kill.
 
 ## M5: Photos
-- [ ] T5.1 Camera/gallery picker, local compression, captions, upload queue with progress and retry. AC: failed uploads show retry; no silent loss.
-- [ ] T5.2 Photo gallery on Day page, signed URL loading. AC: URLs requested on demand, not stored.
-- [ ] T5.3 Photo storage limit check via `plans.ts` (Free 1 GB). AC: over-limit blocks only the new photo with a gentle note.
+- [x] T5.1 Camera/gallery picker, local compression, captions, upload queue with progress and retry. AC: failed uploads show retry; no silent loss.
+- [x] T5.2 Photo gallery on Day page, signed URL loading. AC: URLs requested on demand, not stored.
+- [x] T5.3 Photo storage limit check via `plans.ts` (Free 1 GB). AC: over-limit blocks only the new photo with a gentle note.
 
 ## M6: Voice notes
-- [ ] T6.1 Press-and-talk recorder with live waveform and duration limit from `plans.ts` (Free 3 minutes). AC: limit enforced, progress shown.
-- [ ] T6.2 Playback with waveform. AC: play/pause/seek work; background interruptions handled.
+- [x] T6.1 Press-and-talk recorder with live waveform and duration limit from `plans.ts` (Free 3 minutes). AC: limit enforced, progress shown.
+- [x] T6.2 Playback with waveform. AC: play/pause/seek work; background interruptions handled.
 
 ## M7: Place and moods
-- [ ] T7.1 Place: auto-detect (with permission), map preview, edit or type. AC: works without permission by typing.
-- [ ] T7.2 Mood display everywhere with glyph + color + label. AC: matches design system.
+- [x] T7.1 Place: auto-detect (with permission), map preview, edit or type. AC: works without permission by typing.
+- [x] T7.2 Mood display everywhere with glyph + color + label. AC: matches design system.
 
 ## M8: Day page and Calendar
 - [ ] T8.1 Day page: mood, place, text, photos, voice. AC: edit and delete own items.

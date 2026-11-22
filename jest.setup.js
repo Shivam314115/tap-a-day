@@ -21,6 +21,58 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
+// Mock expo-location
+jest.mock('expo-location', () => ({
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+  getForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+  getCurrentPositionAsync: jest.fn(async () => ({
+    coords: {
+      latitude: 15.2993,
+      longitude: 74.124,
+      altitude: 0,
+      accuracy: 5,
+      altitudeAccuracy: 5,
+      heading: 0,
+      speed: 0,
+    },
+    timestamp: Date.now(),
+  })),
+  reverseGeocodeAsync: jest.fn(async ({ latitude, longitude }) => [
+    {
+      name: 'Baga Beach',
+      street: 'Baga Road',
+      district: 'North Goa',
+      city: 'Calangute',
+      subregion: 'Goa',
+      region: 'Goa',
+      postalCode: '403516',
+      country: 'India',
+      isoCountryCode: 'IN',
+    },
+  ]),
+  geocodeAsync: jest.fn(async (address) => [
+    {
+      latitude: 15.2993,
+      longitude: 74.124,
+      altitude: 0,
+      accuracy: 5,
+    },
+  ]),
+  Accuracy: {
+    Lowest: 1,
+    Low: 2,
+    Balanced: 3,
+    High: 4,
+    Highest: 5,
+    BestForNavigation: 6,
+  },
+  PermissionStatus: {
+    GRANTED: 'granted',
+    DENIED: 'denied',
+    UNDETERMINED: 'undetermined',
+  },
+}));
+
 // Mock expo-notifications
 jest.mock('expo-notifications', () => ({
   SchedulableTriggerInputTypes: {

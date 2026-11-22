@@ -6,6 +6,9 @@ export interface LocalMemory {
   date: string; // YYYY-MM-DD
   title: string | null;
   mood: string | null;
+  place_name?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   is_highlight: boolean;
   sync_status: 'synced' | 'pending_insert' | 'pending_update' | 'pending_delete';
   created_at: string;
@@ -33,13 +36,16 @@ export class LocalMemoryRepository {
 
   async saveMemory(memory: LocalMemory): Promise<void> {
     await this.db.runAsync(
-      `INSERT OR REPLACE INTO local_memories (id, owner_id, date, title, mood, is_highlight, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO local_memories (id, owner_id, date, title, mood, place_name, latitude, longitude, is_highlight, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         memory.id,
         memory.owner_id,
         memory.date,
         memory.title,
         memory.mood,
+        memory.place_name ?? null,
+        memory.latitude ?? null,
+        memory.longitude ?? null,
         memory.is_highlight ? 1 : 0,
         memory.sync_status,
         memory.created_at,
@@ -61,6 +67,9 @@ export class LocalMemoryRepository {
       date: row.date,
       title: row.title,
       mood: row.mood,
+      place_name: row.place_name ?? null,
+      latitude: row.latitude ?? null,
+      longitude: row.longitude ?? null,
       is_highlight: Boolean(row.is_highlight),
       sync_status: row.sync_status,
       created_at: row.created_at,
@@ -81,6 +90,9 @@ export class LocalMemoryRepository {
       date: row.date,
       title: row.title,
       mood: row.mood,
+      place_name: row.place_name ?? null,
+      latitude: row.latitude ?? null,
+      longitude: row.longitude ?? null,
       is_highlight: Boolean(row.is_highlight),
       sync_status: row.sync_status,
       created_at: row.created_at,
@@ -98,6 +110,9 @@ export class LocalMemoryRepository {
       date: row.date,
       title: row.title,
       mood: row.mood,
+      place_name: row.place_name ?? null,
+      latitude: row.latitude ?? null,
+      longitude: row.longitude ?? null,
       is_highlight: Boolean(row.is_highlight),
       sync_status: row.sync_status,
       created_at: row.created_at,

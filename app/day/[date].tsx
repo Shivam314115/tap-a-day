@@ -13,7 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { useTheme, MoodType } from '@/src/theme';
-import { MoodChip, VoiceNoteCard } from '@/src/components';
+import { MoodChip, VoiceNoteCard, MapPreview } from '@/src/components';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -24,6 +24,8 @@ import {
   LocalMediaUpload,
 } from '@/src/features/photos';
 import { createMediaSignedUrl } from '@/src/lib/storage';
+import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
+import { syncWorker } from '@/src/features/sync/syncWorker';
 
 export default function DayScreen() {
   const theme = useTheme();
@@ -112,6 +114,46 @@ export default function DayScreen() {
   const photoItems = items.filter((i) => i.item_type === 'photo');
   const voiceItems = items.filter((i) => i.item_type === 'voice');
   const textItems = items.filter((i) => i.item_type === 'text');
+  const placeItem = items.find((i) => i.item_type === 'place');
+
+  const effectivePlaceName = memory?.place_name || placeItem?.place_name || null;
+  const effectiveLatitude = memory?.latitude ?? placeItem?.latitude ?? null;
+  const effectiveLongitude = memory?.longitude ?? placeItem?.longitude ?? null;
+
+  const handleRemovePlace = async () => {
+    if (!memory) return;
+    const updatedMem: LocalMemory = {
+      ...memory,
+      place_name: null,
+      latitude: null,
+      longitude: null,
+      sync_status: 'pending_update',
+      updated_at: new Date().toISOString(),
+    };
+    await localMemoryRepository.saveMemory(updatedMem);
+    setMemory(updatedMem);
+
+    await syncQueueRepository.enqueue({
+      entity_type: 'memory',
+      entity_id: memory.id,
+      operation: 'update',
+      payload: JSON.stringify(updatedMem),
+    });
+
+    const placeItems = items.filter((i) => i.item_type === 'place');
+    for (const pi of placeItems) {
+      await localMemoryRepository.deleteItem(pi.id);
+      await syncQueueRepository.enqueue({
+        entity_type: 'memory_item',
+        entity_id: pi.id,
+        operation: 'delete',
+        payload: JSON.stringify({ id: pi.id, memory_id: memory.id }),
+      });
+    }
+
+    void syncWorker.triggerSync();
+    await loadData();
+  };
 
   const formattedDate = format(parseISO(dateStr), 'EEEE, MMMM d, yyyy');
 
@@ -320,6 +362,43 @@ export default function DayScreen() {
                   Voice
                 </Text>
               </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add Place"
+                style={({ pressed }) => [
+                  styles.secondaryButton,
+                  {
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.full,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+                onPress={() =>
+                  router.push({
+                    pathname: '/place' as any,
+                    params: { date: dateStr },
+                  })
+                }
+              >
+                <Ionicons
+                  name="location-outline"
+                  size={18}
+                  color={theme.colors.onSurface}
+                  style={styles.buttonIcon}
+                />
+                <Text
+                  style={[
+                    styles.secondaryButtonText,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: 'Inter_600SemiBold',
+                    },
+                  ]}
+                >
+                  Place
+                </Text>
+              </Pressable>
             </View>
           </View>
         ) : (
@@ -345,6 +424,24 @@ export default function DayScreen() {
               >
                 {memory.title}
               </Text>
+            )}
+
+            {/* Place preview card (M7) */}
+            {effectivePlaceName && (
+              <View style={styles.placeSection}>
+                <MapPreview
+                  placeName={effectivePlaceName}
+                  latitude={effectiveLatitude}
+                  longitude={effectiveLongitude}
+                  onEdit={() =>
+                    router.push({
+                      pathname: '/place' as any,
+                      params: { date: dateStr },
+                    })
+                  }
+                  onRemove={handleRemovePlace}
+                />
+              </View>
             )}
 
             {/* Text Notes */}
@@ -703,6 +800,44 @@ export default function DayScreen() {
                   Write Note
                 </Text>
               </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Set or edit place for this day"
+                style={({ pressed }) => [
+                  styles.addMoreButton,
+                  {
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.full,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+                onPress={() =>
+                  router.push({
+                    pathname: '/place' as any,
+                    params: { date: dateStr },
+                  })
+                }
+              >
+                <Ionicons
+                  name="location-outline"
+                  size={16}
+                  color={theme.colors.onSurface}
+                  style={styles.buttonIcon}
+                />
+                <Text
+                  style={[
+                    styles.addMoreText,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: 'Inter_600SemiBold',
+                    },
+                  ]}
+                >
+                  {effectivePlaceName ? 'Edit Place' : 'Place'}
+                </Text>
+              </Pressable>
             </View>
           </View>
         )}
@@ -858,6 +993,9 @@ const styles = StyleSheet.create({
   memoryTitle: {
     fontSize: 24,
     lineHeight: 30,
+  },
+  placeSection: {
+    marginTop: 4,
   },
   textCard: {
     padding: 16,

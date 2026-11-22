@@ -19,6 +19,9 @@ export const MIGRATIONS: LocalMigration[] = [
           date TEXT NOT NULL UNIQUE,
           title TEXT,
           mood TEXT,
+          place_name TEXT,
+          latitude REAL,
+          longitude REAL,
           is_highlight INTEGER NOT NULL DEFAULT 0,
           sync_status TEXT NOT NULL DEFAULT 'synced',
           created_at TEXT NOT NULL,
@@ -90,6 +93,27 @@ export const MIGRATIONS: LocalMigration[] = [
           updated_at TEXT NOT NULL
         )
       `);
+    },
+  },
+  {
+    id: 3,
+    name: '003_add_place_to_local_memories',
+    up: async (db: ILocalDb) => {
+      try {
+        await db.execAsync('ALTER TABLE local_memories ADD COLUMN place_name TEXT;');
+      } catch {
+        // Column may already exist
+      }
+      try {
+        await db.execAsync('ALTER TABLE local_memories ADD COLUMN latitude REAL;');
+      } catch {
+        // Column may already exist
+      }
+      try {
+        await db.execAsync('ALTER TABLE local_memories ADD COLUMN longitude REAL;');
+      } catch {
+        // Column may already exist
+      }
     },
   },
 ];

@@ -1,7 +1,8 @@
 import React from 'react';
 import { Pressable, Text, View, StyleSheet, Image, ViewStyle } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useTheme, MoodType } from '@/src/theme';
-import { MoodDot } from './MoodDot';
+import { MoodBadge } from './MoodBadge';
 
 export interface MemoryCardProps {
   id: string;
@@ -9,6 +10,7 @@ export interface MemoryCardProps {
   title?: string;
   bodyPreview?: string;
   mood?: MoodType;
+  placeName?: string | null;
   photoUrl?: string;
   onPress?: () => void;
   style?: ViewStyle;
@@ -19,6 +21,7 @@ export function MemoryCard({
   title,
   bodyPreview,
   mood,
+  placeName,
   photoUrl,
   onPress,
   style,
@@ -29,7 +32,9 @@ export function MemoryCard({
     <Pressable
       accessible
       accessibilityRole="button"
-      accessibilityLabel={`Memory on ${date}${title ? `: ${title}` : ''}`}
+      accessibilityLabel={`Memory on ${date}${title ? `: ${title}` : ''}${
+        placeName ? ` in ${placeName}` : ''
+      }`}
       onPress={onPress}
       style={({ pressed }) => [
         styles.card,
@@ -62,7 +67,7 @@ export function MemoryCard({
         <Text style={[theme.typography.label, { color: theme.colors.onSurfaceMuted }]}>
           {date}
         </Text>
-        {mood && <MoodDot mood={mood} size={10} />}
+        {mood && <MoodBadge mood={mood} size="sm" />}
       </View>
 
       {title ? (
@@ -79,6 +84,30 @@ export function MemoryCard({
         >
           {title}
         </Text>
+      ) : null}
+
+      {placeName ? (
+        <View style={styles.placeRow}>
+          <Ionicons
+            name="location-outline"
+            size={13}
+            color={theme.colors.primary}
+            style={styles.placeIcon}
+          />
+          <Text
+            numberOfLines={1}
+            style={[
+              theme.typography.label,
+              {
+                color: theme.colors.onSurfaceMuted,
+                fontFamily: 'Inter_500Medium',
+                fontSize: 12,
+              },
+            ]}
+          >
+            {placeName}
+          </Text>
+        </View>
       ) : null}
 
       {bodyPreview ? (
@@ -112,5 +141,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  placeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  placeIcon: {
+    marginRight: 4,
   },
 });

@@ -75,6 +75,9 @@ describe('Local Database Repositories (T4.1)', () => {
       date: '2026-11-20',
       title: 'Trip to Lisbon',
       mood: 'energized',
+      place_name: 'Lisbon, Portugal',
+      latitude: 38.7223,
+      longitude: -9.1393,
       is_highlight: true,
       sync_status: 'synced',
       created_at: new Date().toISOString(),
@@ -120,6 +123,9 @@ describe('Local Database Repositories (T4.1)', () => {
       expect(memByDate).not.toBeNull();
       expect(memByDate?.title).toBe('Trip to Lisbon');
       expect(memByDate?.is_highlight).toBe(true);
+      expect(memByDate?.place_name).toBe('Lisbon, Portugal');
+      expect(memByDate?.latitude).toBe(38.7223);
+      expect(memByDate?.longitude).toBe(-9.1393);
 
       const items = await localMemoryRepository.getItemsByMemoryId('mem-1');
       expect(items.length).toBe(2);

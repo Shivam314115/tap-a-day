@@ -12,6 +12,8 @@ import {
   SectionHeader,
   AppBottomSheet,
   StreakPill,
+  MoodBadge,
+  MapPreview,
 } from '../index';
 import { ThemeProvider } from '@/src/theme';
 
@@ -126,5 +128,48 @@ describe('Shared Components (T1.3)', () => {
       <StreakPill currentStreak={0} isWelcomeBack />,
     );
     expect(getWelcome('Welcome back')).toBeTruthy();
+  });
+
+  it('MoodBadge renders with glyph, label, and accessible label (T7.2)', async () => {
+    const { getByText, getByLabelText } = await renderWithTheme(
+      <MoodBadge mood="grateful" size="sm" />,
+    );
+    expect(getByText('Grateful')).toBeTruthy();
+    expect(getByLabelText('Grateful mood')).toBeTruthy();
+  });
+
+  it('MapPreview renders place name, coordinates, and handles actions (T7.1)', async () => {
+    const onEdit = jest.fn();
+    const onRemove = jest.fn();
+    const { getByText, getByLabelText } = await renderWithTheme(
+      <MapPreview
+        placeName="Anjuna Beach, Goa"
+        latitude={15.5828}
+        longitude={73.7431}
+        onEdit={onEdit}
+        onRemove={onRemove}
+      />,
+    );
+    expect(getByText('Anjuna Beach, Goa')).toBeTruthy();
+    expect(getByText(/15.5828,\s*73.7431/)).toBeTruthy();
+    expect(getByLabelText('Edit Place')).toBeTruthy();
+    expect(getByLabelText('Remove Place')).toBeTruthy();
+    expect(getByLabelText('Open in Maps')).toBeTruthy();
+  });
+
+  it('MemoryCard renders place name and mood badge when provided', async () => {
+    const { getByText, getByLabelText } = await renderWithTheme(
+      <MemoryCard
+        id="mem-1"
+        date="2026-11-22"
+        title="Sunset in Goa"
+        mood="calm"
+        placeName="Anjuna Beach, Goa"
+      />,
+    );
+    expect(getByText('Sunset in Goa')).toBeTruthy();
+    expect(getByText('Anjuna Beach, Goa')).toBeTruthy();
+    expect(getByText('Calm')).toBeTruthy();
+    expect(getByLabelText('Calm mood')).toBeTruthy();
   });
 });

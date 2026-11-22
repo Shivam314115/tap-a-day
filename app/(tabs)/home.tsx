@@ -255,6 +255,7 @@ export default function HomeScreen() {
                   date={formattedDate}
                   title={mem.title ?? undefined}
                   mood={mem.mood as MoodType}
+                  placeName={mem.place_name ?? undefined}
                   onPress={() => router.push(`/day/${mem.date}` as any)}
                 />
               );

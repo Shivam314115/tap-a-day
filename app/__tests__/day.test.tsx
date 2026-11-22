@@ -273,4 +273,43 @@ describe('DayScreen (T5.2)', () => {
       );
     });
   });
+
+  it('renders place section and allows editing or removing place (T7.1)', async () => {
+    const memory = {
+      id: 'mem-place',
+      owner_id: 'user-1',
+      date: '2026-11-22',
+      title: 'Goa Holiday',
+      mood: 'calm' as const,
+      place_name: 'Anjuna Beach, Goa',
+      latitude: 15.5828,
+      longitude: 73.7431,
+      is_highlight: false,
+      sync_status: 'synced' as const,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    jest.spyOn(localMemoryRepository, 'getMemoryByDate').mockResolvedValue(memory);
+    jest.spyOn(localMemoryRepository, 'getItemsByMemoryId').mockResolvedValue([]);
+
+    const { getByText, getByLabelText } = await render(<DayScreen />);
+
+    await waitFor(() => {
+      expect(getByText('Anjuna Beach, Goa')).toBeTruthy();
+      expect(getByLabelText('Edit Place')).toBeTruthy();
+      expect(getByLabelText('Remove Place')).toBeTruthy();
+    });
+
+    fireEvent.press(getByLabelText('Remove Place'));
+
+    await waitFor(() => {
+      expect(localMemoryRepository.saveMemory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'mem-place',
+          place_name: null,
+        }),
+      );
+    });
+  });
 });
