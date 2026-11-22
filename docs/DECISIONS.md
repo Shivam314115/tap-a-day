@@ -21,6 +21,7 @@
 | D16 | Static English prompt bank in `src/config/prompts.ts` for V1 | 10-15 prompts per interest without external dependency |
 | D17 | Native capability wrappers in `src/platform/` with TypeScript interfaces | Ensures platform independence; screens/repositories import interfaces only |
 | D18 | Mood foregrounds adjusted for WCAG AA compliance (>= 4.5:1) | Dark-mode anxious and loved foreground set to #121110 to achieve 5.05:1 and 5.39:1 |
+| D19 | GIN indexes for Full-Text Search on memories and memory_items (T2.5) | Index scan verified via EXPLAIN: `Bitmap Index Scan on idx_memories_search` & `idx_memory_items_search` |
 
 ### Platform Wrappers Architecture Notes (D17)
 - **`secureStore`**: Powered by `expo-secure-store` on Android (Keystore) and iOS (Keychain). Fallback: in-memory / session store for test/web.
@@ -51,6 +52,19 @@
 | Anxious | Dark | #9577BA | #121110 | 5.05:1 | PASS (Adjusted from #FFFFFF) |
 | Loved | Light | #EC7B97 | #1E1B18 | 6.40:1 | PASS |
 | Loved | Dark | #D9627F | #121110 | 5.39:1 | PASS (Adjusted from #FFFFFF) |
+
+### Full-Text Search EXPLAIN Verification (T2.5)
+```
+Bitmap Heap Scan on memories (cost=12.81..18.15 rows=2 width=189)
+  Recheck Cond: (search @@ '''beach'''::tsquery)
+  -> Bitmap Index Scan on idx_memories_search (cost=0.00..12.81 rows=2 width=0)
+       Index Cond: (search @@ '''beach'''::tsquery)
+
+Bitmap Heap Scan on memory_items (cost=12.81..18.15 rows=2 width=212)
+  Recheck Cond: (search @@ '''sand'''::tsquery)
+  -> Bitmap Index Scan on idx_memory_items_search (cost=0.00..12.81 rows=2 width=0)
+       Index Cond: (search @@ '''sand'''::tsquery)
+```
 
 ## Open questions (developer to decide; agent must not guess)
 1. Plus and Family exact limits: photo storage, video length, voice length, Free shared-memory cap.

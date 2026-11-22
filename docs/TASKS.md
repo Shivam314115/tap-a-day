@@ -22,7 +22,7 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T2.2 Helper functions `can_access_memory`, `is_memory_owner`. AC: unit-tested in SQL.
 - [x] T2.3 RLS policies + tests for every table (owner, stranger, accepted/pending/declined/removed member). AC: `supabase test db` passes.
 - [x] T2.4 Storage bucket `media` (private) + storage policies + path convention. AC: stranger cannot read or write; signed URL works for owner.
-- [ ] T2.5 Full-text search columns and GIN indexes. AC: search query uses the index (explain output noted).
+- [x] T2.5 Full-text search columns and GIN indexes. AC: search query uses the index (explain output noted).
 - [ ] T2.6 Auto-create `profiles` and `notification_prefs` rows on signup (trigger). AC: new user has both rows.
 
 ## M3: Auth, onboarding and app lock
