@@ -5,6 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "tapaday",
+    "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
@@ -13,7 +14,8 @@
     "android": {
       "package": "com.tapaday.app",
       "adaptiveIcon": {
-        "backgroundColor": "#FBF8F3"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#18181B"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [

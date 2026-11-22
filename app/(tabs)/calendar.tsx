@@ -197,35 +197,37 @@ export default function CalendarScreen() {
             Calendar
           </Text>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Jump to today"
-            onPress={handleJumpToToday}
-            style={({ pressed }) => [
-              styles.todayButton,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              name="today-outline"
-              size={16}
-              color={theme.colors.primary}
-              style={styles.todayIcon}
-            />
-            <Text
-              style={[
-                styles.todayButtonText,
-                { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
+          {viewMode !== 'year' && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Jump to today"
+              onPress={handleJumpToToday}
+              style={({ pressed }) => [
+                styles.todayButton,
+                {
+                  backgroundColor: theme.colors.surfaceVariant,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.full,
+                  opacity: pressed ? 0.7 : 1,
+                },
               ]}
             >
-              Today
-            </Text>
-          </Pressable>
+              <Ionicons
+                name="today-outline"
+                size={16}
+                color={theme.colors.primary}
+                style={styles.todayIcon}
+              />
+              <Text
+                style={[
+                  styles.todayButtonText,
+                  { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
+                ]}
+              >
+                Today
+              </Text>
+            </Pressable>
+          )}
         </View>
 
         {/* View Mode Toggle: Month vs Year */}

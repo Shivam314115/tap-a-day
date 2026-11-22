@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
-import { PrimaryButton, SecondaryButton } from '@/src/components';
+import { PrimaryButton } from '@/src/components';
 
 export default function IndexScreen() {
   const router = useRouter();
@@ -18,12 +18,6 @@ export default function IndexScreen() {
           title="Get Started"
           onPress={() => router.push('/(auth)/welcome' as any)}
           accessibilityLabel="Get Started with Tap a Day"
-        />
-        <View style={styles.spacingBox} />
-        <SecondaryButton
-          title="Explore Design Gallery"
-          onPress={() => router.push('/(dev)/gallery')}
-          accessibilityLabel="Explore Design Gallery"
         />
       </View>
     </View>

@@ -98,6 +98,7 @@ export class SyncWorker {
       }
 
       await this.processQueue();
+      await this.pullFromRemote();
       this.lastSyncAt = new Date();
     } catch {
       // Top-level catch to prevent unhandled rejections during background sync
@@ -297,6 +298,103 @@ export class SyncWorker {
 
   getIsSyncing(): boolean {
     return this.isSyncing;
+  }
+
+  /**
+   * Pulls all memories and memory_items for the authenticated user from Supabase
+   * and saves them into local SQLite, guaranteeing persistence across sign out and sign in.
+   */
+  async pullFromRemote(userId?: string): Promise<{ memoriesCount: number; itemsCount: number }> {
+    try {
+      let currentUserId = userId;
+      if (!currentUserId && this.supabaseClient?.auth?.getUser) {
+        try {
+          const authData = await this.supabaseClient.auth.getUser();
+          currentUserId = authData?.data?.user?.id;
+        } catch {
+          // Ignore auth lookup errors
+        }
+      }
+
+      if (!currentUserId || currentUserId === 'offline_user') {
+        return { memoriesCount: 0, itemsCount: 0 };
+      }
+
+      const memBuilder = this.supabaseClient?.from?.('memories');
+      if (!memBuilder?.select) {
+        return { memoriesCount: 0, itemsCount: 0 };
+      }
+
+      // 1. Fetch remote memories for current user
+      const { data: remoteMemories, error: memErr } = await memBuilder
+        .select('*')
+        .eq('owner_id', currentUserId);
+
+      if (memErr) {
+        return { memoriesCount: 0, itemsCount: 0 };
+      }
+
+      let memoriesCount = 0;
+      if (Array.isArray(remoteMemories)) {
+        for (const rm of remoteMemories) {
+          await this.localMemoryRepo.saveMemory({
+            id: rm.id,
+            owner_id: rm.owner_id,
+            date: rm.memory_date,
+            title: rm.title ?? null,
+            mood: rm.mood ?? null,
+            place_name: rm.place_name ?? null,
+            latitude: rm.lat ?? null,
+            longitude: rm.lng ?? null,
+            is_highlight: Boolean(rm.is_highlight),
+            sync_status: 'synced',
+            created_at: rm.created_at,
+            updated_at: rm.updated_at,
+          });
+          memoriesCount++;
+        }
+      }
+
+      // 2. Fetch remote memory_items for current user
+      const itemsBuilder = this.supabaseClient?.from?.('memory_items');
+      if (!itemsBuilder?.select) {
+        return { memoriesCount, itemsCount: 0 };
+      }
+
+      const { data: remoteItems, error: itemsErr } = await itemsBuilder
+        .select('*')
+        .eq('author_id', currentUserId);
+
+      if (itemsErr) {
+        return { memoriesCount, itemsCount: 0 };
+      }
+
+      let itemsCount = 0;
+      if (Array.isArray(remoteItems)) {
+        for (const ri of remoteItems) {
+          await this.localMemoryRepo.saveItem({
+            id: ri.id,
+            memory_id: ri.memory_id,
+            item_type: ri.type,
+            text_content: ri.body ?? null,
+            media_path: ri.storage_path ?? null,
+            latitude: null,
+            longitude: null,
+            place_name: null,
+            duration_sec: ri.duration_sec ?? null,
+            order_index: ri.sort_order ?? 0,
+            sync_status: 'synced',
+            created_at: ri.created_at,
+            updated_at: ri.updated_at,
+          });
+          itemsCount++;
+        }
+      }
+
+      return { memoriesCount, itemsCount };
+    } catch {
+      return { memoriesCount: 0, itemsCount: 0 };
+    }
   }
 
   getLastSyncAt(): Date | null {

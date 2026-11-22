@@ -2,8 +2,9 @@ import React, { useEffect, useRef } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Linking from 'expo-linking';
 import { useAppFonts, ThemeProvider } from '@/src/theme';
-import { useAppLockStore, LockScreen } from '@/src/features/auth';
+import { useAppLockStore, LockScreen, authRepository } from '@/src/features/auth';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignore in environments where native splash is unavailable
@@ -25,6 +26,25 @@ export default function RootLayout() {
   useEffect(() => {
     void initializeLock();
   }, [initializeLock]);
+
+  useEffect(() => {
+    const handleUrl = (event: { url: string }) => {
+      if (event.url && (event.url.includes('access_token') || event.url.includes('code='))) {
+        void authRepository.handleAuthCallbackUrl(event.url);
+      }
+    };
+
+    const linkSub = Linking.addEventListener('url', handleUrl);
+    void Linking.getInitialURL().then((url) => {
+      if (url && (url.includes('access_token') || url.includes('code='))) {
+        void authRepository.handleAuthCallbackUrl(url);
+      }
+    });
+
+    return () => {
+      linkSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {

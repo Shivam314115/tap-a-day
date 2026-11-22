@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { Session, User } from '@supabase/supabase-js';
 import { authRepository } from './authRepository';
+import { syncWorker } from '../sync/syncWorker';
 
 export interface AuthState {
   session: Session | null;
@@ -41,6 +42,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         error: null,
       });
 
+      if (session?.user) {
+        void syncWorker.triggerSync();
+      }
+
       // Listen to continuous auth state changes (login, token refresh, logout)
       authRepository.onAuthStateChange((newSession, newUser) => {
         set({
@@ -48,6 +53,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           user: newUser,
           isLoading: false,
         });
+        if (newSession?.user) {
+          void syncWorker.triggerSync();
+        }
       });
     } catch (err: unknown) {
       set({
@@ -66,6 +74,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       user: session?.user ?? null,
       error: null,
     });
+    if (session?.user) {
+      void syncWorker.triggerSync();
+    }
   },
 
   setError: (error: string | null) => {

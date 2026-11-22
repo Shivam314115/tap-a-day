@@ -14,7 +14,7 @@ import {
   HeatmapDayData,
 } from '@/src/features/memories/heatmapUtils';
 import { calculateStreak } from '@/src/features/memories/streak';
-import { format, getDaysInMonth } from 'date-fns';
+import { format, getDaysInMonth, isFuture, parseISO } from 'date-fns';
 
 const WEEKDAY_ROW_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -258,6 +258,8 @@ export function YearHeatmap({
                           />
                         );
                       }
+                      const isFutureDay = isFuture(parseISO(day.dateString));
+                      const isViewable = !isFutureDay && day.count > 0;
                       return (
                         <View
                           key={day.dateString}
@@ -269,7 +271,7 @@ export function YearHeatmap({
                             level={day.level}
                             size={16}
                             accessibilityLabel={`${day.dateString}: ${day.count} items, level ${day.level}`}
-                            onPress={() => onSelectDate(day.dateString)}
+                            onPress={isViewable ? () => onSelectDate(day.dateString) : undefined}
                           />
                         </View>
                       );
@@ -299,8 +301,7 @@ export function YearHeatmap({
               ]}
             >
               {streak.longest}
-            </Text>{' '}
-            💧
+            </Text>
           </Text>
           <Text
             style={[

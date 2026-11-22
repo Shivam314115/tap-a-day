@@ -15,7 +15,7 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme, useThemeController } from '@/src/theme';
+import { useTheme, useThemeController, ThemeMode } from '@/src/theme';
 import { SecondaryButton } from '@/src/components';
 import {
   useAuthStore,
@@ -77,6 +77,9 @@ export default function SettingsScreen() {
       if (isMounted) {
         if (data?.display_name) setDisplayName(data.display_name);
         if (data?.avatar_url) setAvatarUrl(data.avatar_url);
+        if (data?.theme_mode) {
+          setThemeMode(data.theme_mode as any);
+        }
         setAppLockEnabled(isConfigured || Boolean(data?.lock_enabled));
       }
       await loadPreferences(user.id);
@@ -85,7 +88,14 @@ export default function SettingsScreen() {
     return () => {
       isMounted = false;
     };
-  }, [user?.id, loadPreferences]);
+  }, [user?.id, loadPreferences, setThemeMode]);
+
+  const handleSelectTheme = async (newMode: ThemeMode) => {
+    setThemeMode(newMode);
+    if (user?.id) {
+      await profileRepository.updateProfile(user.id, { theme_mode: newMode });
+    }
+  };
 
   const handlePickAvatar = async () => {
     try {
@@ -328,7 +338,7 @@ export default function SettingsScreen() {
                   key={item.id}
                   accessibilityRole="button"
                   accessibilityLabel={`Switch theme to ${item.label}`}
-                  onPress={() => setThemeMode(item.id)}
+                  onPress={() => void handleSelectTheme(item.id)}
                   style={[
                     styles.presetChip,
                     {

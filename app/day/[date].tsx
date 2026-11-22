@@ -12,7 +12,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, isFuture } from 'date-fns';
 import { useTheme, MoodType } from '@/src/theme';
 import { MoodChip, VoiceNoteCard, MapPreview } from '@/src/components';
 import {
@@ -35,6 +35,7 @@ export default function DayScreen() {
   const params = useLocalSearchParams<{ date: string }>();
   const dateStr = params.date || format(new Date(), 'yyyy-MM-dd');
   const isLocked = isMemoryDateLocked(dateStr);
+  const isFutureDate = isFuture(parseISO(dateStr));
 
   const [memory, setMemory] = useState<LocalMemory | null>(null);
   const [items, setItems] = useState<LocalMemoryItem[]>([]);
@@ -391,6 +392,18 @@ export default function DayScreen() {
                 ]}
               >
                 This date is older than 30 days and can no longer be edited.
+              </Text>
+            ) : isFutureDate ? (
+              <Text
+                style={[
+                  styles.lockedEmptyText,
+                  {
+                    color: theme.colors.onSurfaceMuted,
+                    fontFamily: 'Inter_400Regular',
+                  },
+                ]}
+              >
+                Future dates cannot be recorded or edited.
               </Text>
             ) : (
               <View style={styles.emptyButtons}>

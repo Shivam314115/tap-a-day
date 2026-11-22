@@ -163,11 +163,63 @@ export const authRepository = {
   },
 
   /**
+   * Parses an auth redirect URL containing access_token or PKCE code and establishes a Supabase session.
+   */
+  async handleAuthCallbackUrl(url: string): Promise<Session | null> {
+    try {
+      if (!url) return null;
+
+      let session: Session | null = null;
+
+      // Check hash fragment (#access_token=...&refresh_token=...)
+      const hashIndex = url.indexOf('#');
+      if (hashIndex !== -1) {
+        const hash = url.substring(hashIndex + 1);
+        const params = new URLSearchParams(hash);
+        const access_token = params.get('access_token');
+        const refresh_token = params.get('refresh_token');
+        if (access_token && refresh_token) {
+          const res = await supabase.auth.setSession({ access_token, refresh_token });
+          session = res.data.session;
+        }
+      }
+
+      // Check query params (?code=...)
+      const queryIndex = url.indexOf('?');
+      if (!session && queryIndex !== -1) {
+        const query = url.substring(queryIndex + 1);
+        const params = new URLSearchParams(query);
+        const code = params.get('code');
+        if (code) {
+          const res = await supabase.auth.exchangeCodeForSession(code);
+          session = res.data.session;
+        }
+      }
+
+      if (!session) {
+        const { data: sessionData } = await supabase.auth.getSession();
+        session = sessionData.session;
+      }
+
+      if (session) {
+        useAuthStore.getState().setSession(session);
+      }
+
+      return session;
+    } catch {
+      return null;
+    }
+  },
+
+  /**
    * Initiates Google OAuth sign in and completes auth session via in-app browser.
    */
   async signInWithGoogle(): Promise<AuthResponse<{ url: string | null; session?: Session | null }>> {
     try {
-      const redirectUrl = Linking.createURL ? Linking.createURL('auth/callback') : 'tap-a-day://auth/callback';
+      const redirectUrl = Linking.createURL
+        ? Linking.createURL('auth/callback', { scheme: 'tapaday' })
+        : 'tapaday://auth/callback';
+
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -184,39 +236,7 @@ export const authRepository = {
         try {
           const authResult = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
           if (authResult.type === 'success' && authResult.url) {
-            // Check hash fragment (#access_token=...&refresh_token=...)
-            const hashIndex = authResult.url.indexOf('#');
-            if (hashIndex !== -1) {
-              const hash = authResult.url.substring(hashIndex + 1);
-              const params = new URLSearchParams(hash);
-              const access_token = params.get('access_token');
-              const refresh_token = params.get('refresh_token');
-              if (access_token && refresh_token) {
-                const res = await supabase.auth.setSession({ access_token, refresh_token });
-                session = res.data.session;
-              }
-            }
-
-            // Check PKCE code query (?code=...)
-            const queryIndex = authResult.url.indexOf('?');
-            if (!session && queryIndex !== -1) {
-              const query = authResult.url.substring(queryIndex + 1);
-              const params = new URLSearchParams(query);
-              const code = params.get('code');
-              if (code) {
-                const res = await supabase.auth.exchangeCodeForSession(code);
-                session = res.data.session;
-              }
-            }
-
-            if (!session) {
-              const { data: sessionData } = await supabase.auth.getSession();
-              session = sessionData.session;
-            }
-
-            if (session) {
-              useAuthStore.getState().setSession(session);
-            }
+            session = await this.handleAuthCallbackUrl(authResult.url);
           }
         } catch {
           // Native browser or mock environment fallback
