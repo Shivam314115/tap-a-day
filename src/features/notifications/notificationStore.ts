@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { notifications } from '@/src/platform';
 import { updatePreferredTime, getNotificationPrefs } from './notificationRepository';
+import { getDailyPrompt } from '@/src/config/prompts';
 
 export interface NotificationState {
   preferredTime: string;
@@ -14,6 +15,8 @@ export interface NotificationState {
     hour: number,
     minute: number,
     enabled: boolean,
+    interests?: string[],
+    customPrompt?: string,
   ) => Promise<boolean>;
 }
 
@@ -46,6 +49,8 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     hour: number,
     minute: number,
     enabled: boolean,
+    interests?: string[],
+    customPrompt?: string,
   ) => {
     set({ isLoading: true, error: null });
     const formattedTime = `${hour.toString().padStart(2, '0')}:${minute
@@ -56,11 +61,13 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     if (enabled) {
       const granted = await notifications.requestPermissionsAsync();
       if (granted) {
+        const prompt =
+          customPrompt || getDailyPrompt(interests || [], new Date()).text;
         await notifications.scheduleDailyNotificationAsync(
           hour,
           minute,
           'Tap a Day',
-          'Take a minute to capture today’s moment.',
+          prompt,
         );
       }
     } else {

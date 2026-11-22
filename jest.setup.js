@@ -74,14 +74,26 @@ jest.mock('expo-location', () => ({
 }));
 
 // Mock expo-notifications
+let mockScheduledNotifications = [];
 jest.mock('expo-notifications', () => ({
   SchedulableTriggerInputTypes: {
     DAILY: 'daily',
   },
   getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
   requestPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
-  scheduleNotificationAsync: jest.fn(async () => 'mock-notification-id'),
-  cancelAllScheduledNotificationsAsync: jest.fn(async () => {}),
+  scheduleNotificationAsync: jest.fn(async (req) => {
+    const id = `mock-notification-${Date.now()}-${Math.random()}`;
+    mockScheduledNotifications.push({
+      identifier: id,
+      content: req?.content,
+      trigger: req?.trigger,
+    });
+    return id;
+  }),
+  cancelAllScheduledNotificationsAsync: jest.fn(async () => {
+    mockScheduledNotifications = [];
+  }),
+  getAllScheduledNotificationsAsync: jest.fn(async () => [...mockScheduledNotifications]),
 }));
 
 // In-memory mock for expo-secure-store (variable prefixed with mock for Jest)

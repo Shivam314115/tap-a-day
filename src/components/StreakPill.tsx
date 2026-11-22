@@ -21,7 +21,8 @@ export const StreakPill: React.FC<StreakPillProps> = ({
 
   const count = streak !== undefined ? streak.current : (currentStreak ?? 0);
   const isZeroOrWelcome =
-    isWelcomeBack || (streak ? streak.current === 0 : count === 0);
+    isWelcomeBack ||
+    (streak ? streak.isWelcomeBack || streak.current === 0 : count === 0);
 
   return (
     <View

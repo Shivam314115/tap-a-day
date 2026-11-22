@@ -198,7 +198,39 @@ export default function CalendarScreen() {
             Calendar
           </Text>
 
-          {/* View Mode Toggle: Month vs Year */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to today"
+            onPress={handleJumpToToday}
+            style={({ pressed }) => [
+              styles.todayButton,
+              {
+                backgroundColor: theme.colors.surfaceVariant,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name="today-outline"
+              size={16}
+              color={theme.colors.primary}
+              style={styles.todayIcon}
+            />
+            <Text
+              style={[
+                styles.todayButtonText,
+                { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
+              ]}
+            >
+              Today
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* View Mode Toggle: Month vs Year */}
+        <View style={styles.viewToggleRow}>
           <View
             style={[
               styles.viewToggleContainer,
@@ -265,36 +297,6 @@ export default function CalendarScreen() {
               </Text>
             </Pressable>
           </View>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Jump to today"
-            onPress={handleJumpToToday}
-            style={({ pressed }) => [
-              styles.todayButton,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              name="today-outline"
-              size={16}
-              color={theme.colors.primary}
-              style={styles.todayIcon}
-            />
-            <Text
-              style={[
-                styles.todayButtonText,
-                { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
-              ]}
-            >
-              Today
-            </Text>
-          </Pressable>
         </View>
 
         {viewMode === 'year' ? (
@@ -907,21 +909,25 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 12,
+  },
+  viewToggleRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
     marginBottom: 16,
-    gap: 8,
   },
   viewToggleContainer: {
     flexDirection: 'row',
     borderWidth: 1,
-    padding: 2,
+    padding: 3,
     alignItems: 'center',
   },
   viewToggleButton: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 20,
+    paddingVertical: 7,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 32,
+    minHeight: 36,
   },
   viewToggleText: {
     fontSize: 13,

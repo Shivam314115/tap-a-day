@@ -65,8 +65,8 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T10.2 Jump to date. AC: opens Day page or empty-day prompt.
 
 ## M11: Reminder and streak
-- [ ] T11.1 Daily gentle notification (one per day max, user time, toggle). AC: never more than one scheduled per day.
-- [ ] T11.2 Streak calculation and "Welcome back" state. AC: tests cover gaps, timezone changes, longest streak.
+- [x] T11.1 Daily gentle notification (one per day max, user time, toggle). AC: never more than one scheduled per day.
+- [x] T11.2 Streak calculation and "Welcome back" state. AC: tests cover gaps, timezone changes, longest streak.
 
 ## M12: Settings, backup and export
 - [ ] T12.1 Settings screen (profile, notifications, privacy and lock, backup and export, my plan summary, help). AC: all links work.

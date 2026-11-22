@@ -1,34 +1,61 @@
-import { format, subDays, differenceInCalendarDays, parseISO } from 'date-fns';
+import { format, subDays, differenceInCalendarDays, parseISO, isValid } from 'date-fns';
 
 export interface StreakInfo {
   current: number;
   longest: number;
   hasToday: boolean;
+  isWelcomeBack?: boolean;
 }
 
+/**
+ * Calculates current streak, historical longest streak, whether today has a memory,
+ * and the gentle "Welcome back" state.
+ *
+ * Invariants:
+ * - Kind habit design: never shame users for missing days.
+ * - When current streak is 0, isWelcomeBack is true (displays neutral "Welcome back" state).
+ * - Duplicate entries on the same calendar day are consolidated.
+ * - Timezone changes: dates are compared on calendar day boundaries.
+ */
 export function calculateStreak(
   dates: string[],
-  referenceDate: Date = new Date(),
+  referenceDate: Date | string = new Date(),
 ): StreakInfo {
+  const refDate =
+    typeof referenceDate === 'string'
+      ? parseISO(referenceDate)
+      : referenceDate;
+
   if (!dates || dates.length === 0) {
-    return { current: 0, longest: 0, hasToday: false };
+    return { current: 0, longest: 0, hasToday: false, isWelcomeBack: true };
   }
 
-  const todayStr = format(referenceDate, 'yyyy-MM-dd');
-  const yesterdayStr = format(subDays(referenceDate, 1), 'yyyy-MM-dd');
+  // Sanitize dates to valid yyyy-MM-dd strings
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  const validDates = dates
+    .map((d) => (typeof d === 'string' ? d.split('T')[0].trim() : ''))
+    .filter((d) => dateRegex.test(d) && isValid(parseISO(d)));
 
-  // Unique sorted dates
-  const uniqueDates = Array.from(new Set(dates)).sort();
+  if (validDates.length === 0) {
+    return { current: 0, longest: 0, hasToday: false, isWelcomeBack: true };
+  }
+
+  const todayStr = format(refDate, 'yyyy-MM-dd');
+  const yesterdayStr = format(subDays(refDate, 1), 'yyyy-MM-dd');
+
+  // Unique sorted dates ascending
+  const uniqueDates = Array.from(new Set(validDates)).sort();
   const dateSet = new Set(uniqueDates);
 
   const hasToday = dateSet.has(todayStr);
 
-  // 1. Current streak
+  // 1. Current streak calculation:
+  // Active if user has an entry today or yesterday (today remains open to continue)
   let current = 0;
   let checkDate = hasToday
-    ? referenceDate
+    ? refDate
     : dateSet.has(yesterdayStr)
-      ? subDays(referenceDate, 1)
+      ? subDays(refDate, 1)
       : null;
 
   if (checkDate) {
@@ -43,7 +70,7 @@ export function calculateStreak(
     }
   }
 
-  // 2. Longest streak
+  // 2. Longest streak calculation across all historical disjoint sequences
   let longest = 0;
   if (uniqueDates.length > 0) {
     let currentRun = 1;
@@ -66,5 +93,13 @@ export function calculateStreak(
     }
   }
 
-  return { current, longest, hasToday };
+  // Longest streak should always be at least as large as the current streak
+  if (current > longest) {
+    longest = current;
+  }
+
+  // 3. Kind habit design: "Welcome back" state when current streak is 0
+  const isWelcomeBack = current === 0;
+
+  return { current, longest, hasToday, isWelcomeBack };
 }

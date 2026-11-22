@@ -10,6 +10,7 @@ export interface INotifications {
     body: string,
   ): Promise<string>;
   cancelAllScheduledNotificationsAsync(): Promise<void>;
+  getAllScheduledNotificationsAsync(): Promise<Notifications.NotificationRequest[]>;
 }
 
 class NativeNotifications implements INotifications {
@@ -67,6 +68,17 @@ class NativeNotifications implements INotifications {
       await Notifications.cancelAllScheduledNotificationsAsync();
     } catch {
       // Ignored
+    }
+  }
+
+  async getAllScheduledNotificationsAsync(): Promise<Notifications.NotificationRequest[]> {
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
+      return [];
+    }
+    try {
+      return await Notifications.getAllScheduledNotificationsAsync();
+    } catch {
+      return [];
     }
   }
 }

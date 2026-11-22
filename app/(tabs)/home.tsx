@@ -56,6 +56,7 @@ export default function HomeScreen() {
     current: 0,
     longest: 0,
     hasToday: false,
+    isWelcomeBack: true,
   });
   const [recentMemories, setRecentMemories] = useState<LocalMemory[]>([]);
   const [isRefreshing, setIsRefreshing] = useState(false);
