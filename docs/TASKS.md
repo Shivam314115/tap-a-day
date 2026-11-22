@@ -61,8 +61,8 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T9.2 Memory story reading view with photo, date, place, text, voice, mood. AC: Lora reading type, comfortable at 2.0x text.
 
 ## M10: Search
-- [ ] T10.1 Search by keyword, date or year, place, mood, using full-text index; local fallback offline. AC: results correct and fast with a few thousand items.
-- [ ] T10.2 Jump to date. AC: opens Day page or empty-day prompt.
+- [x] T10.1 Search by keyword, date or year, place, mood, using full-text index; local fallback offline. AC: results correct and fast with a few thousand items.
+- [x] T10.2 Jump to date. AC: opens Day page or empty-day prompt.
 
 ## M11: Reminder and streak
 - [ ] T11.1 Daily gentle notification (one per day max, user time, toggle). AC: never more than one scheduled per day.

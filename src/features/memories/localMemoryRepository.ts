@@ -31,6 +31,27 @@ export interface LocalMemoryItem {
   updated_at: string;
 }
 
+export interface SearchFilterOptions {
+  query?: string;
+  year?: number;
+  date?: string;
+  mood?: string;
+  place?: string;
+  isHighlightOnly?: boolean;
+}
+
+export interface LocalSearchResult {
+  id: string;
+  date: string;
+  title: string | null;
+  mood: string | null;
+  place_name: string | null;
+  is_highlight: boolean;
+  snippet?: string | null;
+  has_photo: boolean;
+  has_voice: boolean;
+}
+
 export class LocalMemoryRepository {
   constructor(private db: ILocalDb = localDb) {}
 
@@ -245,6 +266,102 @@ export class LocalMemoryRepository {
       `UPDATE local_memory_items SET sync_status = ?, updated_at = ? WHERE id = ?`,
       [sync_status, new Date().toISOString(), id],
     );
+  }
+
+  async searchMemories(filters: SearchFilterOptions = {}): Promise<LocalSearchResult[]> {
+    const { query, year, date, mood, place, isHighlightOnly } = filters;
+
+    const whereClauses: string[] = [];
+    const params: any[] = [];
+
+    if (date) {
+      whereClauses.push('m.date = ?');
+      params.push(date);
+    } else if (year) {
+      whereClauses.push('m.date >= ? AND m.date <= ?');
+      params.push(`${year}-01-01`);
+      params.push(`${year}-12-31`);
+    }
+
+    if (mood) {
+      whereClauses.push('m.mood = ?');
+      params.push(mood);
+    }
+
+    if (place && place.trim().length > 0) {
+      const p = `%${place.trim()}%`;
+      whereClauses.push(
+        '(m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND i.place_name LIKE ?))',
+      );
+      params.push(p, p);
+    }
+
+    if (isHighlightOnly) {
+      whereClauses.push('m.is_highlight = 1');
+    }
+
+    if (query && query.trim().length > 0) {
+      const q = `%${query.trim()}%`;
+      whereClauses.push(
+        '(m.title LIKE ? OR m.date LIKE ? OR m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content LIKE ? OR i.place_name LIKE ?)))',
+      );
+      params.push(q, q, q, q, q);
+    }
+
+    const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+    const sql = `SELECT m.* FROM local_memories m ${whereSql} ORDER BY m.date DESC`;
+
+    const rows = await this.db.getAllAsync<any>(sql, params);
+
+    const results: LocalSearchResult[] = [];
+    for (const row of rows) {
+      const items = await this.getItemsByMemoryId(row.id);
+      let snippet: string | null = null;
+      let hasPhoto = false;
+      let hasVoice = false;
+
+      for (const item of items) {
+        if (item.item_type === 'photo') hasPhoto = true;
+        if (item.item_type === 'voice') hasVoice = true;
+
+        if (query && item.text_content && !snippet) {
+          const lowerText = item.text_content.toLowerCase();
+          const lowerQ = query.toLowerCase();
+          const matchIdx = lowerText.indexOf(lowerQ);
+          if (matchIdx !== -1) {
+            const start = Math.max(0, matchIdx - 20);
+            const end = Math.min(item.text_content.length, matchIdx + query.length + 40);
+            const prefix = start > 0 ? '...' : '';
+            const suffix = end < item.text_content.length ? '...' : '';
+            snippet = `${prefix}${item.text_content.substring(start, end).trim()}${suffix}`;
+          }
+        }
+      }
+
+      if (!snippet) {
+        const firstText = items.find((i) => i.item_type === 'text' && i.text_content);
+        if (firstText?.text_content) {
+          snippet =
+            firstText.text_content.length > 80
+              ? `${firstText.text_content.substring(0, 80).trim()}...`
+              : firstText.text_content;
+        }
+      }
+
+      results.push({
+        id: row.id,
+        date: row.date,
+        title: row.title ?? null,
+        mood: row.mood ?? null,
+        place_name: row.place_name ?? null,
+        is_highlight: Boolean(row.is_highlight),
+        snippet,
+        has_photo: hasPhoto,
+        has_voice: hasVoice,
+      });
+    }
+
+    return results;
   }
 }
 
