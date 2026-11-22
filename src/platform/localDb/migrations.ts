@@ -116,6 +116,20 @@ export const MIGRATIONS: LocalMigration[] = [
       }
     },
   },
+  {
+    id: 4,
+    name: '004_performance_indexes',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE INDEX IF NOT EXISTS idx_local_memories_date ON local_memories(date);
+        CREATE INDEX IF NOT EXISTS idx_local_memories_owner ON local_memories(owner_id);
+        CREATE INDEX IF NOT EXISTS idx_local_memory_items_memory_id ON local_memory_items(memory_id);
+        CREATE INDEX IF NOT EXISTS idx_local_media_uploads_memory_id ON local_media_uploads(memory_id);
+        CREATE INDEX IF NOT EXISTS idx_local_media_uploads_status ON local_media_uploads(status);
+        CREATE INDEX IF NOT EXISTS idx_sync_queue_entity ON sync_queue(entity_type, entity_id);
+      `);
+    },
+  },
 ];
 
 export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {

@@ -75,7 +75,7 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T12.4 `delete-account` Edge Function + double-confirm UI. AC: rows and media removed.
 
 ## M13: Hardening and release prep
-- [ ] T13.1 Run `/security-review`; fix Critical items.
-- [ ] T13.2 Accessibility pass (labels, targets, 2.0x text, reduced motion, contrast).
-- [ ] T13.3 Performance pass (long lists, image sizes, startup time).
-- [ ] T13.4 Internal test build via EAS; checklist for Play Store listing (privacy policy, data safety form).
+- [x] T13.1 Run `/security-review`; fix Critical items. AC: zero secret leaks, SHA-256 salt integrity, backoff lockout verified.
+- [x] T13.2 Accessibility pass (labels, targets, 2.0x text, reduced motion, contrast). AC: minTouchTarget >= 48dp, 16 mood pairs meet WCAG AA 4.5:1, semantic roles.
+- [x] T13.3 Performance pass (long lists, image sizes, startup time). AC: SQLite performance indexes on memory/sync queries, compressed media uploads.
+- [x] T13.4 Internal test build via EAS; checklist for Play Store listing (privacy policy, data safety form). AC: EAS build profiles configured, PRIVACY_POLICY.md and DATA_SAFETY_FORM.md created; ready for store submission when requested.

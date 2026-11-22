@@ -22,6 +22,7 @@
 | D17 | Native capability wrappers in `src/platform/` with TypeScript interfaces | Ensures platform independence; screens/repositories import interfaces only |
 | D18 | Mood foregrounds adjusted for WCAG AA compliance (>= 4.5:1) | Dark-mode anxious and loved foreground set to #121110 to achieve 5.05:1 and 5.39:1 |
 | D19 | GIN indexes for Full-Text Search on memories and memory_items (T2.5) | Index scan verified via EXPLAIN: `Bitmap Index Scan on idx_memories_search` & `idx_memory_items_search` |
+| D20 | Hardening & Release Prep: SQLite indexes, zero client secret leakage, WCAG AA touch targets & contrast, privacy policy & data safety forms (M13) | Production readiness and Google Play compliance without immediate store submission |
 
 ### Platform Wrappers Architecture Notes (D17)
 - **`secureStore`**: Powered by `expo-secure-store` on Android (Keystore) and iOS (Keychain). Fallback: in-memory / session store for test/web.
