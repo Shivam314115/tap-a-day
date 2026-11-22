@@ -11,6 +11,7 @@ export interface VoiceNoteCardProps {
   caption?: string | null;
   uploadStatus?: 'pending' | 'uploading' | 'synced' | 'failed';
   onRetryUpload?: () => void;
+  onDelete?: () => void;
 }
 
 function formatDuration(seconds: number): string {
@@ -25,6 +26,7 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
   caption,
   uploadStatus = 'synced',
   onRetryUpload,
+  onDelete,
 }) => {
   const theme = useTheme();
   const [isPlaying, setIsPlaying] = useState(false);
@@ -144,6 +146,25 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
             </Text>
           </View>
         </View>
+
+        {onDelete && (
+          <Pressable
+            accessible
+            accessibilityRole="button"
+            accessibilityLabel="Delete voice note"
+            onPress={onDelete}
+            style={({ pressed }) => [
+              styles.deleteButton,
+              { opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Ionicons
+              name="trash-outline"
+              size={18}
+              color={theme.colors.onSurfaceMuted}
+            />
+          </Pressable>
+        )}
       </View>
 
       {/* Caption if provided */}
@@ -258,6 +279,12 @@ const styles = StyleSheet.create({
   },
   playIconOffset: {
     marginLeft: 2,
+  },
+  deleteButton: {
+    padding: 6,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginLeft: 4,
   },
   trackContainer: {
     flex: 1,

@@ -7,6 +7,7 @@ import {
   Pressable,
   Image,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -39,6 +40,7 @@ export default function DayScreen() {
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [selectedPhoto, setSelectedPhoto] = useState<{
+    id: string;
     uri: string;
     caption?: string | null;
   } | null>(null);
@@ -58,22 +60,27 @@ export default function DayScreen() {
         setUploads(loadedUploads);
 
         // Request signed URLs for synced media items that don't have a local uri
-        for (const item of loadedItems) {
-          if (
+        const remoteMediaItems = loadedItems.filter(
+          (item) =>
             (item.item_type === 'photo' || item.item_type === 'voice') &&
-            item.media_path
-          ) {
-            if (!item.media_path.startsWith('file://')) {
-              void (async () => {
-                const { signedUrl } = await createMediaSignedUrl(
-                  item.media_path!,
-                  600,
-                );
-                if (signedUrl) {
-                  setSignedUrls((prev) => ({ ...prev, [item.id]: signedUrl }));
-                }
-              })();
+            item.media_path &&
+            !item.media_path.startsWith('file://'),
+        );
+        if (remoteMediaItems.length > 0) {
+          const urlEntries = await Promise.all(
+            remoteMediaItems.map(async (item) => {
+              const { signedUrl } = await createMediaSignedUrl(item.media_path!, 600);
+              return signedUrl ? ([item.id, signedUrl] as const) : null;
+            }),
+          );
+          const newUrls: Record<string, string> = {};
+          for (const entry of urlEntries) {
+            if (entry) {
+              newUrls[entry[0]] = entry[1];
             }
+          }
+          if (Object.keys(newUrls).length > 0) {
+            setSignedUrls((prev) => ({ ...prev, ...newUrls }));
           }
         }
       } else {
@@ -155,6 +162,56 @@ export default function DayScreen() {
     await loadData();
   };
 
+  const handleDeleteItem = async (itemId: string, itemType: string) => {
+    Alert.alert('Delete Item', `Are you sure you want to delete this ${itemType}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          await localMemoryRepository.deleteItem(itemId);
+          if (memory) {
+            await syncQueueRepository.enqueue({
+              entity_type: 'memory_item',
+              entity_id: itemId,
+              operation: 'delete',
+              payload: JSON.stringify({ id: itemId, memory_id: memory.id }),
+            });
+            void syncWorker.triggerSync();
+          }
+          await loadData();
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteMemory = async () => {
+    if (!memory) return;
+    Alert.alert(
+      'Delete Memory',
+      'Are you sure you want to delete this day and all its items?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            const memId = memory.id;
+            await localMemoryRepository.deleteMemory(memId);
+            await syncQueueRepository.enqueue({
+              entity_type: 'memory',
+              entity_id: memId,
+              operation: 'delete',
+              payload: JSON.stringify({ id: memId }),
+            });
+            void syncWorker.triggerSync();
+            router.replace('/(tabs)/home' as any);
+          },
+        },
+      ],
+    );
+  };
+
   const formattedDate = format(parseISO(dateStr), 'EEEE, MMMM d, yyyy');
 
   return (
@@ -188,31 +245,51 @@ export default function DayScreen() {
           </Text>
         </View>
 
-        {memory ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={
-              memory.is_highlight ? 'Remove Highlight' : 'Set as Highlight'
-            }
-            style={({ pressed }) => [
-              styles.iconButton,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-            onPress={handleToggleHighlight}
-          >
-            <Ionicons
-              name={memory.is_highlight ? 'star' : 'star-outline'}
-              size={24}
-              color={
-                memory.is_highlight
-                  ? theme.colors.primary
-                  : theme.colors.onSurfaceMuted
-              }
-            />
-          </Pressable>
-        ) : (
-          <View style={styles.iconButton} />
-        )}
+        <View style={styles.headerRightActions}>
+          {memory ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  memory.is_highlight ? 'Remove Highlight' : 'Set as Highlight'
+                }
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+                onPress={handleToggleHighlight}
+              >
+                <Ionicons
+                  name={memory.is_highlight ? 'star' : 'star-outline'}
+                  size={22}
+                  color={
+                    memory.is_highlight
+                      ? theme.colors.primary
+                      : theme.colors.onSurfaceMuted
+                  }
+                />
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Delete day entry"
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+                onPress={handleDeleteMemory}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={20}
+                  color={theme.colors.danger}
+                />
+              </Pressable>
+            </>
+          ) : (
+            <View style={styles.iconButton} />
+          )}
+        </View>
       </View>
 
       <ScrollView
@@ -457,6 +534,55 @@ export default function DayScreen() {
                   },
                 ]}
               >
+                <View style={styles.textCardHeader}>
+                  <Text
+                    style={[
+                      styles.itemTypeLabel,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
+                    ]}
+                  >
+                    Note
+                  </Text>
+                  <View style={styles.cardActionRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit note"
+                      onPress={() =>
+                        router.push({
+                          pathname: '/write' as any,
+                          params: { date: dateStr },
+                        })
+                      }
+                      style={({ pressed }) => [
+                        styles.cardActionButton,
+                        { opacity: pressed ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Ionicons
+                        name="create-outline"
+                        size={18}
+                        color={theme.colors.onSurface}
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Delete note"
+                      onPress={() => handleDeleteItem(item.id, 'note')}
+                      style={({ pressed }) => [
+                        styles.cardActionButton,
+                        { opacity: pressed ? 0.6 : 1 },
+                      ]}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={18}
+                        color={theme.colors.danger}
+                      />
+                    </Pressable>
+                  </View>
+                </View>
+
                 <Text
                   style={[
                     styles.textContent,
@@ -513,6 +639,7 @@ export default function DayScreen() {
                           onPress={() => {
                             if (imageSourceUri) {
                               setSelectedPhoto({
+                                id: item.id,
                                 uri: imageSourceUri,
                                 caption: item.text_content,
                               });
@@ -622,6 +749,27 @@ export default function DayScreen() {
                               </Pressable>
                             </View>
                           )}
+                          {/* Delete photo overlay button */}
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel="Delete photo"
+                            onPress={() => handleDeleteItem(item.id, 'photo')}
+                            style={({ pressed }) => [
+                              styles.photoDeleteOverlay,
+                              {
+                                backgroundColor: theme.colors.surface,
+                                borderColor: theme.colors.outline,
+                                borderRadius: theme.radii.full,
+                                opacity: pressed ? 0.7 : 0.9,
+                              },
+                            ]}
+                          >
+                            <Ionicons
+                              name="trash-outline"
+                              size={16}
+                              color={theme.colors.danger}
+                            />
+                          </Pressable>
                         </Pressable>
 
                         {/* Caption below photo */}
@@ -678,6 +826,7 @@ export default function DayScreen() {
                         onRetryUpload={
                           upload ? () => handleRetryUpload(upload.id) : undefined
                         }
+                        onDelete={() => handleDeleteItem(item.id, 'voice note')}
                       />
                     );
                   })}
@@ -868,6 +1017,26 @@ export default function DayScreen() {
                   color={theme.colors.onSurface}
                 />
               </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Delete this photo"
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+                onPress={() => {
+                  const photoId = selectedPhoto.id;
+                  setSelectedPhoto(null);
+                  void handleDeleteItem(photoId, 'photo');
+                }}
+              >
+                <Ionicons
+                  name="trash-outline"
+                  size={24}
+                  color={theme.colors.danger}
+                />
+              </Pressable>
             </View>
 
             <View style={styles.modalBody}>
@@ -928,6 +1097,11 @@ const styles = StyleSheet.create({
   headerTitleContainer: {
     flex: 1,
     alignItems: 'center',
+  },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   headerDate: {
     fontSize: 16,
@@ -1001,6 +1175,25 @@ const styles = StyleSheet.create({
     padding: 16,
     borderWidth: 1,
   },
+  textCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  itemTypeLabel: {
+    fontSize: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  cardActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  cardActionButton: {
+    padding: 4,
+  },
   textContent: {
     fontSize: 15,
     lineHeight: 22,
@@ -1030,6 +1223,17 @@ const styles = StyleSheet.create({
     position: 'relative',
     width: '100%',
     aspectRatio: 4 / 3,
+  },
+  photoDeleteOverlay: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    zIndex: 10,
   },
   photoImage: {
     width: '100%',
@@ -1116,7 +1320,8 @@ const styles = StyleSheet.create({
   },
   modalHeader: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 8,
   },

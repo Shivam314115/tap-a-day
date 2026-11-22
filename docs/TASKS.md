@@ -52,9 +52,9 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T7.2 Mood display everywhere with glyph + color + label. AC: matches design system.
 
 ## M8: Day page and Calendar
-- [ ] T8.1 Day page: mood, place, text, photos, voice. AC: edit and delete own items.
-- [ ] T8.2 Month calendar with mood-colored cells and states (empty, has memory, highlight, today, selected, future). AC: matches DESIGN_TOKENS; tap opens Day page; semantic labels set.
-- [ ] T8.3 Jump to month/year and date. AC: smooth with many entries.
+- [x] T8.1 Day page: mood, place, text, photos, voice. AC: edit and delete own items.
+- [x] T8.2 Month calendar with mood-colored cells and states (empty, has memory, highlight, today, selected, future). AC: matches DESIGN_TOKENS; tap opens Day page; semantic labels set.
+- [x] T8.3 Jump to month/year and date. AC: smooth with many entries.
 
 ## M9: Year view and Memory story
 - [ ] T9.1 Year heat-map with 5 levels, legend, tap to open, accessible labels. AC: level function unit-tested.

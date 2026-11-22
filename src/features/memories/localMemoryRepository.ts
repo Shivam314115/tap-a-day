@@ -120,6 +120,26 @@ export class LocalMemoryRepository {
     }));
   }
 
+  async getAllMemories(): Promise<LocalMemory[]> {
+    const rows = await this.db.getAllAsync<any>(
+      `SELECT * FROM local_memories ORDER BY date DESC`,
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      owner_id: row.owner_id,
+      date: row.date,
+      title: row.title,
+      mood: row.mood,
+      place_name: row.place_name ?? null,
+      latitude: row.latitude ?? null,
+      longitude: row.longitude ?? null,
+      is_highlight: Boolean(row.is_highlight),
+      sync_status: row.sync_status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    }));
+  }
+
   async getAllMemoryDates(): Promise<string[]> {
     const rows = await this.db.getAllAsync<{ date: string }>(
       `SELECT date FROM local_memories ORDER BY date DESC`,

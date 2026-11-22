@@ -3,17 +3,20 @@ import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-nati
 import DayScreen from '../day/[date]';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { photoUploadQueue } from '@/src/features/photos/photoUploadQueue';
+import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
+import { syncWorker } from '@/src/features/sync/syncWorker';
 import * as storageLib from '@/src/lib/storage';
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
+const mockReplace = jest.fn();
 const mockParams: Record<string, string> = { date: '2026-11-22' };
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     back: mockBack,
     push: mockPush,
-    replace: jest.fn(),
+    replace: mockReplace,
   }),
   useLocalSearchParams: () => mockParams,
 }));
@@ -26,8 +29,13 @@ describe('DayScreen (T5.2)', () => {
     jest.spyOn(localMemoryRepository, 'getMemoryByDate').mockResolvedValue(null);
     jest.spyOn(localMemoryRepository, 'getItemsByMemoryId').mockResolvedValue([]);
     jest.spyOn(localMemoryRepository, 'saveMemory').mockResolvedValue();
+    jest.spyOn(localMemoryRepository, 'deleteMemory').mockResolvedValue();
+    jest.spyOn(localMemoryRepository, 'deleteItem').mockResolvedValue();
+    jest.spyOn(syncQueueRepository, 'enqueue').mockResolvedValue(1);
+    jest.spyOn(syncWorker, 'triggerSync').mockResolvedValue();
     jest.spyOn(photoUploadQueue, 'getUploadsForMemory').mockResolvedValue([]);
     jest.spyOn(photoUploadQueue, 'retryUpload').mockResolvedValue();
+    jest.spyOn(photoUploadQueue, 'subscribe').mockReturnValue(() => {});
     jest.spyOn(storageLib, 'createMediaSignedUrl').mockResolvedValue({
       signedUrl: 'https://mock.supabase.co/storage/v1/object/sign/media/photo.jpg?token=abc',
       error: null,
