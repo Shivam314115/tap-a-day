@@ -155,12 +155,31 @@ export class SyncWorker {
 
   private async syncItem(item: SyncQueueItem): Promise<void> {
     const payload = JSON.parse(item.payload);
+    let currentUserId: string | null = null;
+    try {
+      if (this.supabaseClient?.auth?.getUser) {
+        const { data: userData } = await this.supabaseClient.auth.getUser();
+        currentUserId = userData?.user?.id ?? null;
+      }
+    } catch {
+      currentUserId = null;
+    }
 
     if (item.entity_type === 'memory') {
       if (item.operation === 'insert' || item.operation === 'update') {
+        const ownerId =
+          payload.owner_id && payload.owner_id !== 'offline_user'
+            ? payload.owner_id
+            : currentUserId;
+
+        if (!ownerId || ownerId === 'offline_user') {
+          // Without an authenticated session or valid owner, item remains safely queued locally
+          return;
+        }
+
         const memoryRow = {
           id: payload.id,
-          owner_id: payload.owner_id,
+          owner_id: ownerId,
           memory_date: payload.date || payload.memory_date,
           title: payload.title ?? null,
           mood: payload.mood ?? null,
@@ -182,10 +201,44 @@ export class SyncWorker {
       }
     } else if (item.entity_type === 'memory_item') {
       if (item.operation === 'insert' || item.operation === 'update') {
+        // Ensure parent memory exists in Supabase before attaching items
+        const parentMem = await this.localMemoryRepo.getMemoryById(payload.memory_id);
+        if (parentMem) {
+          const parentOwnerId =
+            parentMem.owner_id && parentMem.owner_id !== 'offline_user'
+              ? parentMem.owner_id
+              : currentUserId;
+
+          if (parentOwnerId && parentOwnerId !== 'offline_user') {
+            await this.supabaseClient.from('memories').upsert({
+              id: parentMem.id,
+              owner_id: parentOwnerId,
+              memory_date: parentMem.date,
+              title: parentMem.title ?? null,
+              mood: parentMem.mood ?? null,
+              is_highlight: Boolean(parentMem.is_highlight),
+              place_name: parentMem.place_name ?? null,
+              lat: parentMem.latitude ?? null,
+              lng: parentMem.longitude ?? null,
+              visibility: 'only_me',
+              updated_at: parentMem.updated_at || new Date().toISOString(),
+            });
+          }
+        }
+
+        const authorId =
+          payload.author_id && payload.author_id !== 'offline_user'
+            ? payload.author_id
+            : currentUserId;
+
+        if (!authorId || authorId === 'offline_user') {
+          return;
+        }
+
         const itemRow = {
           id: payload.id,
           memory_id: payload.memory_id,
-          author_id: payload.author_id || payload.owner_id,
+          author_id: authorId,
           type: payload.item_type || payload.type,
           body: payload.text_content ?? payload.body ?? null,
           storage_path: payload.media_path ?? payload.storage_path ?? null,

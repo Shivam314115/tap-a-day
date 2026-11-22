@@ -26,7 +26,7 @@ describe('CalendarScreen (T8.2 & T8.3)', () => {
   });
 
   it('renders Calendar screen title, Today jump button, and weekday headers (T8.2)', async () => {
-    const { getByText, getByLabelText } = await render(<CalendarScreen />);
+    const { getByText, getByLabelText, queryByText } = await render(<CalendarScreen />);
 
     await waitFor(() => {
       expect(getByText('Calendar')).toBeTruthy();
@@ -38,7 +38,7 @@ describe('CalendarScreen (T8.2 & T8.3)', () => {
       expect(getByText('Thu')).toBeTruthy();
       expect(getByText('Fri')).toBeTruthy();
       expect(getByText('Sat')).toBeTruthy();
-      expect(getByText('Mood Palette')).toBeTruthy();
+      expect(queryByText('Mood Palette')).toBeNull();
     });
   });
 
@@ -216,7 +216,7 @@ describe('CalendarScreen (T8.2 & T8.3)', () => {
     jest.spyOn(localMemoryRepository, 'getAllMemories').mockResolvedValue([]);
     jest.spyOn(localMemoryRepository, 'getItemCountsByDateForYear').mockResolvedValue({});
 
-    const { getByText, getByLabelText } = await render(<CalendarScreen />);
+    const { getByText, getByLabelText, queryByText } = await render(<CalendarScreen />);
 
     await waitFor(() => {
       expect(getByText('Month')).toBeTruthy();
@@ -229,8 +229,9 @@ describe('CalendarScreen (T8.2 & T8.3)', () => {
     });
 
     await waitFor(() => {
-      expect(getByText('Activity Intensity')).toBeTruthy();
-      expect(getByText('Active Days')).toBeTruthy();
+      expect(queryByText('Activity Intensity')).toBeNull();
+      expect(getByText('Completed')).toBeTruthy();
+      expect(getByText('Jan')).toBeTruthy();
     });
 
     // Switch back to Month view
@@ -239,7 +240,8 @@ describe('CalendarScreen (T8.2 & T8.3)', () => {
     });
 
     await waitFor(() => {
-      expect(getByText('Mood Palette')).toBeTruthy();
+      expect(queryByText('Mood Palette')).toBeNull();
+      expect(getByText('Calendar')).toBeTruthy();
     });
   });
 });

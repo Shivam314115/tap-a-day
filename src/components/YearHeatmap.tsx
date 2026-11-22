@@ -4,17 +4,19 @@ import {
   Text,
   StyleSheet,
   Pressable,
+  ScrollView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme, HeatmapLevel } from '@/src/theme';
+import { useTheme } from '@/src/theme';
 import { HeatmapCell } from './HeatmapCell';
 import {
-  getYearHeatmapData,
   getYearStats,
-  MonthHeatmapData,
+  HeatmapDayData,
 } from '@/src/features/memories/heatmapUtils';
+import { calculateStreak } from '@/src/features/memories/streak';
+import { format, getDaysInMonth } from 'date-fns';
 
-const DAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const WEEKDAY_ROW_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 export interface YearHeatmapProps {
   year: number;
@@ -22,6 +24,15 @@ export interface YearHeatmapProps {
   onSelectDate: (date: string) => void;
   onSelectMonth?: (monthIndex: number) => void;
   onChangeYear?: (year: number) => void;
+  title?: string;
+  subtitle?: string;
+}
+
+interface MonthColumnData {
+  monthIndex: number;
+  monthName: string;
+  monthShortName: string;
+  weeks: (HeatmapDayData | null)[][];
 }
 
 export function YearHeatmap({
@@ -30,15 +41,70 @@ export function YearHeatmap({
   onSelectDate,
   onSelectMonth,
   onChangeYear,
+  title,
+  subtitle,
 }: YearHeatmapProps) {
   const theme = useTheme();
 
-  const monthsData = useMemo(() => {
-    return getYearHeatmapData(year, itemCountsByDate);
-  }, [year, itemCountsByDate]);
+  const currentYear = new Date().getFullYear();
+  const canGoNext = year < currentYear;
 
   const yearStats = useMemo(() => {
     return getYearStats(year, itemCountsByDate);
+  }, [year, itemCountsByDate]);
+
+  const activeDates = useMemo(() => {
+    return Object.keys(itemCountsByDate).filter(
+      (d) => (itemCountsByDate[d] || 0) > 0,
+    );
+  }, [itemCountsByDate]);
+
+  const streak = useMemo(() => {
+    return calculateStreak(activeDates);
+  }, [activeDates]);
+
+  // Compute 12 months with week columns (each column = 7 slots: Monday=0 to Sunday=6)
+  const monthsData = useMemo<MonthColumnData[]>(() => {
+    const months: MonthColumnData[] = [];
+
+    for (let m = 0; m < 12; m++) {
+      const monthDate = new Date(year, m, 1);
+      const monthName = format(monthDate, 'MMMM');
+      const monthShortName = format(monthDate, 'MMM');
+      const totalDays = getDaysInMonth(monthDate);
+
+      const weeks: (HeatmapDayData | null)[][] = [];
+      let currentWeek: (HeatmapDayData | null)[] = new Array(7).fill(null);
+
+      for (let dayNum = 1; dayNum <= totalDays; dayNum++) {
+        const dayDate = new Date(year, m, dayNum);
+        const dateString = format(dayDate, 'yyyy-MM-dd');
+        const count = itemCountsByDate[dateString] || 0;
+        const level = count > 0 ? 4 : 0;
+        const row = (dayDate.getDay() + 6) % 7; // 0=Mon, 6=Sun
+
+        currentWeek[row] = {
+          dayNumber: dayNum,
+          dateString,
+          count,
+          level,
+        };
+
+        if (row === 6 || dayNum === totalDays) {
+          weeks.push(currentWeek);
+          currentWeek = new Array(7).fill(null);
+        }
+      }
+
+      months.push({
+        monthIndex: m,
+        monthName,
+        monthShortName,
+        weeks,
+      });
+    }
+
+    return months;
   }, [year, itemCountsByDate]);
 
   const handlePrevYear = () => {
@@ -46,300 +112,230 @@ export function YearHeatmap({
   };
 
   const handleNextYear = () => {
-    onChangeYear?.(year + 1);
+    if (canGoNext) {
+      onChangeYear?.(year + 1);
+    }
   };
 
   return (
-    <View style={styles.container}>
-      {/* Year Navigation Bar */}
-      <View style={styles.navBar}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Previous year"
-          onPress={handlePrevYear}
-          style={({ pressed }) => [
-            styles.navButton,
-            {
-              backgroundColor: theme.colors.surfaceVariant,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.full,
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}
-        >
-          <Ionicons
-            name="chevron-back"
-            size={20}
-            color={theme.colors.onSurface}
-          />
-        </Pressable>
-
-        <View style={styles.yearTitleContainer}>
+    <View
+      style={[
+        styles.cardContainer,
+        {
+          backgroundColor: theme.colors.surface,
+          borderColor: theme.colors.outline,
+          borderRadius: theme.radii.lg,
+        },
+      ]}
+    >
+      {/* Top Header */}
+      <View style={styles.headerRow}>
+        <View style={styles.titleCol}>
           <Text
             style={[
-              styles.yearTitle,
+              styles.heading,
               { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+            ]}
+          >
+            {title || 'Journal Memories 📖'}
+          </Text>
+          <Text
+            style={[
+              styles.subheading,
+              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+            ]}
+          >
+            {subtitle || `${yearStats.totalActiveDays} active days`}
+          </Text>
+        </View>
+
+        {/* Year Navigator (Restricted to older and current year only) */}
+        <View style={styles.navRow}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous year"
+            onPress={handlePrevYear}
+            style={({ pressed }) => [
+              styles.navButton,
+              { opacity: pressed ? 0.6 : 1 },
+            ]}
+          >
+            <Ionicons
+              name="chevron-back"
+              size={18}
+              color={theme.colors.primary}
+            />
+          </Pressable>
+
+          <Text
+            style={[
+              styles.yearText,
+              { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
             ]}
           >
             {year}
           </Text>
-        </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Next year"
-          onPress={handleNextYear}
-          style={({ pressed }) => [
-            styles.navButton,
-            {
-              backgroundColor: theme.colors.surfaceVariant,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.full,
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}
-        >
-          <Ionicons
-            name="chevron-forward"
-            size={20}
-            color={theme.colors.onSurface}
-          />
-        </Pressable>
-      </View>
-
-      {/* Year Stats Card */}
-      <View
-        style={[
-          styles.statsCard,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.outline,
-            borderRadius: theme.radii.lg,
-          },
-        ]}
-      >
-        <View style={styles.statItem}>
-          <Text
-            style={[
-              styles.statValue,
-              { color: theme.colors.primary, fontFamily: 'Inter_700Bold' },
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Next year"
+            accessibilityState={{ disabled: !canGoNext }}
+            onPress={handleNextYear}
+            style={({ pressed }) => [
+              styles.navButton,
+              { opacity: !canGoNext ? 0.2 : pressed ? 0.6 : 1 },
             ]}
           >
-            {yearStats.totalActiveDays}
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={canGoNext ? theme.colors.primary : theme.colors.onSurfaceMuted}
+            />
+          </Pressable>
+        </View>
+      </View>
+
+      {/* Heatmap Grid: Weekday Row Labels (M, T, W, T, F, S, S) + Month Columns */}
+      <View style={styles.gridSection}>
+        {/* Left Weekday Labels Column */}
+        <View style={styles.weekdayColumn}>
+          <View style={styles.monthHeaderSpacer} />
+          {WEEKDAY_ROW_LABELS.map((label, idx) => (
+            <View key={`weekday-label-${idx}`} style={styles.labelCellWrapper}>
+              <Text
+                style={[
+                  styles.weekdayLabelText,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
+                ]}
+              >
+                {label}
+              </Text>
+            </View>
+          ))}
+        </View>
+
+        {/* Horizontal Scrollable Months */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.monthsScrollContent}
+        >
+          {monthsData.map((month) => (
+            <View key={`month-block-${month.monthIndex}`} style={styles.monthBlock}>
+              {/* Month Title */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${month.monthName} calendar`}
+                onPress={() => onSelectMonth?.(month.monthIndex)}
+                style={({ pressed }) => [
+                  styles.monthHeaderButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.monthHeaderText,
+                    { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
+                  ]}
+                >
+                  {month.monthShortName}
+                </Text>
+              </Pressable>
+
+              {/* Month Week Columns */}
+              <View style={styles.monthWeeksRow}>
+                {month.weeks.map((week, weekIdx) => (
+                  <View
+                    key={`month-${month.monthIndex}-week-${weekIdx}`}
+                    style={styles.weekColumn}
+                  >
+                    {week.map((day, rowIdx) => {
+                      if (!day) {
+                        return (
+                          <View
+                            key={`empty-${month.monthIndex}-${weekIdx}-${rowIdx}`}
+                            style={styles.emptySlot}
+                          />
+                        );
+                      }
+                      return (
+                        <View
+                          key={day.dateString}
+                          style={styles.cellWrapper}
+                        >
+                          <HeatmapCell
+                            dateString={day.dateString}
+                            itemCount={day.count}
+                            level={day.level}
+                            size={16}
+                            accessibilityLabel={`${day.dateString}: ${day.count} items, level ${day.level}`}
+                            onPress={() => onSelectDate(day.dateString)}
+                          />
+                        </View>
+                      );
+                    })}
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      </View>
+
+      {/* Bottom Summary: Streaks & Completed Badge */}
+      <View style={styles.bottomRow}>
+        <View style={styles.streakCol}>
+          <Text
+            style={[
+              styles.streakLine,
+              { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
+            ]}
+          >
+            Longest Streak:{' '}
+            <Text
+              style={[
+                styles.streakValue,
+                { color: theme.colors.onSurface, fontFamily: 'Inter_700Bold' },
+              ]}
+            >
+              {streak.longest}
+            </Text>{' '}
+            💧
           </Text>
           <Text
             style={[
-              styles.statLabel,
-              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+              styles.streakLine,
+              { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
             ]}
           >
-            Active Days
+            Current Streak:{' '}
+            <Text
+              style={[
+                styles.streakValue,
+                { color: theme.colors.onSurface, fontFamily: 'Inter_700Bold' },
+              ]}
+            >
+              {streak.current}
+            </Text>
           </Text>
         </View>
 
         <View
           style={[
-            styles.statDivider,
-            { backgroundColor: theme.colors.outline },
-          ]}
-        />
-
-        <View style={styles.statItem}>
-          <Text
-            style={[
-              styles.statValue,
-              { color: theme.colors.onSurface, fontFamily: 'Inter_700Bold' },
-            ]}
-          >
-            {yearStats.totalItems}
-          </Text>
-          <Text
-            style={[
-              styles.statLabel,
-              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-            ]}
-          >
-            Memories Saved
-          </Text>
-        </View>
-      </View>
-
-      {/* 12 Months Heatmap Grid */}
-      <View style={styles.monthsGrid}>
-        {monthsData.map((month: MonthHeatmapData) => (
-          <View
-            key={`month-${month.monthIndex}`}
-            style={[
-              styles.monthCard,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            {/* Month Header (Tap to jump to month in calendar) */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${month.monthName} calendar`}
-              onPress={() => onSelectMonth?.(month.monthIndex)}
-              style={({ pressed }) => [
-                styles.monthHeader,
-                { opacity: pressed ? 0.6 : 1 },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.monthTitle,
-                  { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
-                ]}
-              >
-                {month.monthName}
-              </Text>
-              <View style={styles.monthBadge}>
-                <Text
-                  style={[
-                    styles.monthActiveText,
-                    {
-                      color:
-                        month.activeDaysCount > 0
-                          ? theme.colors.primary
-                          : theme.colors.onSurfaceMuted,
-                      fontFamily: 'Inter_500Medium',
-                    },
-                  ]}
-                >
-                  {month.activeDaysCount > 0
-                    ? `${month.activeDaysCount}d`
-                    : '—'}
-                </Text>
-                <Ionicons
-                  name="chevron-forward"
-                  size={12}
-                  color={theme.colors.onSurfaceMuted}
-                />
-              </View>
-            </Pressable>
-
-            {/* Day initials row */}
-            <View style={styles.dayInitialsRow}>
-              {DAY_LABELS.map((dayInitial, idx) => (
-                <Text
-                  key={`day-label-${idx}`}
-                  style={[
-                    styles.dayInitialText,
-                    { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
-                  ]}
-                >
-                  {dayInitial}
-                </Text>
-              ))}
-            </View>
-
-            {/* Month Days Cells */}
-            <View style={styles.monthDaysGrid}>
-              {/* Blank leading offset days */}
-              {Array.from({ length: month.startDayOffset }).map((_, offsetIdx) => (
-                <View
-                  key={`blank-${month.monthIndex}-${offsetIdx}`}
-                  style={styles.cellWrapper}
-                />
-              ))}
-
-              {/* Day cells */}
-              {month.days.map((day) => (
-                <View
-                  key={day.dateString}
-                  style={styles.cellWrapper}
-                >
-                  <HeatmapCell
-                    dateString={day.dateString}
-                    itemCount={day.count}
-                    level={day.level}
-                    size={15}
-                    accessibilityLabel={`${day.dateString}: ${day.count} items, level ${day.level}`}
-                    onPress={() => onSelectDate(day.dateString)}
-                  />
-                </View>
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
-
-      {/* Heatmap Legend */}
-      <View
-        style={[
-          styles.legendCard,
-          {
-            backgroundColor: theme.colors.surface,
-            borderColor: theme.colors.outline,
-            borderRadius: theme.radii.lg,
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.legendTitle,
-            { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
+            styles.completedBadge,
+            {
+              backgroundColor: theme.colors.primary,
+              borderRadius: theme.radii.full,
+            },
           ]}
         >
-          Activity Intensity
-        </Text>
-
-        <View style={styles.legendRow}>
           <Text
             style={[
-              styles.legendLabel,
-              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+              styles.completedText,
+              { color: theme.colors.onPrimary, fontFamily: 'Inter_600SemiBold' },
             ]}
           >
-            Less
-          </Text>
-
-          <View style={styles.legendLevels}>
-            {([0, 1, 2, 3, 4] as HeatmapLevel[]).map((level) => (
-              <View key={`legend-level-${level}`} style={styles.legendLevelItem}>
-                <View
-                  style={[
-                    styles.legendColorBox,
-                    {
-                      backgroundColor: theme.heatmap[level],
-                      borderRadius: theme.radii.heatmapCell,
-                      borderColor: theme.colors.outline,
-                    },
-                  ]}
-                />
-                <Text
-                  style={[
-                    styles.legendLevelText,
-                    {
-                      color: theme.colors.onSurfaceMuted,
-                      fontFamily: 'Inter_400Regular',
-                    },
-                  ]}
-                >
-                  {level === 0
-                    ? '0'
-                    : level === 1
-                      ? '1'
-                      : level === 2
-                        ? '2-3'
-                        : level === 3
-                          ? '4-6'
-                          : '7+'}
-                </Text>
-              </View>
-            ))}
-          </View>
-
-          <Text
-            style={[
-              styles.legendLabel,
-              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-            ]}
-          >
-            More
+            Completed
           </Text>
         </View>
       </View>
@@ -348,134 +344,120 @@ export function YearHeatmap({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 16,
+  cardContainer: {
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 20,
   },
-  navBar: {
+  headerRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  navButton: {
-    width: 44,
-    height: 44,
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
+    marginBottom: 16,
   },
-  yearTitleContainer: {
-    alignItems: 'center',
-  },
-  yearTitle: {
-    fontSize: 24,
-  },
-  statsCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-around',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-  },
-  statItem: {
-    alignItems: 'center',
+  titleCol: {
     flex: 1,
   },
-  statValue: {
-    fontSize: 22,
-    lineHeight: 28,
+  heading: {
+    fontSize: 18,
+    lineHeight: 22,
   },
-  statLabel: {
-    fontSize: 12,
+  subheading: {
+    fontSize: 13,
     marginTop: 2,
   },
-  statDivider: {
-    width: StyleSheet.hairlineWidth,
-    height: 32,
-  },
-  monthsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    justifyContent: 'space-between',
-  },
-  monthCard: {
-    width: '48%',
-    padding: 10,
-    borderWidth: 1,
-  },
-  monthHeader: {
+  navRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 8,
-    minHeight: 28,
+    gap: 8,
   },
-  monthTitle: {
-    fontSize: 13,
+  navButton: {
+    padding: 6,
   },
-  monthBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-  },
-  monthActiveText: {
-    fontSize: 11,
-  },
-  dayInitialsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  dayInitialText: {
-    fontSize: 9,
-    width: '14.28%',
+  yearText: {
+    fontSize: 16,
+    minWidth: 42,
     textAlign: 'center',
   },
-  monthDaysGrid: {
+  gridSection: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    marginVertical: 8,
   },
-  cellWrapper: {
-    width: '14.28%',
-    aspectRatio: 1,
+  weekdayColumn: {
+    marginRight: 8,
+    alignItems: 'center',
+  },
+  monthHeaderSpacer: {
+    height: 22,
+  },
+  labelCellWrapper: {
+    width: 16,
+    height: 16,
+    marginVertical: 2,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 1,
   },
-  legendCard: {
-    padding: 16,
-    borderWidth: 1,
-    gap: 12,
-    marginTop: 4,
+  weekdayLabelText: {
+    fontSize: 11,
+    textAlign: 'center',
   },
-  legendTitle: {
-    fontSize: 14,
-  },
-  legendRow: {
+  monthsScrollContent: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    paddingRight: 16,
   },
-  legendLabel: {
+  monthBlock: {
+    marginRight: 14,
+    alignItems: 'center',
+  },
+  monthHeaderButton: {
+    height: 22,
+    justifyContent: 'center',
+    marginBottom: 2,
+  },
+  monthHeaderText: {
     fontSize: 12,
   },
-  legendLevels: {
+  monthWeeksRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  legendLevelItem: {
-    alignItems: 'center',
     gap: 4,
   },
-  legendColorBox: {
-    width: 18,
-    height: 18,
-    borderWidth: StyleSheet.hairlineWidth,
+  weekColumn: {
+    flexDirection: 'column',
   },
-  legendLevelText: {
-    fontSize: 10,
+  cellWrapper: {
+    width: 16,
+    height: 16,
+    marginVertical: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptySlot: {
+    width: 16,
+    height: 16,
+    marginVertical: 2,
+  },
+  bottomRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    marginTop: 18,
+    paddingTop: 12,
+  },
+  streakCol: {
+    gap: 4,
+  },
+  streakLine: {
+    fontSize: 14,
+  },
+  streakValue: {
+    fontSize: 15,
+  },
+  completedBadge: {
+    paddingVertical: 8,
+    paddingHorizontal: 18,
+  },
+  completedText: {
+    fontSize: 14,
   },
 });

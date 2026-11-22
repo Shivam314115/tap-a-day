@@ -32,8 +32,8 @@ describe('Lock Screens UI (T3.3)', () => {
 
       expect(getByText('Protect your journal')).toBeTruthy();
       expect(getByText('Step 2 of 3')).toBeTruthy();
-      expect(getByPlaceholderText('Enter 4–6 digit PIN')).toBeTruthy();
-      expect(getByPlaceholderText('Re-enter your PIN')).toBeTruthy();
+      expect(getByPlaceholderText('Enter 4-digit PIN')).toBeTruthy();
+      expect(getByPlaceholderText('Re-enter your 4-digit PIN')).toBeTruthy();
       expect(getByText('Set PIN & Continue')).toBeTruthy();
     });
 
@@ -45,8 +45,8 @@ describe('Lock Screens UI (T3.3)', () => {
       );
 
       await act(async () => {
-        fireEvent.changeText(getByPlaceholderText('Enter 4–6 digit PIN'), '123');
-        fireEvent.changeText(getByPlaceholderText('Re-enter your PIN'), '123');
+        fireEvent.changeText(getByPlaceholderText('Enter 4-digit PIN'), '123');
+        fireEvent.changeText(getByPlaceholderText('Re-enter your 4-digit PIN'), '123');
       });
 
       await act(async () => {
@@ -54,7 +54,7 @@ describe('Lock Screens UI (T3.3)', () => {
       });
 
       await waitFor(() => {
-        expect(getByText('Please choose a 4-to-6 digit numeric PIN.')).toBeTruthy();
+        expect(getByText('Please enter a 4-digit numeric PIN.')).toBeTruthy();
       });
       expect(mockPush).not.toHaveBeenCalled();
     });
@@ -67,8 +67,8 @@ describe('Lock Screens UI (T3.3)', () => {
       );
 
       await act(async () => {
-        fireEvent.changeText(getByPlaceholderText('Enter 4–6 digit PIN'), '1234');
-        fireEvent.changeText(getByPlaceholderText('Re-enter your PIN'), '9999');
+        fireEvent.changeText(getByPlaceholderText('Enter 4-digit PIN'), '1234');
+        fireEvent.changeText(getByPlaceholderText('Re-enter your 4-digit PIN'), '9999');
       });
 
       await act(async () => {
@@ -89,8 +89,8 @@ describe('Lock Screens UI (T3.3)', () => {
       );
 
       await act(async () => {
-        fireEvent.changeText(getByPlaceholderText('Enter 4–6 digit PIN'), '2580');
-        fireEvent.changeText(getByPlaceholderText('Re-enter your PIN'), '2580');
+        fireEvent.changeText(getByPlaceholderText('Enter 4-digit PIN'), '2580');
+        fireEvent.changeText(getByPlaceholderText('Re-enter your 4-digit PIN'), '2580');
       });
 
       await act(async () => {

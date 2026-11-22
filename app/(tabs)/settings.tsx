@@ -17,11 +17,16 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useThemeController } from '@/src/theme';
 import { SecondaryButton } from '@/src/components';
-import { useAuthStore } from '@/src/features/auth';
+import {
+  useAuthStore,
+  useAppLockStore,
+  SECURE_KEY_PIN_HASH,
+  SECURE_KEY_LOCK_CONFIGURED,
+} from '@/src/features/auth';
 import { profileRepository } from '@/src/features/profile';
 import { useNotificationStore } from '@/src/features/notifications';
 import { deleteAccount } from '@/src/features/backup';
-import { imagePicker } from '@/src/platform';
+import { imagePicker, secureStore } from '@/src/platform';
 
 interface ReminderPreset {
   id: string;
@@ -67,10 +72,12 @@ export default function SettingsScreen() {
     async function loadData() {
       if (!user?.id) return;
       const { data } = await profileRepository.getProfile(user.id);
-      if (data && isMounted) {
-        if (data.display_name) setDisplayName(data.display_name);
-        if (data.avatar_url) setAvatarUrl(data.avatar_url);
-        setAppLockEnabled(Boolean(data.lock_enabled));
+      const configured = await secureStore.getItem(SECURE_KEY_LOCK_CONFIGURED);
+      const isConfigured = configured === 'true' || useAppLockStore.getState().isConfigured;
+      if (isMounted) {
+        if (data?.display_name) setDisplayName(data.display_name);
+        if (data?.avatar_url) setAvatarUrl(data.avatar_url);
+        setAppLockEnabled(isConfigured || Boolean(data?.lock_enabled));
       }
       await loadPreferences(user.id);
     }
@@ -116,9 +123,24 @@ export default function SettingsScreen() {
   };
 
   const handleToggleLock = async (enabled: boolean) => {
-    setAppLockEnabled(enabled);
-    if (user?.id) {
-      await profileRepository.updateProfile(user.id, { lock_enabled: enabled });
+    if (!enabled) {
+      setAppLockEnabled(false);
+      await useAppLockStore.getState().resetLock();
+      if (user?.id) {
+        await profileRepository.updateProfile(user.id, { lock_enabled: false });
+      }
+    } else {
+      const pinHash = await secureStore.getItem(SECURE_KEY_PIN_HASH);
+      if (!pinHash) {
+        router.push('/(onboarding)/lock-setup' as any);
+        return;
+      }
+      await secureStore.setItem(SECURE_KEY_LOCK_CONFIGURED, 'true');
+      useAppLockStore.setState({ isConfigured: true, isLocked: false });
+      setAppLockEnabled(true);
+      if (user?.id) {
+        await profileRepository.updateProfile(user.id, { lock_enabled: true });
+      }
     }
   };
 

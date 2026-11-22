@@ -63,16 +63,16 @@ export class SearchService {
     let queryBuilder = supabase
       .from('memories')
       .select(
-        'id, date, title, mood, place_name, is_highlight, memory_items(id, item_type, text_content, place_name)',
+        'id, memory_date, title, mood, place_name, is_highlight, memory_items(id, type, body, place_name)',
       )
-      .order('date', { ascending: false });
+      .order('memory_date', { ascending: false });
 
     if (filters.date) {
-      queryBuilder = queryBuilder.eq('date', filters.date);
+      queryBuilder = queryBuilder.eq('memory_date', filters.date);
     } else if (filters.year) {
       queryBuilder = queryBuilder
-        .gte('date', `${filters.year}-01-01`)
-        .lte('date', `${filters.year}-12-31`);
+        .gte('memory_date', `${filters.year}-01-01`)
+        .lte('memory_date', `${filters.year}-12-31`);
     }
 
     if (filters.mood) {
@@ -112,36 +112,41 @@ export class SearchService {
       let hasVoice = false;
 
       for (const item of items) {
-        if (item.item_type === 'photo') hasPhoto = true;
-        if (item.item_type === 'voice') hasVoice = true;
+        const itemType = item.type || item.item_type;
+        if (itemType === 'photo') hasPhoto = true;
+        if (itemType === 'voice') hasVoice = true;
 
-        if (filters.query && item.text_content && !snippet) {
-          const lowerText = item.text_content.toLowerCase();
+        const text = item.body || item.text_content;
+        if (filters.query && text && !snippet) {
+          const lowerText = text.toLowerCase();
           const lowerQ = filters.query.toLowerCase();
           const matchIdx = lowerText.indexOf(lowerQ);
           if (matchIdx !== -1) {
             const start = Math.max(0, matchIdx - 20);
-            const end = Math.min(item.text_content.length, matchIdx + filters.query.length + 40);
+            const end = Math.min(text.length, matchIdx + filters.query.length + 40);
             const prefix = start > 0 ? '...' : '';
-            const suffix = end < item.text_content.length ? '...' : '';
-            snippet = `${prefix}${item.text_content.substring(start, end).trim()}${suffix}`;
+            const suffix = end < text.length ? '...' : '';
+            snippet = `${prefix}${text.substring(start, end).trim()}${suffix}`;
           }
         }
       }
 
       if (!snippet && items.length > 0) {
-        const firstText = items.find((i) => i.item_type === 'text' && i.text_content);
-        if (firstText?.text_content) {
+        const firstText = items.find(
+          (i) => (i.type === 'text' || i.item_type === 'text') && (i.body || i.text_content),
+        );
+        const text = firstText?.body || firstText?.text_content;
+        if (text) {
           snippet =
-            firstText.text_content.length > 80
-              ? `${firstText.text_content.substring(0, 80).trim()}...`
-              : firstText.text_content;
+            text.length > 80
+              ? `${text.substring(0, 80).trim()}...`
+              : text;
         }
       }
 
       return {
         id: row.id,
-        date: row.date,
+        date: row.memory_date || row.date,
         title: row.title ?? null,
         mood: (row.mood as MoodType) ?? null,
         place_name: row.place_name ?? null,

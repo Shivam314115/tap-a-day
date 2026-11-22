@@ -26,6 +26,7 @@ import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import { crypto } from '@/src/platform/crypto';
 import { useAuthStore } from '@/src/features/auth';
+import { isMemoryDateLocked } from '@/src/utils/dateLimits';
 
 const MOODS: MoodType[] = [
   'happy',
@@ -50,6 +51,7 @@ export default function WriteScreen({
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
   const initialPrompt = params.prompt || null;
+  const isLocked = isMemoryDateLocked(selectedDate);
 
   const [title, setTitle] = useState('');
   const [textContent, setTextContent] = useState('');
@@ -126,7 +128,7 @@ export default function WriteScreen({
 
   // Autosave draft on content change (debounced in production, immediate in tests)
   const triggerAutosave = useCallback(() => {
-    if (isInitialLoadRef.current) return;
+    if (isInitialLoadRef.current || isLocked) return;
 
     if (autosaveTimeoutRef.current) {
       clearTimeout(autosaveTimeoutRef.current);
@@ -164,7 +166,7 @@ export default function WriteScreen({
     } else {
       autosaveTimeoutRef.current = setTimeout(executeSave, autosaveDebounceMs);
     }
-  }, [selectedDate, title, textContent, selectedMood, isHighlight, autosaveDebounceMs]);
+  }, [selectedDate, title, textContent, selectedMood, isHighlight, autosaveDebounceMs, isLocked]);
 
   useEffect(() => {
     triggerAutosave();
@@ -199,6 +201,14 @@ export default function WriteScreen({
   };
 
   const handleSave = async () => {
+    if (isLocked) {
+      Alert.alert(
+        'Memory Locked',
+        'Memories older than 30 days are locked and cannot be edited.',
+      );
+      return;
+    }
+
     if (!selectedMood && !title.trim() && !textContent.trim()) {
       Alert.alert(
         'Empty Memory',
@@ -332,30 +342,67 @@ export default function WriteScreen({
             )}
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Save memory"
-            onPress={handleSave}
-            disabled={isSaving}
-            style={({ pressed }) => [
-              styles.saveButton,
+          {isLocked ? (
+            <View style={styles.lockedBadge}>
+              <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
+              <Text
+                style={[
+                  styles.lockedBadgeText,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
+                ]}
+              >
+                Locked
+              </Text>
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save memory"
+              onPress={handleSave}
+              disabled={isSaving}
+              style={({ pressed }) => [
+                styles.saveButton,
+                {
+                  backgroundColor: theme.colors.primary,
+                  borderRadius: theme.radii.full,
+                  opacity: pressed || isSaving ? 0.75 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.saveButtonText,
+                  { color: theme.colors.onPrimary, fontFamily: 'Inter_600SemiBold' },
+                ]}
+              >
+                Save
+              </Text>
+            </Pressable>
+          )}
+        </View>
+
+        {isLocked && (
+          <View
+            style={[
+              styles.lockedBanner,
               {
-                backgroundColor: theme.colors.primary,
-                borderRadius: theme.radii.full,
-                opacity: pressed || isSaving ? 0.75 : 1,
+                backgroundColor: theme.colors.surfaceVariant,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.sm,
               },
             ]}
           >
+            <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
             <Text
               style={[
-                styles.saveButtonText,
-                { color: theme.colors.onPrimary, fontFamily: 'Inter_600SemiBold' },
+                styles.lockedBannerText,
+                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
               ]}
             >
-              Save
+              Memories older than 30 days are locked and read-only.
             </Text>
-          </Pressable>
-        </View>
+          </View>
+        )}
 
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -432,7 +479,7 @@ export default function WriteScreen({
                   mood={mood}
                   isSelected={selectedMood === mood}
                   onPress={() =>
-                    setSelectedMood(selectedMood === mood ? null : mood)
+                    !isLocked && setSelectedMood(selectedMood === mood ? null : mood)
                   }
                   style={styles.moodChipSpacing}
                 />
@@ -447,7 +494,7 @@ export default function WriteScreen({
               accessibilityLabel={
                 isHighlight ? 'Memory highlighted' : 'Mark as highlight'
               }
-              onPress={() => setIsHighlight(!isHighlight)}
+              onPress={() => !isLocked && setIsHighlight(!isHighlight)}
               style={({ pressed }) => [
                 styles.highlightPill,
                 {
@@ -501,79 +548,82 @@ export default function WriteScreen({
             onChangeText={setTitle}
             maxLength={100}
             returnKeyType="next"
+            editable={!isLocked}
           />
 
           {/* Rich Text Toolbar */}
-          <View
-            style={[
-              styles.toolbar,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-              },
-            ]}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Format bold"
-              onPress={() => applyFormatting('**', '**')}
-              style={styles.toolButton}
+          {!isLocked && (
+            <View
+              style={[
+                styles.toolbar,
+                {
+                  backgroundColor: theme.colors.surfaceVariant,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.sm,
+                },
+              ]}
             >
-              <Text
-                style={[
-                  styles.toolButtonText,
-                  styles.boldText,
-                  { color: theme.colors.onSurface },
-                ]}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Format bold"
+                onPress={() => applyFormatting('**', '**')}
+                style={styles.toolButton}
               >
-                B
-              </Text>
-            </Pressable>
+                <Text
+                  style={[
+                    styles.toolButtonText,
+                    styles.boldText,
+                    { color: theme.colors.onSurface },
+                  ]}
+                >
+                  B
+                </Text>
+              </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Format heading"
-              onPress={() => applyFormatting('## ')}
-              style={styles.toolButton}
-            >
-              <Text
-                style={[
-                  styles.toolButtonText,
-                  styles.headingText,
-                  { color: theme.colors.onSurface },
-                ]}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Format heading"
+                onPress={() => applyFormatting('## ')}
+                style={styles.toolButton}
               >
-                H
-              </Text>
-            </Pressable>
+                <Text
+                  style={[
+                    styles.toolButtonText,
+                    styles.headingText,
+                    { color: theme.colors.onSurface },
+                  ]}
+                >
+                  H
+                </Text>
+              </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Format bullet list"
-              onPress={() => applyFormatting('- ')}
-              style={styles.toolButton}
-            >
-              <Ionicons
-                name="list"
-                size={16}
-                color={theme.colors.onSurface}
-              />
-            </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Format bullet list"
+                onPress={() => applyFormatting('- ')}
+                style={styles.toolButton}
+              >
+                <Ionicons
+                  name="list"
+                  size={16}
+                  color={theme.colors.onSurface}
+                />
+              </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Format quote"
-              onPress={() => applyFormatting('> ')}
-              style={styles.toolButton}
-            >
-              <Ionicons
-                name="chatbox-ellipses-outline"
-                size={16}
-                color={theme.colors.onSurface}
-              />
-            </Pressable>
-          </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Format quote"
+                onPress={() => applyFormatting('> ')}
+                style={styles.toolButton}
+              >
+                <Ionicons
+                  name="chatbox-ellipses-outline"
+                  size={16}
+                  color={theme.colors.onSurface}
+                />
+              </Pressable>
+            </View>
+          )}
 
           {/* Multiline Body Editor */}
           <TextInput
@@ -592,6 +642,7 @@ export default function WriteScreen({
             onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
             multiline
             textAlignVertical="top"
+            editable={!isLocked}
           />
         </ScrollView>
       </KeyboardAvoidingView>
@@ -616,6 +667,30 @@ const styles = StyleSheet.create({
   },
   navButton: {
     padding: 6,
+  },
+  lockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  lockedBadgeText: {
+    fontSize: 14,
+  },
+  lockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+  },
+  lockedBannerText: {
+    fontSize: 13,
+    flex: 1,
   },
   topBarCenter: {
     flex: 1,

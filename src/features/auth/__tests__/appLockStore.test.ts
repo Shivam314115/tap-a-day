@@ -9,15 +9,16 @@ describe('App Lock Store & Security Policy (T3.3)', () => {
   });
 
   describe('PIN Setup', () => {
-    it('rejects PINs shorter than 4 digits or non-digits', async () => {
+    it('rejects PINs that are not exactly 4 digits or non-digits', async () => {
       const store = useAppLockStore.getState();
       expect(await store.setupLock('12', false)).toBe(false);
-      expect(await store.setupLock('1234567', false)).toBe(false);
+      expect(await store.setupLock('12345', false)).toBe(false);
+      expect(await store.setupLock('123456', false)).toBe(false);
       expect(await store.setupLock('abcd', false)).toBe(false);
       expect(useAppLockStore.getState().isConfigured).toBe(false);
     });
 
-    it('sets up 4-digit and 6-digit PINs with salt and hash in secure store', async () => {
+    it('sets up 4-digit PIN with salt and hash in secure store', async () => {
       const store = useAppLockStore.getState();
       const success = await store.setupLock('1234', true);
       expect(success).toBe(true);

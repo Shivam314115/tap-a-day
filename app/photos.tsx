@@ -21,6 +21,7 @@ import { localMemoryRepository } from '@/src/features/memories/localMemoryReposi
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { canAddPhoto } from '@/src/config/plans';
 import { useAuthStore } from '@/src/features/auth';
+import { isMemoryDateLocked } from '@/src/utils/dateLimits';
 
 export default function PhotosScreen() {
   const theme = useTheme();
@@ -29,6 +30,7 @@ export default function PhotosScreen() {
   const { user } = useAuthStore();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
+  const isLocked = isMemoryDateLocked(selectedDate);
   const [pickedImage, setPickedImage] = useState<IPickedImage | null>(null);
   const [caption, setCaption] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -60,6 +62,10 @@ export default function PhotosScreen() {
   }, []);
 
   const handleLaunchCamera = async () => {
+    if (isLocked) {
+      setErrorMessage('Memories older than 30 days cannot be edited.');
+      return;
+    }
     setErrorMessage(null);
     try {
       const result = await imagePicker.launchCameraAsync();
@@ -72,6 +78,10 @@ export default function PhotosScreen() {
   };
 
   const handleLaunchLibrary = async () => {
+    if (isLocked) {
+      setErrorMessage('Memories older than 30 days cannot be edited.');
+      return;
+    }
     setErrorMessage(null);
     try {
       const result = await imagePicker.launchImageLibraryAsync();
@@ -84,6 +94,10 @@ export default function PhotosScreen() {
   };
 
   const handleSave = async () => {
+    if (isLocked) {
+      setErrorMessage('Memories older than 30 days cannot be edited.');
+      return;
+    }
     if (!pickedImage || isSaving) return;
 
     setIsSaving(true);
@@ -220,6 +234,30 @@ export default function PhotosScreen() {
           </View>
         )}
 
+        {/* Locked Banner */}
+        {isLocked && (
+          <View
+            style={[
+              styles.lockedBanner,
+              {
+                backgroundColor: theme.colors.surfaceVariant,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
+            <Text
+              style={[
+                styles.lockedText,
+                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+              ]}
+            >
+              Memories older than 30 days are locked and cannot be edited.
+            </Text>
+          </View>
+        )}
+
         {/* Error Banner */}
         {errorMessage && (
           <View
@@ -261,14 +299,14 @@ export default function PhotosScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Take Photo with Camera"
-                disabled={Boolean(quotaMessage)}
+                disabled={Boolean(quotaMessage) || isLocked}
                 style={({ pressed }) => [
                   styles.pickCard,
                   {
                     backgroundColor: theme.colors.surfaceVariant,
                     borderColor: theme.colors.outline,
                     borderRadius: theme.radii.lg,
-                    opacity: quotaMessage ? 0.4 : pressed ? 0.75 : 1,
+                    opacity: quotaMessage || isLocked ? 0.4 : pressed ? 0.75 : 1,
                   },
                 ]}
                 onPress={handleLaunchCamera}
@@ -315,14 +353,14 @@ export default function PhotosScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Choose from Library"
-                disabled={Boolean(quotaMessage)}
+                disabled={Boolean(quotaMessage) || isLocked}
                 style={({ pressed }) => [
                   styles.pickCard,
                   {
                     backgroundColor: theme.colors.surfaceVariant,
                     borderColor: theme.colors.outline,
                     borderRadius: theme.radii.lg,
-                    opacity: quotaMessage ? 0.4 : pressed ? 0.75 : 1,
+                    opacity: quotaMessage || isLocked ? 0.4 : pressed ? 0.75 : 1,
                   },
                 ]}
                 onPress={handleLaunchLibrary}
@@ -520,6 +558,19 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   quotaText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  lockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderWidth: 1,
+    marginBottom: 20,
+    gap: 10,
+  },
+  lockedText: {
     flex: 1,
     fontSize: 14,
     lineHeight: 20,

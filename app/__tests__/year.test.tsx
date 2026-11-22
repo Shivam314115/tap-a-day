@@ -28,12 +28,12 @@ describe('YearScreen and YearHeatmap (T9.1)', () => {
     cleanup();
   });
 
-  it('renders YearHeatmap with 12 months, stats, and legend', async () => {
+  it('renders YearHeatmap with 7-day rows, months, streaks, and restricted year navigation', async () => {
     const onSelectDate = jest.fn();
     const onSelectMonth = jest.fn();
     const onChangeYear = jest.fn();
 
-    const { getByText, getByLabelText } = await render(
+    const { getByText, getByLabelText, queryByText } = await render(
       <YearHeatmap
         year={2026}
         itemCountsByDate={{
@@ -47,30 +47,41 @@ describe('YearScreen and YearHeatmap (T9.1)', () => {
     );
 
     expect(getByText('2026')).toBeTruthy();
-    expect(getByText('Active Days')).toBeTruthy();
-    expect(getByText('Memories Saved')).toBeTruthy();
-    expect(getByText('Activity Intensity')).toBeTruthy();
-    expect(getByText('Less')).toBeTruthy();
-    expect(getByText('More')).toBeTruthy();
+    expect(getByText('2 active days')).toBeTruthy();
 
-    // Months presence
-    expect(getByText('January')).toBeTruthy();
-    expect(getByText('March')).toBeTruthy();
-    expect(getByText('December')).toBeTruthy();
+    // Verify activity intensity is REMOVED as requested
+    expect(queryByText('Activity Intensity')).toBeNull();
+    expect(queryByText('Less')).toBeNull();
+    expect(queryByText('More')).toBeNull();
 
-    // Navigating years
+    // Months presence (short month headers matching the design)
+    expect(getByText('Jan')).toBeTruthy();
+    expect(getByText('Mar')).toBeTruthy();
+    expect(getByText('Dec')).toBeTruthy();
+
+    // Weekday vertical labels
+    expect(getByText('M')).toBeTruthy();
+    expect(getByText('W')).toBeTruthy();
+
+    // Streak summary & Completed badge
+    expect(getByText(/Longest Streak:/)).toBeTruthy();
+    expect(getByText(/Current Streak:/)).toBeTruthy();
+    expect(getByText('Completed')).toBeTruthy();
+
+    // Navigating older years: previous year allowed
     fireEvent.press(getByLabelText('Previous year'));
     expect(onChangeYear).toHaveBeenCalledWith(2025);
 
+    // Future year navigation restricted when at current year
     fireEvent.press(getByLabelText('Next year'));
-    expect(onChangeYear).toHaveBeenCalledWith(2027);
+    expect(onChangeYear).not.toHaveBeenCalledWith(2027);
 
     // Tapping month header
     fireEvent.press(getByLabelText('Open January calendar'));
     expect(onSelectMonth).toHaveBeenCalledWith(0);
 
     // Tapping a day cell
-    fireEvent.press(getByLabelText('2026-01-15: 2 items, level 2'));
+    fireEvent.press(getByLabelText('2026-01-15: 2 items, level 4'));
     expect(onSelectDate).toHaveBeenCalledWith('2026-01-15');
   });
 

@@ -24,6 +24,7 @@ import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import { crypto } from '@/src/platform';
 import { useAuthStore } from '@/src/features/auth';
+import { isMemoryDateLocked } from '@/src/utils/dateLimits';
 
 const QUICK_SUGGESTIONS = ['Home', 'Work', 'Favorite Spot', 'On the Road'];
 
@@ -34,6 +35,7 @@ export default function PlaceScreen() {
   const { user } = useAuthStore();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
+  const isLocked = isMemoryDateLocked(selectedDate);
   const [placeName, setPlaceName] = useState('');
   const [coords, setCoords] = useState<ILocationCoords | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
@@ -165,6 +167,10 @@ export default function PlaceScreen() {
 
   // Save place
   const handleSavePlace = async () => {
+    if (isLocked) {
+      setStatusMessage('Memories older than 30 days cannot be edited.');
+      return;
+    }
     if (!placeName.trim() || isSaving) return;
     setIsSaving(true);
     setStatusMessage(null);
@@ -256,6 +262,10 @@ export default function PlaceScreen() {
 
   // Remove place
   const handleRemovePlace = async () => {
+    if (isLocked) {
+      setStatusMessage('Memories older than 30 days cannot be edited.');
+      return;
+    }
     setIsSaving(true);
     setStatusMessage(null);
 
@@ -368,6 +378,30 @@ export default function PlaceScreen() {
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* Locked Banner */}
+        {isLocked && (
+          <View
+            style={[
+              styles.lockedBanner,
+              {
+                backgroundColor: theme.colors.surfaceVariant,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
+            <Text
+              style={[
+                styles.lockedText,
+                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+              ]}
+            >
+              Memories older than 30 days are locked and cannot be edited.
+            </Text>
+          </View>
+        )}
+
         {/* Auto-detect card */}
         <View
           style={[
@@ -406,7 +440,7 @@ export default function PlaceScreen() {
             accessible
             accessibilityRole="button"
             accessibilityLabel="Auto-detect current location"
-            disabled={isDetecting}
+            disabled={isDetecting || isLocked}
             onPress={handleAutoDetect}
             style={({ pressed }) => [
               styles.autoDetectButton,
@@ -414,7 +448,7 @@ export default function PlaceScreen() {
                 backgroundColor: theme.colors.surfaceVariant,
                 borderColor: theme.colors.outline,
                 borderRadius: theme.radii.full,
-                opacity: isDetecting ? 0.6 : pressed ? 0.8 : 1,
+                opacity: isDetecting || isLocked ? 0.6 : pressed ? 0.8 : 1,
               },
             ]}
           >
@@ -529,6 +563,7 @@ export default function PlaceScreen() {
               placeholder="e.g. Baga Beach, Goa, or Grandma's House"
               placeholderTextColor={theme.colors.onSurfaceMuted}
               value={placeName}
+              editable={!isLocked}
               onChangeText={(text) => {
                 setPlaceName(text);
                 if (coords) setCoords(null); // Reset coords if user retypes
@@ -541,7 +576,7 @@ export default function PlaceScreen() {
                 },
               ]}
             />
-            {placeName.length > 0 && (
+            {placeName.length > 0 && !isLocked && (
               <Pressable
                 accessible
                 accessibilityRole="button"
@@ -569,6 +604,7 @@ export default function PlaceScreen() {
                 accessible
                 accessibilityRole="button"
                 accessibilityLabel={`Use suggestion ${suggestion}`}
+                disabled={isLocked}
                 onPress={() => {
                   setPlaceName(suggestion);
                   setCoords(null);
@@ -582,7 +618,7 @@ export default function PlaceScreen() {
                         : theme.colors.surfaceVariant,
                     borderColor: theme.colors.outline,
                     borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.8 : 1,
+                    opacity: isLocked ? 0.5 : pressed ? 0.8 : 1,
                   },
                 ]}
               >
@@ -689,14 +725,14 @@ export default function PlaceScreen() {
             accessible
             accessibilityRole="button"
             accessibilityLabel="Save Place"
-            disabled={!placeName.trim() || isSaving}
+            disabled={!placeName.trim() || isSaving || isLocked}
             onPress={handleSavePlace}
             style={({ pressed }) => [
               styles.primaryButton,
               {
                 backgroundColor: theme.colors.primary,
                 borderRadius: theme.radii.full,
-                opacity: !placeName.trim() || isSaving ? 0.5 : pressed ? 0.85 : 1,
+                opacity: !placeName.trim() || isSaving || isLocked ? 0.5 : pressed ? 0.85 : 1,
               },
             ]}
           >
@@ -723,7 +759,7 @@ export default function PlaceScreen() {
             </Text>
           </Pressable>
 
-          {hasExistingPlace && (
+          {hasExistingPlace && !isLocked && (
             <Pressable
               accessible
               accessibilityRole="button"
@@ -811,6 +847,19 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontSize: 13,
     marginBottom: 4,
+  },
+  lockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderWidth: 1,
+    marginBottom: 16,
+    gap: 10,
+  },
+  lockedText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
   },
   autoDetectButton: {
     flexDirection: 'row',

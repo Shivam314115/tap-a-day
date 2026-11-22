@@ -68,7 +68,7 @@ export const useAppLockStore = create<AppLockState>((set, get) => ({
   },
 
   setupLock: async (pin: string, enableBiometrics: boolean) => {
-    if (!pin || pin.length < 4 || pin.length > 6 || !/^\d+$/.test(pin)) {
+    if (!pin || pin.length !== 4 || !/^\d{4}$/.test(pin)) {
       return false;
     }
 

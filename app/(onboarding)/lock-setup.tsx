@@ -50,8 +50,8 @@ export default function LockSetupScreen() {
   const handleSave = async () => {
     setError(null);
 
-    if (pin.length < 4 || pin.length > 6 || !/^\d+$/.test(pin)) {
-      setError('Please choose a 4-to-6 digit numeric PIN.');
+    if (pin.length !== 4 || !/^\d{4}$/.test(pin)) {
+      setError('Please enter a 4-digit numeric PIN.');
       return;
     }
 
@@ -118,7 +118,7 @@ export default function LockSetupScreen() {
         {/* PIN Inputs */}
         <View style={styles.formGroup}>
           <Text style={[styles.label, { color: theme.colors.onSurface }]}>
-            Create PIN (4–6 digits)
+            Create PIN (4 digits)
           </Text>
           <TextInput
             style={[
@@ -132,13 +132,13 @@ export default function LockSetupScreen() {
               },
             ]}
             value={pin}
-            onChangeText={(text) => setPin(text.replace(/[^0-9]/g, '').slice(0, 6))}
-            placeholder="Enter 4–6 digit PIN"
+            onChangeText={(text) => setPin(text.replace(/[^0-9]/g, '').slice(0, 4))}
+            placeholder="Enter 4-digit PIN"
             placeholderTextColor={theme.colors.onSurfaceMuted}
             keyboardType="number-pad"
             secureTextEntry
-            maxLength={6}
-            accessibilityLabel="Create 4 to 6 digit PIN"
+            maxLength={4}
+            accessibilityLabel="Create 4-digit PIN"
           />
         </View>
 
@@ -158,12 +158,12 @@ export default function LockSetupScreen() {
               },
             ]}
             value={confirmPin}
-            onChangeText={(text) => setConfirmPin(text.replace(/[^0-9]/g, '').slice(0, 6))}
-            placeholder="Re-enter your PIN"
+            onChangeText={(text) => setConfirmPin(text.replace(/[^0-9]/g, '').slice(0, 4))}
+            placeholder="Re-enter your 4-digit PIN"
             placeholderTextColor={theme.colors.onSurfaceMuted}
             keyboardType="number-pad"
             secureTextEntry
-            maxLength={6}
+            maxLength={4}
             accessibilityLabel="Confirm your PIN"
           />
         </View>

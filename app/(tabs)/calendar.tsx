@@ -24,7 +24,7 @@ import {
   setYear,
   setMonth,
 } from 'date-fns';
-import { useTheme, MoodType, MOOD_KEYS } from '@/src/theme';
+import { useTheme, MoodType } from '@/src/theme';
 import { CalendarDayCell } from '@/src/components/CalendarDayCell';
 import { MoodBadge } from '@/src/components/MoodBadge';
 import { YearHeatmap } from '@/src/components/YearHeatmap';
@@ -34,7 +34,6 @@ import {
 } from '@/src/features/memories/localMemoryRepository';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const ALL_MOODS: MoodType[] = MOOD_KEYS;
 
 const MONTH_NAMES = [
   'Jan',
@@ -717,25 +716,6 @@ export default function CalendarScreen() {
             </View>
           )}
         </View>
-
-        {/* Mood Legend */}
-        <View style={styles.legendContainer}>
-          <Text
-            style={[
-              styles.legendTitle,
-              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
-            ]}
-          >
-            Mood Palette
-          </Text>
-          <View style={styles.legendPills}>
-            {ALL_MOODS.map((mood) => (
-              <View key={mood} style={styles.legendPillWrapper}>
-                <MoodBadge mood={mood} size="sm" />
-              </View>
-            ))}
-          </View>
-        </View>
       </>
     )}
       </ScrollView>
@@ -1099,23 +1079,6 @@ const styles = StyleSheet.create({
   },
   addMemoryText: {
     fontSize: 14,
-  },
-  legendContainer: {
-    marginTop: 4,
-  },
-  legendTitle: {
-    fontSize: 12,
-    marginBottom: 8,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  legendPills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  legendPillWrapper: {
-    marginBottom: 4,
   },
   modalOverlay: {
     flex: 1,

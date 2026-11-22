@@ -75,7 +75,7 @@ export default function LockScreen() {
     if (isLockedOut) return;
 
     setEnteredPin((prev) => {
-      if (prev.length >= 6) return prev;
+      if (prev.length >= 4) return prev;
       const nextPin = prev + num;
       if (nextPin.length === 4) {
         void handlePinSubmit(nextPin);

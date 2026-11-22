@@ -20,6 +20,7 @@ import { localMemoryRepository } from '@/src/features/memories/localMemoryReposi
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { PLANS } from '@/src/config/plans';
 import { useAuthStore } from '@/src/features/auth';
+import { isMemoryDateLocked } from '@/src/utils/dateLimits';
 
 function formatTimer(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -34,6 +35,7 @@ export default function VoiceScreen() {
   const { user } = useAuthStore();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
+  const isLocked = isMemoryDateLocked(selectedDate);
   const [isRecording, setIsRecording] = useState(false);
   const [recordedUri, setRecordedUri] = useState<string | null>(null);
   const [durationSec, setDurationSec] = useState(0);
@@ -57,6 +59,10 @@ export default function VoiceScreen() {
   }, []);
 
   const handleStartRecording = async () => {
+    if (isLocked) {
+      setErrorMessage('Memories older than 30 days cannot be edited.');
+      return;
+    }
     setErrorMessage(null);
     setLimitWarning(null);
     try {
@@ -110,6 +116,10 @@ export default function VoiceScreen() {
   };
 
   const handleSave = async () => {
+    if (isLocked) {
+      setErrorMessage('Memories older than 30 days cannot be edited.');
+      return;
+    }
     if (!recordedUri || isSaving) return;
 
     setIsSaving(true);
@@ -247,6 +257,30 @@ export default function VoiceScreen() {
           </View>
         )}
 
+        {/* Locked Banner */}
+        {isLocked && (
+          <View
+            style={[
+              styles.lockedBanner,
+              {
+                backgroundColor: theme.colors.surfaceVariant,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
+            <Text
+              style={[
+                styles.lockedText,
+                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+              ]}
+            >
+              Memories older than 30 days are locked and cannot be edited.
+            </Text>
+          </View>
+        )}
+
         {/* Error Banner */}
         {errorMessage && (
           <View
@@ -338,6 +372,7 @@ export default function VoiceScreen() {
                 accessibilityLabel={
                   isRecording ? 'Stop Recording' : 'Start Recording'
                 }
+                disabled={isLocked}
                 style={({ pressed }) => [
                   styles.recordButton,
                   {
@@ -345,7 +380,7 @@ export default function VoiceScreen() {
                       ? theme.colors.danger
                       : theme.colors.primary,
                     borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.85 : 1,
+                    opacity: isLocked ? 0.4 : pressed ? 0.85 : 1,
                   },
                 ]}
                 onPress={isRecording ? handleStopRecording : handleStartRecording}
@@ -534,6 +569,19 @@ const styles = StyleSheet.create({
     marginRight: 10,
   },
   warningText: {
+    flex: 1,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  lockedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    borderWidth: 1,
+    marginBottom: 20,
+    gap: 10,
+  },
+  lockedText: {
     flex: 1,
     fontSize: 14,
     lineHeight: 20,
