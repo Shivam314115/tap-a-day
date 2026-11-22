@@ -10,6 +10,7 @@ export interface ProfileState {
   // Actions
   fetchProfile: (userId: string) => Promise<void>;
   saveInterests: (userId: string, interests: string[]) => Promise<boolean>;
+  updateProfile: (userId: string, updates: Partial<UserProfile>) => Promise<boolean>;
   setInterests: (interests: string[]) => void;
   toggleInterest: (interestId: string) => void;
   reset: () => void;
@@ -62,6 +63,29 @@ export const useProfileStore = create<ProfileState>((set, get) => ({
       set({
         isLoading: false,
         error: err instanceof Error ? err.message : 'Failed to save interests',
+      });
+      return false;
+    }
+  },
+
+  updateProfile: async (userId: string, updates: Partial<UserProfile>) => {
+    try {
+      set({ isLoading: true, error: null });
+      const { data, error } = await profileRepository.updateProfile(userId, updates);
+      if (error) {
+        set({ isLoading: false, error: error.message });
+        return false;
+      }
+      set({
+        profile: data,
+        isLoading: false,
+        error: null,
+      });
+      return true;
+    } catch (err: unknown) {
+      set({
+        isLoading: false,
+        error: err instanceof Error ? err.message : 'Failed to update profile',
       });
       return false;
     }

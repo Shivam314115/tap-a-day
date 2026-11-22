@@ -1,3 +1,6 @@
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
+
 export interface INotifications {
   requestPermissionsAsync(): Promise<boolean>;
   scheduleDailyNotificationAsync(
@@ -9,9 +12,22 @@ export interface INotifications {
   cancelAllScheduledNotificationsAsync(): Promise<void>;
 }
 
-class DefaultNotifications implements INotifications {
+class NativeNotifications implements INotifications {
   async requestPermissionsAsync(): Promise<boolean> {
-    return true;
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
+      return true;
+    }
+    try {
+      const { status: existingStatus } = await Notifications.getPermissionsAsync();
+      let finalStatus = existingStatus;
+      if (existingStatus !== 'granted') {
+        const { status } = await Notifications.requestPermissionsAsync();
+        finalStatus = status;
+      }
+      return finalStatus === 'granted';
+    } catch {
+      return false;
+    }
   }
 
   async scheduleDailyNotificationAsync(
@@ -20,12 +36,39 @@ class DefaultNotifications implements INotifications {
     title: string,
     body: string,
   ): Promise<string> {
-    return 'mock-notification-id';
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
+      return 'web-notification-id';
+    }
+    try {
+      await this.cancelAllScheduledNotificationsAsync();
+      const id = await Notifications.scheduleNotificationAsync({
+        content: {
+          title,
+          body,
+          sound: true,
+        },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour,
+          minute,
+        },
+      });
+      return id;
+    } catch {
+      return 'fallback-notification-id';
+    }
   }
 
   async cancelAllScheduledNotificationsAsync(): Promise<void> {
-    // Stub
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
+      return;
+    }
+    try {
+      await Notifications.cancelAllScheduledNotificationsAsync();
+    } catch {
+      // Ignored
+    }
   }
 }
 
-export const notifications: INotifications = new DefaultNotifications();
+export const notifications: INotifications = new NativeNotifications();

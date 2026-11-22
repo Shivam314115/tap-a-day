@@ -17,6 +17,17 @@ jest.mock('@expo/vector-icons', () => {
   };
 });
 
+// Mock expo-notifications
+jest.mock('expo-notifications', () => ({
+  SchedulableTriggerInputTypes: {
+    DAILY: 'daily',
+  },
+  getPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: 'granted' })),
+  scheduleNotificationAsync: jest.fn(async () => 'mock-notification-id'),
+  cancelAllScheduledNotificationsAsync: jest.fn(async () => {}),
+}));
+
 // In-memory mock for expo-secure-store (variable prefixed with mock for Jest)
 const mockSecureStore = new Map();
 jest.mock('expo-secure-store', () => ({
