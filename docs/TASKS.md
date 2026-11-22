@@ -57,8 +57,8 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T8.3 Jump to month/year and date. AC: smooth with many entries.
 
 ## M9: Year view and Memory story
-- [ ] T9.1 Year heat-map with 5 levels, legend, tap to open, accessible labels. AC: level function unit-tested.
-- [ ] T9.2 Memory story reading view with photo, date, place, text, voice, mood. AC: Lora reading type, comfortable at 2.0x text.
+- [x] T9.1 Year heat-map with 5 levels, legend, tap to open, accessible labels. AC: level function unit-tested.
+- [x] T9.2 Memory story reading view with photo, date, place, text, voice, mood. AC: Lora reading type, comfortable at 2.0x text.
 
 ## M10: Search
 - [ ] T10.1 Search by keyword, date or year, place, mood, using full-text index; local fallback offline. AC: results correct and fast with a few thousand items.

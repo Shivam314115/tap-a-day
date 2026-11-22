@@ -14,3 +14,4 @@ export * from './WaveformVisualizer';
 export * from './VoiceNoteCard';
 export * from './MoodBadge';
 export * from './MapPreview';
+export * from './YearHeatmap';

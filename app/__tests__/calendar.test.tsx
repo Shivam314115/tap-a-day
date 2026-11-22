@@ -211,4 +211,35 @@ describe('CalendarScreen (T8.2 & T8.3)', () => {
       params: { date: todayStr },
     });
   });
+
+  it('switches between Month view and Year heat-map view (T9.1)', async () => {
+    jest.spyOn(localMemoryRepository, 'getAllMemories').mockResolvedValue([]);
+    jest.spyOn(localMemoryRepository, 'getItemCountsByDateForYear').mockResolvedValue({});
+
+    const { getByText, getByLabelText } = await render(<CalendarScreen />);
+
+    await waitFor(() => {
+      expect(getByText('Month')).toBeTruthy();
+      expect(getByText('Year')).toBeTruthy();
+    });
+
+    // Switch to Year view
+    await act(async () => {
+      fireEvent.press(getByLabelText('Switch to Year view'));
+    });
+
+    await waitFor(() => {
+      expect(getByText('Activity Intensity')).toBeTruthy();
+      expect(getByText('Active Days')).toBeTruthy();
+    });
+
+    // Switch back to Month view
+    await act(async () => {
+      fireEvent.press(getByLabelText('Switch to Month view'));
+    });
+
+    await waitFor(() => {
+      expect(getByText('Mood Palette')).toBeTruthy();
+    });
+  });
 });

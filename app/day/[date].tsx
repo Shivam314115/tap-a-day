@@ -250,6 +250,27 @@ export default function DayScreen() {
             <>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel="Memory Story"
+                style={({ pressed }) => [
+                  styles.iconButton,
+                  { opacity: pressed ? 0.6 : 1 },
+                ]}
+                onPress={() =>
+                  router.push({
+                    pathname: '/story/[date]' as any,
+                    params: { date: dateStr },
+                  })
+                }
+              >
+                <Ionicons
+                  name="book-outline"
+                  size={20}
+                  color={theme.colors.onSurface}
+                />
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel={
                   memory.is_highlight ? 'Remove Highlight' : 'Set as Highlight'
                 }
@@ -1133,23 +1154,33 @@ const styles = StyleSheet.create({
   },
   emptyButtons: {
     flexDirection: 'row',
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: 10,
     marginTop: 16,
+    width: '100%',
   },
   primaryButton: {
+    flexBasis: '47%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 12,
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
+    minHeight: 48,
   },
   primaryButtonText: {
     fontSize: 14,
   },
   secondaryButton: {
+    flexBasis: '47%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     paddingVertical: 12,
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
+    minHeight: 48,
     borderWidth: 1,
   },
   secondaryButtonText: {
@@ -1297,15 +1328,20 @@ const styles = StyleSheet.create({
   },
   addMoreRow: {
     flexDirection: 'row',
-    gap: 12,
+    flexWrap: 'wrap',
+    gap: 10,
     marginTop: 8,
+    width: '100%',
   },
   addMoreButton: {
-    flex: 1,
+    flexBasis: '47%',
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
+    paddingHorizontal: 12,
+    minHeight: 48,
     borderWidth: 1,
   },
   addMoreText: {

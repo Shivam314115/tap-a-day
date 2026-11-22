@@ -27,6 +27,7 @@ import {
 import { useTheme, MoodType, MOOD_KEYS } from '@/src/theme';
 import { CalendarDayCell } from '@/src/components/CalendarDayCell';
 import { MoodBadge } from '@/src/components/MoodBadge';
+import { YearHeatmap } from '@/src/components/YearHeatmap';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -60,6 +61,8 @@ export default function CalendarScreen() {
   );
   const [memories, setMemories] = useState<LocalMemory[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
+  const [yearCounts, setYearCounts] = useState<Record<string, number>>({});
 
   // Month & Year Picker Modal state (T8.3)
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
@@ -70,8 +73,12 @@ export default function CalendarScreen() {
     async function fetchMemories() {
       try {
         const all = await localMemoryRepository.getAllMemories();
+        const counts = await localMemoryRepository.getItemCountsByDateForYear(
+          currentMonth.getFullYear(),
+        );
         if (isMounted) {
           setMemories(all);
+          setYearCounts(counts);
           setIsLoading(false);
         }
       } catch {
@@ -84,7 +91,7 @@ export default function CalendarScreen() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [currentMonth]);
 
   // Index memories by YYYY-MM-DD for O(1) cell lookup
   const memoriesByDate = useMemo(() => {
@@ -191,6 +198,74 @@ export default function CalendarScreen() {
             Calendar
           </Text>
 
+          {/* View Mode Toggle: Month vs Year */}
+          <View
+            style={[
+              styles.viewToggleContainer,
+              {
+                backgroundColor: theme.colors.surfaceVariant,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
+              },
+            ]}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch to Month view"
+              onPress={() => setViewMode('month')}
+              style={[
+                styles.viewToggleButton,
+                viewMode === 'month' && {
+                  backgroundColor: theme.colors.primary,
+                  borderRadius: theme.radii.full,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.viewToggleText,
+                  {
+                    color:
+                      viewMode === 'month'
+                        ? theme.colors.onPrimary
+                        : theme.colors.onSurfaceMuted,
+                    fontFamily: 'Inter_600SemiBold',
+                  },
+                ]}
+              >
+                Month
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Switch to Year view"
+              onPress={() => setViewMode('year')}
+              style={[
+                styles.viewToggleButton,
+                viewMode === 'year' && {
+                  backgroundColor: theme.colors.primary,
+                  borderRadius: theme.radii.full,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.viewToggleText,
+                  {
+                    color:
+                      viewMode === 'year'
+                        ? theme.colors.onPrimary
+                        : theme.colors.onSurfaceMuted,
+                    fontFamily: 'Inter_600SemiBold',
+                  },
+                ]}
+              >
+                Year
+              </Text>
+            </Pressable>
+          </View>
+
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Jump to today"
@@ -222,8 +297,31 @@ export default function CalendarScreen() {
           </Pressable>
         </View>
 
-        {/* Month Navigation & Title */}
-        <View style={styles.monthNavRow}>
+        {viewMode === 'year' ? (
+          <YearHeatmap
+            year={currentMonth.getFullYear()}
+            itemCountsByDate={yearCounts}
+            onSelectDate={(date) => {
+              setSelectedDate(date);
+              router.push({
+                pathname: '/day/[date]',
+                params: { date },
+              });
+            }}
+            onSelectMonth={(monthIdx) => {
+              const updated = setMonth(currentMonth, monthIdx);
+              setCurrentMonth(updated);
+              setViewMode('month');
+            }}
+            onChangeYear={(newYear) => {
+              const updated = setYear(currentMonth, newYear);
+              setCurrentMonth(updated);
+            }}
+          />
+        ) : (
+          <>
+            {/* Month Navigation & Title */}
+            <View style={styles.monthNavRow}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Previous month"
@@ -446,6 +544,44 @@ export default function CalendarScreen() {
               <View style={styles.cardActionsRow}>
                 <Pressable
                   accessibilityRole="button"
+                  accessibilityLabel="Read Story"
+                  onPress={() =>
+                    router.push({
+                      pathname: '/story/[date]' as any,
+                      params: { date: selectedDate },
+                    })
+                  }
+                  style={({ pressed }) => [
+                    styles.actionSecondaryButton,
+                    {
+                      backgroundColor: theme.colors.surfaceVariant,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="book-outline"
+                    size={16}
+                    color={theme.colors.onSurface}
+                    style={styles.actionIconLeft}
+                  />
+                  <Text
+                    style={[
+                      styles.actionSecondaryButtonText,
+                      {
+                        color: theme.colors.onSurface,
+                        fontFamily: 'Inter_600SemiBold',
+                      },
+                    ]}
+                  >
+                    Read Story
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
                   accessibilityLabel="Open Day"
                   onPress={() => handleOpenDay(selectedDate)}
                   style={({ pressed }) => [
@@ -510,38 +646,72 @@ export default function CalendarScreen() {
                 No memory recorded for this day.
               </Text>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add Memory for this day"
-                onPress={() => handleWriteMemory(selectedDate)}
-                style={({ pressed }) => [
-                  styles.addMemoryButton,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="add"
-                  size={18}
-                  color={theme.colors.primary}
-                  style={styles.addIcon}
-                />
-                <Text
-                  style={[
-                    styles.addMemoryText,
+              <View style={styles.cardActionsRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Add Memory for this day"
+                  onPress={() => handleWriteMemory(selectedDate)}
+                  style={({ pressed }) => [
+                    styles.actionButton,
                     {
-                      color: theme.colors.primary,
-                      fontFamily: 'Inter_600SemiBold',
+                      backgroundColor: theme.colors.primary,
+                      borderRadius: theme.radii.full,
+                      opacity: pressed ? 0.85 : 1,
                     },
                   ]}
                 >
-                  Capture Memory
-                </Text>
-              </Pressable>
+                  <Ionicons
+                    name="add"
+                    size={18}
+                    color={theme.colors.onPrimary}
+                    style={styles.actionIconLeft}
+                  />
+                  <Text
+                    style={[
+                      styles.actionButtonText,
+                      {
+                        color: theme.colors.onPrimary,
+                        fontFamily: 'Inter_600SemiBold',
+                      },
+                    ]}
+                  >
+                    Capture Memory
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Open Day"
+                  onPress={() => handleOpenDay(selectedDate)}
+                  style={({ pressed }) => [
+                    styles.actionSecondaryButton,
+                    {
+                      backgroundColor: theme.colors.surfaceVariant,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.actionSecondaryButtonText,
+                      {
+                        color: theme.colors.onSurface,
+                        fontFamily: 'Inter_600SemiBold',
+                      },
+                    ]}
+                  >
+                    Open Day
+                  </Text>
+                  <Ionicons
+                    name="arrow-forward"
+                    size={16}
+                    color={theme.colors.onSurface}
+                    style={styles.actionIcon}
+                  />
+                </Pressable>
+              </View>
             </View>
           )}
         </View>
@@ -564,6 +734,8 @@ export default function CalendarScreen() {
             ))}
           </View>
         </View>
+      </>
+    )}
       </ScrollView>
 
       {/* Month & Year Picker Modal (T8.3) */}
@@ -736,6 +908,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 16,
+    gap: 8,
+  },
+  viewToggleContainer: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    padding: 2,
+    alignItems: 'center',
+  },
+  viewToggleButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 32,
+  },
+  viewToggleText: {
+    fontSize: 13,
   },
   screenTitle: {
     fontSize: 26,
@@ -850,20 +1039,37 @@ const styles = StyleSheet.create({
   cardActionsRow: {
     marginTop: 8,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'flex-end',
+    alignItems: 'center',
   },
   actionButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 10,
-    minHeight: 44,
+    minHeight: 48,
   },
   actionButtonText: {
     fontSize: 14,
   },
   actionIcon: {
     marginLeft: 6,
+  },
+  actionIconLeft: {
+    marginRight: 6,
+  },
+  actionSecondaryButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderWidth: 1,
+    minHeight: 48,
+  },
+  actionSecondaryButtonText: {
+    fontSize: 14,
   },
   emptyDetails: {
     paddingVertical: 8,

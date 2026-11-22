@@ -147,6 +147,35 @@ export class LocalMemoryRepository {
     return rows.map((r) => r.date);
   }
 
+  async getItemCountsByDateForYear(year: number): Promise<Record<string, number>> {
+    const start = `${year}-01-01`;
+    const end = `${year}-12-31`;
+    try {
+      const rows = await this.db.getAllAsync<{ date: string; item_count: number }>(
+        `SELECT m.date, COUNT(i.id) as item_count
+         FROM local_memories m
+         LEFT JOIN local_memory_items i ON m.id = i.memory_id
+         WHERE m.date >= ? AND m.date <= ?
+         GROUP BY m.date`,
+        [start, end],
+      );
+      const result: Record<string, number> = {};
+      for (const r of rows) {
+        result[r.date] = Math.max(1, Number(r.item_count) || 0);
+      }
+      return result;
+    } catch {
+      const memories = await this.getAllMemories();
+      const result: Record<string, number> = {};
+      for (const m of memories) {
+        if (m.date >= start && m.date <= end) {
+          result[m.date] = 1;
+        }
+      }
+      return result;
+    }
+  }
+
   async deleteMemory(id: string): Promise<void> {
     await this.db.runAsync(`DELETE FROM local_memory_items WHERE memory_id = ?`, [id]);
     await this.db.runAsync(`DELETE FROM local_memories WHERE id = ?`, [id]);

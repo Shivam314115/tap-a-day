@@ -7,6 +7,7 @@ export interface HeatmapCellProps {
   itemCount: number;
   level?: HeatmapLevel;
   size?: number;
+  accessibilityLabel?: string;
   onPress?: () => void;
   onLongPress?: () => void;
   style?: ViewStyle;
@@ -17,6 +18,7 @@ export function HeatmapCell({
   itemCount,
   level,
   size = 14,
+  accessibilityLabel,
   onPress,
   onLongPress,
   style,
@@ -24,12 +26,15 @@ export function HeatmapCell({
   const theme = useTheme();
   const effectiveLevel = level !== undefined ? level : getHeatmapLevel(itemCount);
   const cellColor = theme.heatmap[effectiveLevel];
+  const label =
+    accessibilityLabel ||
+    `${dateString}, ${itemCount} items`;
 
   return (
     <Pressable
       accessible
       accessibilityRole="button"
-      accessibilityLabel={`${dateString}, ${itemCount} items`}
+      accessibilityLabel={label}
       onPress={onPress}
       onLongPress={onLongPress}
       style={({ pressed }) => [
