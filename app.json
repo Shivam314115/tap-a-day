@@ -22,7 +22,8 @@
       "expo-font",
       "expo-asset",
       "expo-secure-store",
-      "expo-audio"
+      "expo-audio",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true

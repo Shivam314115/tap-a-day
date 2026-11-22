@@ -267,3 +267,25 @@ jest.mock('expo-audio', () => ({
     LOW_QUALITY: { extension: '.m4a' },
   },
 }));
+
+// Mock expo-file-system
+const mockFileSystem = {
+  documentDirectory: 'file:///mock-document-directory/',
+  cacheDirectory: 'file:///mock-cache-directory/',
+  writeAsStringAsync: jest.fn(async () => {}),
+  readAsStringAsync: jest.fn(async () => ''),
+  deleteAsync: jest.fn(async () => {}),
+  getInfoAsync: jest.fn(async () => ({ exists: true, size: 1024 })),
+  EncodingType: {
+    UTF8: 'utf8',
+    Base64: 'base64',
+  },
+};
+jest.mock('expo-file-system', () => mockFileSystem);
+jest.mock('expo-file-system/legacy', () => mockFileSystem);
+
+// Mock expo-sharing
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => {}),
+}));

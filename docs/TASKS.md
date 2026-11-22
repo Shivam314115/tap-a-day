@@ -69,10 +69,10 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T11.2 Streak calculation and "Welcome back" state. AC: tests cover gaps, timezone changes, longest streak.
 
 ## M12: Settings, backup and export
-- [ ] T12.1 Settings screen (profile, notifications, privacy and lock, backup and export, my plan summary, help). AC: all links work.
-- [ ] T12.2 Backup status screen: last sync, storage usage bar, Sync now. AC: numbers match DB.
-- [ ] T12.3 `export-user-data` Edge Function (ZIP, optional PDF range) + client flow. AC: works on Free plan; signed URL expires; temp file deleted.
-- [ ] T12.4 `delete-account` Edge Function + double-confirm UI. AC: rows and media removed.
+- [x] T12.1 Settings screen (profile, notifications, privacy and lock, backup and export, my plan summary, help). AC: all links work.
+- [x] T12.2 Backup status screen: last sync, storage usage bar, Sync now. AC: numbers match DB.
+- [x] T12.3 `export-user-data` Edge Function (ZIP, optional PDF range) + client flow. AC: works on Free plan; signed URL expires; temp file deleted.
+- [x] T12.4 `delete-account` Edge Function + double-confirm UI. AC: rows and media removed.
 
 ## M13: Hardening and release prep
 - [ ] T13.1 Run `/security-review`; fix Critical items.
