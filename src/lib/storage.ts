@@ -43,15 +43,27 @@ export async function createMediaSignedUrl(
   }
 }
 
+function resolveMimeType(path: string, fallback = 'image/jpeg'): string {
+  const lower = path.toLowerCase();
+  if (lower.endsWith('.m4a') || lower.endsWith('.x-m4a')) return 'audio/m4a';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.mp4')) return 'video/mp4';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return fallback;
+}
+
 /**
  * Uploads a local file to the private media bucket.
  */
 export async function uploadMediaFile(
   path: string,
   fileUri: string,
-  contentType = 'image/jpeg',
+  contentType?: string,
 ): Promise<{ error: Error | null }> {
   try {
+    const effectiveContentType = contentType || resolveMimeType(path);
     let body: any;
 
     if (typeof fileUri === 'string') {
@@ -80,7 +92,7 @@ export async function uploadMediaFile(
     }
 
     const { error } = await supabase.storage.from(MEDIA_BUCKET).upload(path, body, {
-      contentType,
+      contentType: effectiveContentType,
       upsert: true,
     });
 

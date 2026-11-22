@@ -64,13 +64,13 @@ serve(async (req) => {
       .from('memories')
       .select('*, memory_items(*)')
       .eq('owner_id', user.id)
-      .order('date', { ascending: false });
+      .order('memory_date', { ascending: false });
 
     if (startDate) {
-      query = query.gte('date', startDate);
+      query = query.gte('memory_date', startDate);
     }
     if (endDate) {
-      query = query.lte('date', endDate);
+      query = query.lte('memory_date', endDate);
     }
 
     const { data: memories, error: memoriesError } = await query;

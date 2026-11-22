@@ -7,13 +7,22 @@ import { format, subMonths, addMonths } from 'date-fns';
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
 
-jest.mock('expo-router', () => ({
-  useRouter: () => ({
-    push: mockPush,
-    replace: mockReplace,
-    back: jest.fn(),
-  }),
-}));
+jest.mock('expo-router', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require('react');
+  return {
+    useRouter: () => ({
+      push: mockPush,
+      replace: mockReplace,
+      back: jest.fn(),
+    }),
+    useFocusEffect: (cb: any) => {
+      React.useEffect(() => {
+        cb();
+      }, [cb]);
+    },
+  };
+});
 
 describe('CalendarScreen (T8.2 & T8.3)', () => {
   beforeEach(() => {

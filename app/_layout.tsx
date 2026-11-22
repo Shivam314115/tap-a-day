@@ -4,7 +4,9 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
 import { useAppFonts, ThemeProvider } from '@/src/theme';
-import { useAppLockStore, LockScreen, authRepository } from '@/src/features/auth';
+import { useAppLockStore, LockScreen, authRepository, useAuthStore } from '@/src/features/auth';
+import { photoUploadQueue } from '@/src/features/photos';
+import { syncWorker } from '@/src/features/sync/syncWorker';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignore in environments where native splash is unavailable
@@ -25,6 +27,14 @@ export default function RootLayout() {
 
   useEffect(() => {
     void initializeLock();
+    void useAuthStore.getState().initialize();
+    syncWorker.start();
+    photoUploadQueue.start();
+
+    return () => {
+      syncWorker.stop();
+      photoUploadQueue.stop();
+    };
   }, [initializeLock]);
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import {
   format,
   parseISO,
@@ -67,30 +67,25 @@ export default function CalendarScreen() {
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
   const [pickerYear, setPickerYear] = useState<number>(new Date().getFullYear());
 
-  useEffect(() => {
-    let isMounted = true;
-    async function fetchMemories() {
-      try {
-        const all = await localMemoryRepository.getAllMemories();
-        const counts = await localMemoryRepository.getItemCountsByDateForYear(
-          currentMonth.getFullYear(),
-        );
-        if (isMounted) {
-          setMemories(all);
-          setYearCounts(counts);
-          setIsLoading(false);
-        }
-      } catch {
-        if (isMounted) {
-          setIsLoading(false);
-        }
-      }
+  const loadCalendarData = useCallback(async () => {
+    try {
+      const all = await localMemoryRepository.getAllMemories();
+      const counts = await localMemoryRepository.getItemCountsByDateForYear(
+        currentMonth.getFullYear(),
+      );
+      setMemories(all);
+      setYearCounts(counts);
+      setIsLoading(false);
+    } catch {
+      setIsLoading(false);
     }
-    void fetchMemories();
-    return () => {
-      isMounted = false;
-    };
   }, [currentMonth]);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadCalendarData();
+    }, [loadCalendarData]),
+  );
 
   // Index memories by YYYY-MM-DD for O(1) cell lookup
   const memoriesByDate = useMemo(() => {
