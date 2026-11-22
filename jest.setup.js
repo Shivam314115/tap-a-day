@@ -289,3 +289,20 @@ jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn(async () => true),
   shareAsync: jest.fn(async () => {}),
 }));
+
+// Mock expo-web-browser
+jest.mock('expo-web-browser', () => ({
+  maybeCompleteAuthSession: jest.fn(() => ({ type: 'dismiss' })),
+  openAuthSessionAsync: jest.fn(async () => ({ type: 'cancel' })),
+  openBrowserAsync: jest.fn(async () => ({ type: 'cancel' })),
+  dismissBrowser: jest.fn(),
+}));
+
+// Mock expo-linking
+jest.mock('expo-linking', () => ({
+  createURL: jest.fn((path) => `tap-a-day://${path || ''}`),
+  openURL: jest.fn(async () => {}),
+  canOpenURL: jest.fn(async () => true),
+  getInitialURL: jest.fn(async () => null),
+  addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+}));

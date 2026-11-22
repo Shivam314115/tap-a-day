@@ -1,5 +1,14 @@
 import { supabase } from '@/src/lib/supabase';
 import { Session, User } from '@supabase/supabase-js';
+import * as WebBrowser from 'expo-web-browser';
+import * as Linking from 'expo-linking';
+import { useAuthStore } from './authStore';
+
+try {
+  WebBrowser.maybeCompleteAuthSession();
+} catch {
+  // Ignored in test/node environments
+}
 
 export interface AuthResponse<T> {
   data: T | null;
@@ -154,20 +163,67 @@ export const authRepository = {
   },
 
   /**
-   * Initiates Google OAuth sign in.
+   * Initiates Google OAuth sign in and completes auth session via in-app browser.
    */
-  async signInWithGoogle(): Promise<AuthResponse<{ url: string | null }>> {
+  async signInWithGoogle(): Promise<AuthResponse<{ url: string | null; session?: Session | null }>> {
     try {
+      const redirectUrl = Linking.createURL ? Linking.createURL('auth/callback') : 'tap-a-day://auth/callback';
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
+          redirectTo: redirectUrl,
           skipBrowserRedirect: true,
         },
       });
       if (error) {
         return { data: null, error: new Error(error.message) };
       }
-      return { data: { url: data.url }, error: null };
+
+      let session: Session | null = null;
+      if (data?.url) {
+        try {
+          const authResult = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
+          if (authResult.type === 'success' && authResult.url) {
+            // Check hash fragment (#access_token=...&refresh_token=...)
+            const hashIndex = authResult.url.indexOf('#');
+            if (hashIndex !== -1) {
+              const hash = authResult.url.substring(hashIndex + 1);
+              const params = new URLSearchParams(hash);
+              const access_token = params.get('access_token');
+              const refresh_token = params.get('refresh_token');
+              if (access_token && refresh_token) {
+                const res = await supabase.auth.setSession({ access_token, refresh_token });
+                session = res.data.session;
+              }
+            }
+
+            // Check PKCE code query (?code=...)
+            const queryIndex = authResult.url.indexOf('?');
+            if (!session && queryIndex !== -1) {
+              const query = authResult.url.substring(queryIndex + 1);
+              const params = new URLSearchParams(query);
+              const code = params.get('code');
+              if (code) {
+                const res = await supabase.auth.exchangeCodeForSession(code);
+                session = res.data.session;
+              }
+            }
+
+            if (!session) {
+              const { data: sessionData } = await supabase.auth.getSession();
+              session = sessionData.session;
+            }
+
+            if (session) {
+              useAuthStore.getState().setSession(session);
+            }
+          }
+        } catch {
+          // Native browser or mock environment fallback
+        }
+      }
+
+      return { data: { url: data?.url ?? null, session }, error: null };
     } catch (err: unknown) {
       return {
         data: null,

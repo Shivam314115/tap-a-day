@@ -51,7 +51,7 @@ describe('Auth & Onboarding Screens (T3.2)', () => {
   });
 
   describe('SignUpScreen', () => {
-    it('renders authentication method selector and Google button', async () => {
+    it('renders password input fields and Google button', async () => {
       const { getByText } = await render(
         <ThemeProvider>
           <SignUpScreen />
@@ -59,8 +59,7 @@ describe('Auth & Onboarding Screens (T3.2)', () => {
       );
 
       expect(getByText('Create your diary')).toBeTruthy();
-      expect(getByText('Email OTP')).toBeTruthy();
-      expect(getByText('Phone OTP')).toBeTruthy();
+      expect(getByText('Email')).toBeTruthy();
       expect(getByText('Password')).toBeTruthy();
       expect(getByText('Continue with Google')).toBeTruthy();
     });

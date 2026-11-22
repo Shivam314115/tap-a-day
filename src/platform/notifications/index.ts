@@ -1,5 +1,20 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
+
+try {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+} catch {
+  // Ignored in test/web environments
+}
 
 export interface INotifications {
   requestPermissionsAsync(): Promise<boolean>;
@@ -19,6 +34,13 @@ class NativeNotifications implements INotifications {
       return true;
     }
     try {
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'Daily Gentle Reminders',
+          importance: AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+        });
+      }
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
       if (existingStatus !== 'granted') {
@@ -41,6 +63,13 @@ class NativeNotifications implements INotifications {
       return 'web-notification-id';
     }
     try {
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('default', {
+          name: 'Daily Gentle Reminders',
+          importance: AndroidImportance.HIGH,
+          vibrationPattern: [0, 250, 250, 250],
+        });
+      }
       await this.cancelAllScheduledNotificationsAsync();
       const id = await Notifications.scheduleNotificationAsync({
         content: {

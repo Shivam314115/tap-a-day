@@ -60,7 +60,8 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
         expect(getByLabelText('Open Backup and Export screen')).toBeTruthy();
         expect(getByText('My Plan: Free Tier')).toBeTruthy();
         expect(getByText('1 GB photo storage limit')).toBeTruthy();
-        expect(getByText('Open Design Gallery (Tokens & Components)')).toBeTruthy();
+        expect(getByText('Appearance')).toBeTruthy();
+        expect(getByText('About')).toBeTruthy();
         expect(getByText('Sign Out')).toBeTruthy();
         expect(getByText('Delete Account & All Data')).toBeTruthy();
       });
@@ -102,7 +103,7 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
       expect(mockPush).toHaveBeenCalledWith('/(auth)/set-pin');
     });
 
-    it('navigates to Design Gallery when link is tapped (T12.1)', async () => {
+    it('allows switching appearance themes between light, dark, and system', async () => {
       const { getByLabelText } = await render(
         <ThemeProvider>
           <SettingsScreen />
@@ -110,14 +111,14 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
       );
 
       await waitFor(() => {
-        expect(getByLabelText('Open Design Gallery')).toBeTruthy();
+        expect(getByLabelText('Switch theme to Dark')).toBeTruthy();
       });
 
       await act(async () => {
-        fireEvent.press(getByLabelText('Open Design Gallery'));
+        fireEvent.press(getByLabelText('Switch theme to Dark'));
       });
 
-      expect(mockPush).toHaveBeenCalledWith('/(dev)/gallery');
+      expect(getByLabelText('Switch theme to Light')).toBeTruthy();
     });
 
     it('toggles daily gentle reminder and selects reminder presets (T12.1)', async () => {

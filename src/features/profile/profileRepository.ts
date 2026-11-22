@@ -3,6 +3,7 @@ import { supabase } from '@/src/lib/supabase';
 export interface UserProfile {
   id: string;
   display_name: string | null;
+  avatar_url?: string | null;
   interests: string[];
   timezone: string;
   lock_enabled: boolean;
@@ -70,7 +71,7 @@ export const profileRepository = {
    */
   async updateProfile(
     userId: string,
-    updates: Partial<Pick<UserProfile, 'display_name' | 'timezone' | 'lock_enabled'>>,
+    updates: Partial<Pick<UserProfile, 'display_name' | 'timezone' | 'lock_enabled' | 'avatar_url'>>,
   ): Promise<ProfileResponse<UserProfile>> {
     try {
       const { data, error } = await supabase

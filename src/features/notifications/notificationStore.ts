@@ -52,46 +52,44 @@ export const useNotificationStore = create<NotificationState>((set) => ({
     interests?: string[],
     customPrompt?: string,
   ) => {
-    set({ isLoading: true, error: null });
     const formattedTime = `${hour.toString().padStart(2, '0')}:${minute
       .toString()
       .padStart(2, '0')}:00`;
 
-    // 1. If enabled, request permission and schedule local daily notification
-    if (enabled) {
-      const granted = await notifications.requestPermissionsAsync();
-      if (granted) {
-        const prompt =
-          customPrompt || getDailyPrompt(interests || [], new Date()).text;
-        await notifications.scheduleDailyNotificationAsync(
-          hour,
-          minute,
-          'Tap a Day',
-          prompt,
-        );
+    // 1. Optimistic immediate state update so UI switches & chips respond with zero latency
+    set({
+      preferredTime: formattedTime,
+      dailyPromptEnabled: enabled,
+      error: null,
+    });
+
+    try {
+      // 2. Schedule or cancel local daily notification
+      if (enabled) {
+        const granted = await notifications.requestPermissionsAsync();
+        if (granted) {
+          const prompt =
+            customPrompt || getDailyPrompt(interests || [], new Date()).text;
+          await notifications.scheduleDailyNotificationAsync(
+            hour,
+            minute,
+            'Tap a Day',
+            prompt,
+          );
+        }
+      } else {
+        await notifications.cancelAllScheduledNotificationsAsync();
       }
-    } else {
-      await notifications.cancelAllScheduledNotificationsAsync();
-    }
 
-    // 2. Persist to Supabase notification_prefs
-    const { success, error } = await updatePreferredTime(
-      userId,
-      formattedTime,
-      enabled,
-    );
+      // 3. Persist to Supabase in background
+      if (userId && userId !== 'local-user') {
+        void updatePreferredTime(userId, formattedTime, enabled);
+      }
 
-    if (success) {
-      set({
-        preferredTime: formattedTime,
-        dailyPromptEnabled: enabled,
-        isLoading: false,
-      });
       return true;
-    } else {
+    } catch (err: unknown) {
       set({
-        isLoading: false,
-        error: error?.message || 'Failed to save reminder preference',
+        error: err instanceof Error ? err.message : 'Failed to update reminder',
       });
       return false;
     }

@@ -10,16 +10,18 @@ import {
   Modal,
   Alert,
   ActivityIndicator,
+  Image,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/src/theme';
+import { useTheme, useThemeController } from '@/src/theme';
 import { SecondaryButton } from '@/src/components';
 import { useAuthStore } from '@/src/features/auth';
 import { profileRepository } from '@/src/features/profile';
 import { useNotificationStore } from '@/src/features/notifications';
 import { deleteAccount } from '@/src/features/backup';
+import { imagePicker } from '@/src/platform';
 
 interface ReminderPreset {
   id: string;
@@ -38,6 +40,7 @@ const REMINDER_PRESETS: ReminderPreset[] = [
 
 export default function SettingsScreen() {
   const theme = useTheme();
+  const { mode: themeMode, setMode: setThemeMode } = useThemeController();
   const router = useRouter();
   const { user, signOut } = useAuthStore();
   const {
@@ -48,6 +51,7 @@ export default function SettingsScreen() {
   } = useNotificationStore();
 
   const [displayName, setDisplayName] = useState<string>('Journal Keeper');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [isEditingName, setIsEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
   const [appLockEnabled, setAppLockEnabled] = useState(false);
@@ -65,6 +69,7 @@ export default function SettingsScreen() {
       const { data } = await profileRepository.getProfile(user.id);
       if (data && isMounted) {
         if (data.display_name) setDisplayName(data.display_name);
+        if (data.avatar_url) setAvatarUrl(data.avatar_url);
         setAppLockEnabled(Boolean(data.lock_enabled));
       }
       await loadPreferences(user.id);
@@ -74,6 +79,20 @@ export default function SettingsScreen() {
       isMounted = false;
     };
   }, [user?.id, loadPreferences]);
+
+  const handlePickAvatar = async () => {
+    try {
+      const result = await imagePicker.launchImageLibraryAsync();
+      if (result?.uri) {
+        setAvatarUrl(result.uri);
+        if (user?.id) {
+          await profileRepository.updateProfile(user.id, { avatar_url: result.uri });
+        }
+      }
+    } catch {
+      // Ignored
+    }
+  };
 
   const handleSaveName = async () => {
     if (!user?.id || !tempName.trim()) return;
@@ -160,18 +179,33 @@ export default function SettingsScreen() {
           ]}
         >
           <View style={styles.profileRow}>
-            <View
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Change profile avatar"
+              onPress={handlePickAvatar}
               style={[
                 styles.avatarCircle,
-                { backgroundColor: theme.colors.surfaceVariant },
+                { backgroundColor: theme.colors.surfaceVariant, overflow: 'hidden' },
               ]}
             >
-              <Ionicons
-                name="person"
-                size={26}
-                color={theme.colors.primary}
-              />
-            </View>
+              {avatarUrl ? (
+                <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+              ) : (
+                <Ionicons
+                  name="person"
+                  size={26}
+                  color={theme.colors.primary}
+                />
+              )}
+              <View
+                style={[
+                  styles.avatarBadge,
+                  { backgroundColor: theme.colors.primary },
+                ]}
+              >
+                <Ionicons name="camera" size={10} color={theme.colors.onPrimary} />
+              </View>
+            </Pressable>
             <View style={styles.profileInfo}>
               <Text
                 style={[
@@ -216,6 +250,105 @@ export default function SettingsScreen() {
                 color={theme.colors.primary}
               />
             </Pressable>
+          </View>
+        </View>
+
+        {/* Section: Appearance (Light / Dark Mode) */}
+        <View
+          style={[
+            styles.sectionCard,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.outline,
+              borderRadius: theme.radii.lg,
+            },
+          ]}
+        >
+          <View style={styles.sectionTitleRow}>
+            <Ionicons
+              name="color-palette-outline"
+              size={20}
+              color={theme.colors.primary}
+              style={styles.sectionIcon}
+            />
+            <Text
+              style={[
+                styles.sectionTitle,
+                {
+                  color: theme.colors.onSurface,
+                  fontFamily: 'Inter_600SemiBold',
+                },
+              ]}
+            >
+              Appearance
+            </Text>
+          </View>
+          <Text
+            style={[
+              styles.sectionDescription,
+              { color: theme.colors.onSurfaceMuted },
+            ]}
+          >
+            Choose your preferred theme or follow system settings.
+          </Text>
+
+          <View style={styles.presetsRow}>
+            {(
+              [
+                { id: 'light', label: 'Light', icon: 'sunny-outline' },
+                { id: 'dark', label: 'Dark', icon: 'moon-outline' },
+                { id: 'system', label: 'System', icon: 'phone-portrait-outline' },
+              ] as const
+            ).map((item) => {
+              const isSelected = themeMode === item.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Switch theme to ${item.label}`}
+                  onPress={() => setThemeMode(item.id)}
+                  style={[
+                    styles.presetChip,
+                    {
+                      backgroundColor: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.surfaceVariant,
+                      borderColor: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                      flexDirection: 'row',
+                      gap: 6,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={item.icon}
+                    size={15}
+                    color={
+                      isSelected
+                        ? theme.colors.onPrimary
+                        : theme.colors.onSurface
+                    }
+                  />
+                  <Text
+                    style={[
+                      styles.presetChipText,
+                      {
+                        color: isSelected
+                          ? theme.colors.onPrimary
+                          : theme.colors.onSurface,
+                        fontFamily: isSelected
+                          ? 'Inter_600SemiBold'
+                          : 'Inter_400Regular',
+                      },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         </View>
 
@@ -555,7 +688,7 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* Section: Help & Design Gallery */}
+        {/* Section: About */}
         <View
           style={[
             styles.sectionCard,
@@ -572,46 +705,29 @@ export default function SettingsScreen() {
               {
                 color: theme.colors.onSurface,
                 fontFamily: 'Inter_600SemiBold',
-                marginBottom: 12,
+                marginBottom: 8,
               },
             ]}
           >
-            Help & About
+            About
           </Text>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open Design Gallery"
-            onPress={() => router.push('/(dev)/gallery' as any)}
-            style={({ pressed }) => [
-              styles.navLinkRow,
-              {
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-                opacity: pressed ? 0.7 : 1,
-                marginBottom: 12,
-              },
+          <Text
+            style={[
+              styles.aboutText,
+              { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
             ]}
           >
-            <Text
-              style={[
-                styles.navLinkText,
-                { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
-              ]}
-            >
-              Open Design Gallery (Tokens & Components)
-            </Text>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={theme.colors.onSurfaceMuted}
-            />
-          </Pressable>
+            Tap a Day • Version 1.0.0
+          </Text>
 
           <Text
-            style={[styles.aboutText, { color: theme.colors.onSurfaceMuted }]}
+            style={[
+              styles.aboutSubText,
+              { color: theme.colors.onSurfaceMuted, marginTop: 4, lineHeight: 20 },
+            ]}
           >
-            Tap a Day v1.0.0 • Private, calm, and kind habit journaling.
+            A calm, private memory journal. Capture each day in under a minute with words, photos, and voice notes.
           </Text>
         </View>
 
@@ -882,6 +998,21 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 14,
   },
+  avatarImage: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  avatarBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   profileInfo: {
     flex: 1,
   },
@@ -987,8 +1118,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   aboutText: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 18,
+  },
+  aboutSubText: {
+    fontSize: 13,
+    fontFamily: 'Inter_400Regular',
   },
   actionButtonsContainer: {
     marginTop: 8,

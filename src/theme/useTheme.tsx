@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useMemo, useEffect, useState, useCallback } from 'react';
 import { useColorScheme } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Theme, lightTheme, darkTheme } from './theme';
 
-type ThemeMode = 'system' | 'light' | 'dark';
+export type ThemeMode = 'system' | 'light' | 'dark';
+const THEME_STORAGE_KEY = 'tap_a_day_theme_mode';
 
 interface ThemeContextValue {
   theme: Theme;
@@ -19,8 +21,35 @@ export interface ThemeProviderProps {
 }
 
 export function ThemeProvider({ children, initialMode = 'system' }: ThemeProviderProps) {
-  const [mode, setMode] = React.useState<ThemeMode>(initialMode);
+  const [mode, setModeState] = useState<ThemeMode>(initialMode);
   const systemColorScheme = useColorScheme();
+
+  useEffect(() => {
+    let isMounted = true;
+    AsyncStorage.getItem(THEME_STORAGE_KEY)
+      .then((saved) => {
+        if (
+          isMounted &&
+          saved &&
+          (saved === 'light' || saved === 'dark' || saved === 'system')
+        ) {
+          setModeState(saved as ThemeMode);
+        }
+      })
+      .catch(() => {
+        // Fallback to default
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  const setMode = useCallback((newMode: ThemeMode) => {
+    setModeState(newMode);
+    AsyncStorage.setItem(THEME_STORAGE_KEY, newMode).catch(() => {
+      // Ignore storage errors
+    });
+  }, []);
 
   const isDark = useMemo(() => {
     if (mode === 'dark') return true;
@@ -37,7 +66,7 @@ export function ThemeProvider({ children, initialMode = 'system' }: ThemeProvide
       isDark,
       setMode,
     }),
-    [theme, mode, isDark],
+    [theme, mode, isDark, setMode],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

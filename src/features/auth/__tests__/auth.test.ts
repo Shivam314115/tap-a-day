@@ -142,7 +142,10 @@ describe('Auth Repository & Store (T3.1)', () => {
 
       expect(spy).toHaveBeenCalledWith({
         provider: 'google',
-        options: { skipBrowserRedirect: true },
+        options: {
+          redirectTo: expect.any(String),
+          skipBrowserRedirect: true,
+        },
       });
       expect(result.data?.url).toBe('https://accounts.google.com/o/oauth2');
     });

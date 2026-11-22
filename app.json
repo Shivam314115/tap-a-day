@@ -36,7 +36,8 @@
       "expo-asset",
       "expo-secure-store",
       "expo-audio",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
