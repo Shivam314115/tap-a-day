@@ -1,6 +1,7 @@
 import {
   secureStore,
   appLock,
+  crypto,
   notifications,
   location,
   audio,
@@ -10,6 +11,15 @@ import {
 } from '../index';
 
 describe('Platform Wrappers Skeleton', () => {
+  it('crypto hashes pin and generates salt', async () => {
+    const salt = await crypto.generateSalt(16);
+    expect(salt).toBeTruthy();
+    const hash1 = await crypto.hashPin('1234', salt);
+    const hash2 = await crypto.hashPin('1234', salt);
+    const hashOther = await crypto.hashPin('5678', salt);
+    expect(hash1).toBe(hash2);
+    expect(hash1).not.toBe(hashOther);
+  });
   it('secureStore sets, gets, and deletes items', async () => {
     await secureStore.setItem('test_key', 'test_val');
     expect(await secureStore.getItem('test_key')).toBe('test_val');
