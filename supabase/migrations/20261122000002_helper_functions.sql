@@ -34,11 +34,11 @@ as $$
   select public.is_memory_owner(p_memory_id, auth.uid());
 $$;
 
--- 2. Function: can_access_memory (with explicit user_id and min_role)
+-- 2. Function: can_access_memory (with explicit user_id and min_role - no defaults to prevent ambiguity)
 create or replace function public.can_access_memory(
   p_memory_id uuid,
   p_user_id uuid,
-  p_min_role public.member_role default 'viewer'
+  p_min_role public.member_role
 )
 returns boolean
 language plpgsql
@@ -102,10 +102,10 @@ begin
 end;
 $$;
 
--- Overload: can_access_memory (defaults to auth.uid())
+-- Overload: can_access_memory (for current auth.uid())
 create or replace function public.can_access_memory(
   p_memory_id uuid,
-  p_min_role public.member_role default 'viewer'
+  p_min_role public.member_role default 'viewer'::public.member_role
 )
 returns boolean
 language sql
