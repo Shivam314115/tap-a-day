@@ -1,22 +1,44 @@
 import React, { useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet, Text } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useTheme } from '@/src/theme';
 import { authRepository } from '@/src/features/auth/authRepository';
+import { supabase } from '@/src/lib/supabase';
+import { useAuthStore } from '@/src/features/auth/authStore';
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const params = useLocalSearchParams<{
+    code?: string;
+    access_token?: string;
+    refresh_token?: string;
+  }>();
 
   useEffect(() => {
     let isMounted = true;
 
     async function handleCallback() {
       try {
-        const initialUrl = await Linking.getInitialURL();
-        if (initialUrl && initialUrl.includes('callback')) {
-          await authRepository.handleAuthCallbackUrl(initialUrl);
+        if (params.code) {
+          const res = await supabase.auth.exchangeCodeForSession(params.code);
+          if (res.data.session) {
+            useAuthStore.getState().setSession(res.data.session);
+          }
+        } else if (params.access_token && params.refresh_token) {
+          const res = await supabase.auth.setSession({
+            access_token: params.access_token,
+            refresh_token: params.refresh_token,
+          });
+          if (res.data.session) {
+            useAuthStore.getState().setSession(res.data.session);
+          }
+        } else {
+          const initialUrl = await Linking.getInitialURL();
+          if (initialUrl) {
+            await authRepository.handleAuthCallbackUrl(initialUrl);
+          }
         }
       } finally {
         if (isMounted) {
@@ -30,7 +52,7 @@ export default function AuthCallbackScreen() {
     return () => {
       isMounted = false;
     };
-  }, [router]);
+  }, [params, router]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>

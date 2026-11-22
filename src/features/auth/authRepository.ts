@@ -216,8 +216,12 @@ export const authRepository = {
    */
   async signInWithGoogle(): Promise<AuthResponse<{ url: string | null; session?: Session | null }>> {
     try {
+      // Dynamic redirect URL:
+      // - In Expo Go: resolves to exp://<ip>:8081/--/auth/callback
+      // - In Standalone APK / Dev Client: resolves to tapaday://auth/callback
+      // - On Web: resolves to http://localhost:8081/auth/callback
       const redirectUrl = Linking.createURL
-        ? Linking.createURL('auth/callback', { scheme: 'tapaday' })
+        ? Linking.createURL('auth/callback')
         : 'tapaday://auth/callback';
 
       const { data, error } = await supabase.auth.signInWithOAuth({
@@ -234,12 +238,24 @@ export const authRepository = {
       let session: Session | null = null;
       if (data?.url) {
         try {
-          const authResult = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
+          const authResult = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl, {
+            createTask: false,
+          });
           if (authResult.type === 'success' && authResult.url) {
             session = await this.handleAuthCallbackUrl(authResult.url);
           }
         } catch {
           // Native browser or mock environment fallback
+        }
+
+        // On mobile (especially Android), WebBrowser may close or dismiss before
+        // the promise resolves with type 'success'. Check if a session was established:
+        if (!session) {
+          const { data: sessionData } = await supabase.auth.getSession();
+          if (sessionData?.session) {
+            session = sessionData.session;
+            useAuthStore.getState().setSession(session);
+          }
         }
       }
 

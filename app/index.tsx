@@ -1,11 +1,20 @@
+import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
 import { PrimaryButton } from '@/src/components';
+import { useAuthStore } from '@/src/features/auth';
 
 export default function IndexScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const { session, user, isInitialized } = useAuthStore();
+
+  useEffect(() => {
+    if (isInitialized && (session || user)) {
+      router.replace('/(tabs)/home' as any);
+    }
+  }, [isInitialized, session, user, router]);
 
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>

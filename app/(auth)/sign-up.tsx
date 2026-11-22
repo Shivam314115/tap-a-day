@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,7 +10,7 @@ import {
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/src/theme';
 import { PrimaryButton } from '@/src/components';
-import { useAuth } from '@/src/features/auth';
+import { useAuth, useAuthStore } from '@/src/features/auth';
 import { Ionicons } from '@expo/vector-icons';
 
 export default function SignUpScreen() {
@@ -26,6 +26,13 @@ export default function SignUpScreen() {
 
   const theme = useTheme();
   const { signUpWithPassword, signInWithPassword, signInWithGoogle } = useAuth();
+  const { user, session } = useAuthStore();
+
+  useEffect(() => {
+    if (user || session) {
+      router.replace('/(tabs)/home' as any);
+    }
+  }, [user, session, router]);
 
   const handlePasswordAuth = async () => {
     setLocalError(null);
@@ -63,8 +70,11 @@ export default function SignUpScreen() {
     setSubmitting(false);
     if (error) {
       setLocalError(error.message);
-    } else if (data?.session) {
-      router.replace('/(tabs)/home' as any);
+    } else {
+      const activeSession = data?.session || useAuthStore.getState().session;
+      if (activeSession) {
+        router.replace('/(tabs)/home' as any);
+      }
     }
   };
 
