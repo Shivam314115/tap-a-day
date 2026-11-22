@@ -1,5 +1,6 @@
 export * from './secureStore';
 export * from './appLock';
+export * from './crypto';
 export * from './notifications';
 export * from './location';
 export * from './audio';
