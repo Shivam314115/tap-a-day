@@ -9,7 +9,12 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
-import { PrimaryButton } from '@/src/components';
+import {
+  PrimaryButton,
+  NotebookBackground,
+  PaperSurface,
+  PaperDivider,
+} from '@/src/components';
 import { useAppLockStore } from '@/src/features/auth';
 import { appLock } from '@/src/platform';
 import { Ionicons } from '@expo/vector-icons';
@@ -72,155 +77,191 @@ export default function LockSetupScreen() {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[
-        styles.scrollContainer,
-        { backgroundColor: theme.colors.background },
-      ]}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.content}>
-        {/* Step indicator */}
-        <Text style={[styles.stepIndicator, { color: theme.colors.primary }]}>
-          Step 2 of 3
-        </Text>
-
-        {/* Heading */}
-        <Text style={[styles.title, { color: theme.colors.onSurface }]}>
-          Protect your journal
-        </Text>
-        <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
-          Tap a Day is your safe, private sanctuary. Set a mandatory PIN so only you can access
-          your thoughts and memories.
-        </Text>
-
-        {/* Error Notification */}
-        {error && (
-          <View
+    <NotebookBackground variant="subtlePaper">
+      <ScrollView
+        contentContainerStyle={styles.scrollContainer}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.content}>
+          <Text
             style={[
-              styles.errorBox,
-              {
-                backgroundColor: theme.colors.surface,
+              styles.stepIndicator,
+              { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
+            ]}
+          >
+            Step 2 of 3
+          </Text>
+
+          <Text
+            style={[
+              styles.title,
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+            ]}
+          >
+            Protect your journal
+          </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+            ]}
+          >
+            Tap a Day is your safe, private sanctuary. Set a mandatory PIN so only you can access
+            your thoughts and memories.
+          </Text>
+          <PaperDivider />
+
+          {error && (
+            <PaperSurface
+              style={{
                 borderColor: theme.colors.danger,
-                borderRadius: theme.radii.sm,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.lg,
-              },
-            ]}
-          >
-            <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>
-              {error}
-            </Text>
-          </View>
-        )}
-
-        {/* PIN Inputs */}
-        <View style={styles.formGroup}>
-          <Text style={[styles.label, { color: theme.colors.onSurface }]}>
-            Create PIN (4 digits)
-          </Text>
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-                color: theme.colors.onSurface,
-                padding: theme.spacing.md,
-              },
-            ]}
-            value={pin}
-            onChangeText={(text) => setPin(text.replace(/[^0-9]/g, '').slice(0, 4))}
-            placeholder="Enter 4-digit PIN"
-            placeholderTextColor={theme.colors.onSurfaceMuted}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={4}
-            accessibilityLabel="Create 4-digit PIN"
-          />
-        </View>
-
-        <View style={styles.formGroup}>
-          <Text style={[styles.label, { color: theme.colors.onSurface }]}>
-            Confirm PIN
-          </Text>
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-                color: theme.colors.onSurface,
-                padding: theme.spacing.md,
-              },
-            ]}
-            value={confirmPin}
-            onChangeText={(text) => setConfirmPin(text.replace(/[^0-9]/g, '').slice(0, 4))}
-            placeholder="Re-enter your 4-digit PIN"
-            placeholderTextColor={theme.colors.onSurfaceMuted}
-            keyboardType="number-pad"
-            secureTextEntry
-            maxLength={4}
-            accessibilityLabel="Confirm your PIN"
-          />
-        </View>
-
-        {/* Biometrics Toggle (Optional convenience if device hardware supports it) */}
-        {hasBiometrics && (
-          <View
-            style={[
-              styles.biometricRow,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-                padding: theme.spacing.md,
-                marginTop: theme.spacing.md,
-              },
-            ]}
-          >
-            <View style={styles.biometricTextContainer}>
-              <View style={styles.biometricTitleRow}>
-                <Ionicons name="finger-print" size={22} color={theme.colors.primary} />
-                <Text style={[styles.biometricTitle, { color: theme.colors.onSurface }]}>
-                  Biometric Unlock
-                </Text>
-              </View>
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
               <Text
                 style={[
-                  styles.biometricSubtitle,
-                  { color: theme.colors.onSurfaceMuted, marginTop: theme.spacing.xs },
+                  styles.errorText,
+                  { color: theme.colors.danger, fontFamily: theme.fonts.ui },
                 ]}
               >
-                Use fingerprint or face recognition for faster, seamless unlocks.
+                {error}
               </Text>
-            </View>
-            <Switch
-              value={enableBiometrics}
-              onValueChange={setEnableBiometrics}
-              trackColor={{
-                false: theme.colors.outline,
-                true: theme.colors.primary,
-              }}
-              accessibilityLabel="Enable biometric unlock toggle"
+            </PaperSurface>
+          )}
+
+          <View style={styles.formGroup}>
+            <Text
+              style={[
+                styles.label,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+              ]}
+            >
+              Create PIN (4 digits)
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.sm,
+                  color: theme.colors.onSurface,
+                  padding: theme.spacing.md,
+                  fontFamily: theme.fonts.uiBold,
+                },
+              ]}
+              value={pin}
+              onChangeText={(text) => setPin(text.replace(/[^0-9]/g, '').slice(0, 4))}
+              placeholder="Enter 4-digit PIN"
+              placeholderTextColor={theme.colors.onSurfaceMuted}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={4}
+              accessibilityLabel="Create 4-digit PIN"
             />
           </View>
-        )}
 
-        {/* Action Button */}
-        <View style={styles.actions}>
-          <PrimaryButton
-            title="Set PIN & Continue"
-            loading={submitting}
-            onPress={handleSave}
-            accessibilityLabel="Save App Lock PIN and proceed to reminder setup"
-          />
+          <View style={styles.formGroup}>
+            <Text
+              style={[
+                styles.label,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+              ]}
+            >
+              Confirm PIN
+            </Text>
+            <TextInput
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.sm,
+                  color: theme.colors.onSurface,
+                  padding: theme.spacing.md,
+                  fontFamily: theme.fonts.uiBold,
+                },
+              ]}
+              value={confirmPin}
+              onChangeText={(text) => setConfirmPin(text.replace(/[^0-9]/g, '').slice(0, 4))}
+              placeholder="Re-enter your 4-digit PIN"
+              placeholderTextColor={theme.colors.onSurfaceMuted}
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={4}
+              accessibilityLabel="Confirm your PIN"
+            />
+          </View>
+
+          {hasBiometrics && (
+            <PaperSurface
+              style={{
+                padding: theme.spacing.md,
+                marginTop: theme.spacing.md,
+                marginBottom: 24,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <View style={styles.biometricTextContainer}>
+                <View style={styles.biometricTitleRow}>
+                  <Ionicons
+                    name="finger-print"
+                    size={22}
+                    color={theme.colors.notebook.violet}
+                  />
+                  <Text
+                    style={[
+                      styles.biometricTitle,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                    ]}
+                  >
+                    Biometric Unlock
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.biometricSubtitle,
+                    {
+                      color: theme.colors.onSurfaceMuted,
+                      marginTop: theme.spacing.xs,
+                      fontFamily: theme.fonts.ui,
+                    },
+                  ]}
+                >
+                  Use fingerprint or face recognition for faster, seamless unlocks.
+                </Text>
+              </View>
+              <Switch
+                value={enableBiometrics}
+                onValueChange={setEnableBiometrics}
+                trackColor={{
+                  false: theme.colors.surfaceVariant,
+                  true: theme.colors.primary,
+                }}
+                thumbColor={theme.colors.surface}
+                accessibilityLabel="Enable biometric unlock toggle"
+              />
+            </PaperSurface>
+          )}
+
+          <View style={styles.actions}>
+            <PrimaryButton
+              title="Set PIN & Continue"
+              loading={submitting}
+              onPress={handleSave}
+              accessibilityLabel="Save App Lock PIN and proceed to reminder setup"
+            />
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </NotebookBackground>
   );
 }
 
@@ -228,7 +269,7 @@ const styles = StyleSheet.create({
   scrollContainer: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 56,
+    paddingTop: 52,
     paddingBottom: 40,
   },
   content: {
@@ -237,55 +278,37 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   stepIndicator: {
-    fontSize: 13,
-    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   title: {
-    fontSize: 26,
-    fontFamily: 'Lora_700Bold',
+    fontSize: 30,
+    lineHeight: 36,
   },
   subtitle: {
-    fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 8,
+    fontSize: 14,
+    marginTop: 6,
     lineHeight: 22,
-    marginBottom: 24,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
+    marginBottom: 8,
   },
   errorText: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
     flex: 1,
   },
   formGroup: {
     marginBottom: 16,
   },
   label: {
-    fontSize: 14,
-    fontFamily: 'Inter_600SemiBold',
+    fontSize: 13,
     marginBottom: 6,
   },
   input: {
     borderWidth: 1,
     fontSize: 18,
-    fontFamily: 'Inter_600SemiBold',
     letterSpacing: 4,
     textAlign: 'center',
-  },
-  biometricRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    marginBottom: 24,
   },
   biometricTextContainer: {
     flex: 1,
@@ -298,11 +321,9 @@ const styles = StyleSheet.create({
   },
   biometricTitle: {
     fontSize: 15,
-    fontFamily: 'Inter_600SemiBold',
   },
   biometricSubtitle: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
     lineHeight: 18,
   },
   actions: {

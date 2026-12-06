@@ -13,8 +13,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { useTheme, MoodType, MOOD_KEYS } from '@/src/theme';
-import { MoodBadge } from '@/src/components/MoodBadge';
+import { useTheme, useJournalFont, MoodType, MOOD_KEYS } from '@/src/theme';
+import {
+  MoodBadge,
+  NotebookBackground,
+  PaperSurface,
+  HandDrawnHighlight,
+} from '@/src/components';
 import {
   searchService,
   SearchResult,
@@ -26,6 +31,7 @@ const AVAILABLE_YEARS = [2026, 2025, 2024, 2023];
 
 export default function SearchScreen() {
   const theme = useTheme();
+  const journalFont = useJournalFont();
   const router = useRouter();
 
   const [query, setQuery] = useState<string>('');
@@ -36,7 +42,6 @@ export default function SearchScreen() {
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasSearched, setHasSearched] = useState<boolean>(false);
 
-  // Jump to Date Modal state (T10.2)
   const [isJumpModalOpen, setIsJumpModalOpen] = useState<boolean>(false);
   const [jumpDateInput, setJumpDateInput] = useState<string>(
     format(new Date(), 'yyyy-MM-dd'),
@@ -115,14 +120,12 @@ export default function SearchScreen() {
           params: { date: trimmedDate },
         });
       } else {
-        // Show empty-day prompt (T10.2)
         setDatePrompt({
           date: trimmedDate,
           exists: false,
         });
       }
     } catch {
-      // Navigate to day on fallback
       setIsJumpModalOpen(false);
       router.push({
         pathname: '/day/[date]',
@@ -158,755 +161,717 @@ export default function SearchScreen() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      {/* Top Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.outline,
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.screenTitle,
-            { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-          ]}
-        >
-          Search
-        </Text>
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Jump to date"
-          onPress={handleOpenJumpToDate}
-          style={({ pressed }) => [
-            styles.jumpHeaderButton,
-            {
-              backgroundColor: theme.colors.surfaceVariant,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.full,
-              opacity: pressed ? 0.7 : 1,
-            },
-          ]}
-        >
-          <Ionicons
-            name="calendar-outline"
-            size={16}
-            color={theme.colors.primary}
-            style={styles.jumpHeaderIcon}
-          />
-          <Text
-            style={[
-              styles.jumpHeaderButtonText,
-              { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
-            ]}
-          >
-            Jump to Date
-          </Text>
-        </Pressable>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Search Input Bar */}
+    <NotebookBackground variant="subtlePaper">
+      <SafeAreaView style={styles.safeArea}>
+        {/* Top Header */}
         <View
           style={[
-            styles.searchBar,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.full,
-            },
+            styles.header,
+            { borderBottomColor: theme.colors.notebook.notebookBlue },
           ]}
         >
-          <Ionicons
-            name="search-outline"
-            size={20}
-            color={theme.colors.onSurfaceMuted}
-            style={styles.searchIcon}
-          />
-          <TextInput
-            accessibilityLabel="Search memories input"
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Search notes, places, dates..."
-            placeholderTextColor={theme.colors.onSurfaceMuted}
+          <Text
             style={[
-              styles.searchInput,
-              { color: theme.colors.onSurface, fontFamily: 'Inter_400Regular' },
+              styles.screenTitle,
+              {
+                color: theme.colors.onSurface,
+                fontFamily: theme.fonts.handwrittenNeat,
+              },
             ]}
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-          />
-          {query.length > 0 && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Clear search input"
-              onPress={() => setQuery('')}
-              style={styles.clearButton}
-            >
-              <Ionicons
-                name="close-circle"
-                size={18}
-                color={theme.colors.onSurfaceMuted}
-              />
-            </Pressable>
-          )}
-        </View>
+          >
+            Search
+          </Text>
 
-        {/* Filters Section */}
-        <View style={styles.filtersContainer}>
-          {/* Mood Filters Row (color + glyph + label) */}
-          <View style={styles.filterGroup}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Jump to date"
+            onPress={handleOpenJumpToDate}
+            style={({ pressed }) => [
+              styles.jumpHeaderButton,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.primary,
+                borderRadius: theme.radii.full,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Ionicons
+              name="calendar-outline"
+              size={15}
+              color={theme.colors.primary}
+              style={styles.jumpHeaderIcon}
+            />
             <Text
               style={[
-                styles.filterGroupTitle,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
+                styles.jumpHeaderButtonText,
+                { color: theme.colors.primary, fontFamily: theme.fonts.uiSemiBold },
               ]}
             >
-              Mood
+              Jump to Date
             </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chipsScroll}
-            >
-              {ALL_MOODS.map((mood) => {
-                const isSelected = selectedMood === mood;
-                return (
-                  <Pressable
-                    key={mood}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Filter by ${mood} mood`}
-                    onPress={() => setSelectedMood(isSelected ? null : mood)}
-                    style={({ pressed }) => [
-                      styles.moodFilterPill,
-                      {
-                        borderColor: isSelected
-                          ? theme.colors.primary
-                          : theme.colors.outline,
-                        borderWidth: isSelected ? 2 : 1,
-                        borderRadius: theme.radii.full,
-                        opacity: pressed ? 0.7 : 1,
-                      },
-                    ]}
-                  >
-                    <MoodBadge mood={mood} size="sm" />
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+          </Pressable>
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Underlined Paper Search Field */}
+          <View
+            style={[
+              styles.searchBar,
+              {
+                borderBottomColor: theme.colors.inkOutline,
+              },
+            ]}
+          >
+            <Ionicons
+              name="search-outline"
+              size={20}
+              color={theme.colors.primary}
+              style={styles.searchIcon}
+            />
+            <TextInput
+              accessibilityLabel="Search memories input"
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Search notes, places, dates..."
+              placeholderTextColor={theme.colors.onSurfaceMuted}
+              style={[
+                styles.searchInput,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.ui },
+              ]}
+              returnKeyType="search"
+              clearButtonMode="while-editing"
+            />
+            {query.length > 0 && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search input"
+                onPress={() => setQuery('')}
+                style={styles.clearButton}
+              >
+                <Ionicons
+                  name="close-circle"
+                  size={18}
+                  color={theme.colors.onSurfaceMuted}
+                />
+              </Pressable>
+            )}
           </View>
 
-          {/* Year & Highlights Filter Row */}
-          <View style={styles.secondaryFiltersRow}>
-            {/* Year Pills */}
-            <View style={styles.yearsRow}>
-              {AVAILABLE_YEARS.map((year) => {
-                const isSelected = selectedYear === year;
-                return (
-                  <Pressable
-                    key={year}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Filter by year ${year}`}
-                    onPress={() => setSelectedYear(isSelected ? null : year)}
-                    style={({ pressed }) => [
-                      styles.filterChip,
-                      {
-                        backgroundColor: isSelected
-                          ? theme.colors.primary
-                          : theme.colors.surfaceVariant,
-                        borderColor: isSelected
-                          ? theme.colors.primary
-                          : theme.colors.outline,
-                        borderRadius: theme.radii.full,
-                        opacity: pressed ? 0.8 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.filterChipText,
+          {/* Filters Section */}
+          <View style={styles.filtersContainer}>
+            {/* Mood Filters Row */}
+            <View style={styles.filterGroup}>
+              <Text
+                style={[
+                  styles.filterGroupTitle,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+                ]}
+              >
+                Mood
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chipsScroll}
+              >
+                {ALL_MOODS.map((mood) => {
+                  const isSelected = selectedMood === mood;
+                  return (
+                    <Pressable
+                      key={mood}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Filter by ${mood} mood`}
+                      onPress={() => setSelectedMood(isSelected ? null : mood)}
+                      style={({ pressed }) => [
+                        styles.moodFilterPill,
                         {
-                          color: isSelected
-                            ? theme.colors.onPrimary
-                            : theme.colors.onSurface,
-                          fontFamily: 'Inter_600SemiBold',
+                          borderColor: isSelected
+                            ? theme.colors.primary
+                            : 'transparent',
+                          borderWidth: isSelected ? 1.5 : 0,
+                          borderRadius: theme.radii.full,
+                          padding: isSelected ? 2 : 0,
+                          opacity: pressed ? 0.7 : 1,
                         },
                       ]}
                     >
-                      {year}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+                      <MoodBadge mood={mood} size="sm" />
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
             </View>
 
-            {/* Highlights Only Toggle */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Filter by starred highlights"
-              onPress={() => setIsHighlightOnly(!isHighlightOnly)}
-              style={({ pressed }) => [
-                styles.highlightFilterButton,
-                {
-                  backgroundColor: isHighlightOnly
-                    ? theme.colors.primary
-                    : theme.colors.surfaceVariant,
-                  borderColor: isHighlightOnly
-                    ? theme.colors.primary
-                    : theme.colors.outline,
-                  borderRadius: theme.radii.full,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Ionicons
-                name={isHighlightOnly ? 'star' : 'star-outline'}
-                size={14}
-                color={
-                  isHighlightOnly
-                    ? theme.colors.onPrimary
-                    : theme.colors.onSurface
-                }
-                style={styles.filterIcon}
-              />
-              <Text
-                style={[
-                  styles.filterChipText,
+            {/* Year & Highlights Filter Row */}
+            <View style={styles.secondaryFiltersRow}>
+              <View style={styles.yearsRow}>
+                {AVAILABLE_YEARS.map((year) => {
+                  const isSelected = selectedYear === year;
+                  return (
+                    <Pressable
+                      key={year}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Filter by year ${year}`}
+                      onPress={() => setSelectedYear(isSelected ? null : year)}
+                      style={({ pressed }) => [
+                        styles.filterChip,
+                        {
+                          backgroundColor: isSelected
+                            ? theme.colors.primary
+                            : theme.colors.surface,
+                          borderColor: isSelected
+                            ? theme.colors.inkOutline
+                            : theme.colors.outline,
+                          borderRadius: theme.radii.full,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.filterChipText,
+                          {
+                            color: isSelected
+                              ? theme.colors.onPrimary
+                              : theme.colors.onSurface,
+                            fontFamily: theme.fonts.uiSemiBold,
+                          },
+                        ]}
+                      >
+                        {year}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Filter by starred highlights"
+                onPress={() => setIsHighlightOnly(!isHighlightOnly)}
+                style={({ pressed }) => [
+                  styles.highlightFilterButton,
                   {
-                    color: isHighlightOnly
-                      ? theme.colors.onPrimary
-                      : theme.colors.onSurface,
-                    fontFamily: 'Inter_600SemiBold',
+                    backgroundColor: isHighlightOnly
+                      ? theme.colors.notebook.highlight
+                      : theme.colors.surface,
+                    borderColor: isHighlightOnly
+                      ? theme.colors.inkOutline
+                      : theme.colors.outline,
+                    borderRadius: theme.radii.full,
+                    opacity: pressed ? 0.8 : 1,
                   },
                 ]}
               >
-                Highlights
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Reset Filters button when active */}
-          {hasActiveFilters && (
-            <View style={styles.resetRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear all filters"
-                onPress={handleClearFilters}
-                style={styles.resetButton}
-              >
                 <Ionicons
-                  name="refresh-outline"
+                  name={isHighlightOnly ? 'star' : 'star-outline'}
                   size={14}
-                  color={theme.colors.primary}
+                  color={
+                    isHighlightOnly
+                      ? theme.colors.notebook.highlightInk
+                      : theme.colors.onSurface
+                  }
+                  style={styles.filterIcon}
                 />
                 <Text
                   style={[
-                    styles.resetText,
+                    styles.filterChipText,
                     {
-                      color: theme.colors.primary,
-                      fontFamily: 'Inter_500Medium',
+                      color: isHighlightOnly
+                        ? theme.colors.notebook.highlightInk
+                        : theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiSemiBold,
                     },
                   ]}
                 >
-                  Clear Filters
+                  Highlights
                 </Text>
               </Pressable>
             </View>
-          )}
-        </View>
 
-        {/* Results Section */}
-        {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="small" color={theme.colors.primary} />
-            <Text
-              style={[
-                styles.loadingText,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-              ]}
-            >
-              Searching memories...
-            </Text>
-          </View>
-        ) : hasSearched ? (
-          <View style={styles.resultsContainer}>
-            <View style={styles.resultsHeader}>
-              <Text
-                style={[
-                  styles.resultsCount,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
-                ]}
-              >
-                {results.length === 1
-                  ? '1 memory found'
-                  : `${results.length} memories found`}
-              </Text>
-            </View>
-
-            {results.length === 0 ? (
-              <View
-                style={[
-                  styles.emptyResultsBox,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.lg,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="search"
-                  size={40}
-                  color={theme.colors.onSurfaceMuted}
-                />
-                <Text
-                  style={[
-                    styles.emptyResultsTitle,
-                    { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                  ]}
-                >
-                  No memories match your search
-                </Text>
-                <Text
-                  style={[
-                    styles.emptyResultsSubtitle,
-                    {
-                      color: theme.colors.onSurfaceMuted,
-                      fontFamily: 'Inter_400Regular',
-                    },
-                  ]}
-                >
-                  Try broadening your keyword, picking another year, or clearing mood filters.
-                </Text>
+            {hasActiveFilters && (
+              <View style={styles.resetRow}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Clear filters to show all"
+                  accessibilityLabel="Clear all filters"
                   onPress={handleClearFilters}
-                  style={({ pressed }) => [
-                    styles.emptyActionBtn,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.7 : 1,
-                    },
-                  ]}
+                  style={styles.resetButton}
                 >
+                  <Ionicons
+                    name="refresh-outline"
+                    size={14}
+                    color={theme.colors.primary}
+                  />
                   <Text
                     style={[
-                      styles.emptyActionText,
-                      { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
+                      styles.resetText,
+                      { color: theme.colors.primary, fontFamily: theme.fonts.uiSemiBold },
                     ]}
                   >
                     Clear Filters
                   </Text>
                 </Pressable>
               </View>
-            ) : (
-              <View style={styles.resultsList}>
-                {results.map((item) => (
+            )}
+          </View>
+
+          {/* Results Section */}
+          {isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="small" color={theme.colors.primary} />
+              <Text
+                style={[
+                  styles.loadingText,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                Searching memories...
+              </Text>
+            </View>
+          ) : hasSearched ? (
+            <View style={styles.resultsContainer}>
+              <View style={styles.resultsHeader}>
+                <Text
+                  style={[
+                    styles.resultsCount,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+                  ]}
+                >
+                  {results.length === 1
+                    ? '1 memory found'
+                    : `${results.length} memories found`}
+                </Text>
+              </View>
+
+              {results.length === 0 ? (
+                <PaperSurface style={styles.emptyResultsBox}>
+                  <Ionicons
+                    name="search-outline"
+                    size={36}
+                    color={theme.colors.notebook.violet}
+                  />
+                  <Text
+                    style={[
+                      styles.emptyResultsTitle,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                    ]}
+                  >
+                    No memories match your search
+                  </Text>
+                  <Text
+                    style={[
+                      styles.emptyResultsSubtitle,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    Try broadening your keyword, picking another year, or clearing mood filters.
+                  </Text>
                   <Pressable
-                    key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`View memory from ${item.date}`}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/day/[date]',
-                        params: { date: item.date },
-                      })
-                    }
+                    accessibilityLabel="Clear filters to show all"
+                    onPress={handleClearFilters}
                     style={({ pressed }) => [
-                      styles.resultCard,
+                      styles.emptyActionBtn,
                       {
-                        backgroundColor: theme.colors.surface,
-                        borderColor: theme.colors.outline,
-                        borderRadius: theme.radii.lg,
-                        opacity: pressed ? 0.8 : 1,
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.primary,
+                        borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.7 : 1,
                       },
                     ]}
                   >
-                    {/* Date and Badges Row */}
-                    <View style={styles.cardTopRow}>
-                      <Text
-                        style={[
-                          styles.cardDate,
-                          {
-                            color: theme.colors.onSurface,
-                            fontFamily: 'Lora_600SemiBold',
-                          },
-                        ]}
-                      >
-                        {formatDateDisplay(item.date)}
-                      </Text>
+                    <Text
+                      style={[
+                        styles.emptyActionText,
+                        { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      CLEAR FILTERS
+                    </Text>
+                  </Pressable>
+                </PaperSurface>
+              ) : (
+                <View style={styles.resultsList}>
+                  {results.map((item) => (
+                    <Pressable
+                      key={item.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`View memory from ${item.date}`}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/day/[date]',
+                          params: { date: item.date },
+                        })
+                      }
+                      style={({ pressed }) => [
+                        styles.resultCard,
+                        theme.shadows.paper,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderLeftColor: theme.colors.notebook.marginPink,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <View style={styles.cardTopRow}>
+                        <Text
+                          style={[
+                            styles.cardDate,
+                            {
+                              color: theme.colors.onSurfaceMuted,
+                              fontFamily: theme.fonts.handwrittenNeat,
+                            },
+                          ]}
+                        >
+                          {formatDateDisplay(item.date)}
+                        </Text>
 
-                      <View style={styles.cardBadges}>
-                        {item.mood && <MoodBadge mood={item.mood} size="sm" />}
-                        {item.is_highlight && (
-                          <Ionicons
-                            name="star"
-                            size={16}
-                            color={theme.colors.primary}
-                          />
-                        )}
-                      </View>
-                    </View>
-
-                    {/* Title */}
-                    {item.title && (
-                      <Text
-                        style={[
-                          styles.cardTitle,
-                          {
-                            color: theme.colors.onSurface,
-                            fontFamily: 'Lora_600SemiBold',
-                          },
-                        ]}
-                      >
-                        {item.title}
-                      </Text>
-                    )}
-
-                    {/* Snippet */}
-                    {item.snippet && (
-                      <Text
-                        style={[
-                          styles.cardSnippet,
-                          {
-                            color: theme.colors.onSurfaceMuted,
-                            fontFamily: 'Inter_400Regular',
-                          },
-                        ]}
-                        numberOfLines={3}
-                      >
-                        {item.snippet}
-                      </Text>
-                    )}
-
-                    {/* Bottom Metadata (Place & Media icons) */}
-                    <View style={styles.cardBottomRow}>
-                      {item.place_name ? (
-                        <View style={styles.cardPlace}>
-                          <Ionicons
-                            name="location-outline"
-                            size={14}
-                            color={theme.colors.onSurfaceMuted}
-                          />
-                          <Text
-                            style={[
-                              styles.cardPlaceText,
-                              {
-                                color: theme.colors.onSurfaceMuted,
-                                fontFamily: 'Inter_400Regular',
-                              },
-                            ]}
-                            numberOfLines={1}
-                          >
-                            {item.place_name}
-                          </Text>
+                        <View style={styles.cardBadges}>
+                          {item.mood && <MoodBadge mood={item.mood} size="sm" />}
+                          {item.is_highlight && <HandDrawnHighlight />}
                         </View>
-                      ) : (
-                        <View />
+                      </View>
+
+                      {item.title && (
+                        <Text
+                          style={[
+                            styles.cardTitle,
+                            {
+                              color: theme.colors.onSurface,
+                              fontFamily: journalFont.fontFamily,
+                            },
+                          ]}
+                        >
+                          {item.title}
+                        </Text>
                       )}
 
-                      <View style={styles.mediaIndicators}>
-                        {item.has_photo && (
-                          <Ionicons
-                            name="camera-outline"
-                            size={16}
-                            color={theme.colors.onSurfaceMuted}
-                          />
+                      {item.snippet && (
+                        <Text
+                          style={[
+                            styles.cardSnippet,
+                            {
+                              color: theme.colors.onSurfaceMuted,
+                              fontFamily: journalFont.fontFamily,
+                            },
+                          ]}
+                          numberOfLines={3}
+                        >
+                          {item.snippet}
+                        </Text>
+                      )}
+
+                      <View style={styles.cardBottomRow}>
+                        {item.place_name ? (
+                          <View style={styles.cardPlace}>
+                            <Ionicons
+                              name="location-outline"
+                              size={14}
+                              color={theme.colors.primary}
+                            />
+                            <Text
+                              style={[
+                                styles.cardPlaceText,
+                                { color: theme.colors.primary, fontFamily: theme.fonts.uiMedium },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {item.place_name}
+                            </Text>
+                          </View>
+                        ) : (
+                          <View />
                         )}
-                        {item.has_voice && (
+
+                        <View style={styles.mediaIndicators}>
+                          {item.has_photo && (
+                            <Ionicons
+                              name="camera-outline"
+                              size={16}
+                              color={theme.colors.onSurfaceMuted}
+                            />
+                          )}
+                          {item.has_voice && (
+                            <Ionicons
+                              name="mic-outline"
+                              size={16}
+                              color={theme.colors.notebook.violet}
+                            />
+                          )}
                           <Ionicons
-                            name="mic-outline"
-                            size={16}
-                            color={theme.colors.onSurfaceMuted}
+                            name="arrow-forward"
+                            size={15}
+                            color={theme.colors.primary}
+                            style={styles.cardArrow}
                           />
-                        )}
-                        <Ionicons
-                          name="arrow-forward"
-                          size={14}
-                          color={theme.colors.primary}
-                          style={styles.cardArrow}
-                        />
+                        </View>
                       </View>
-                    </View>
+                    </Pressable>
+                  ))}
+                </View>
+              )}
+            </View>
+          ) : (
+            /* Zero-state exploration */
+            <View style={styles.zeroStateContainer}>
+              <View
+                style={[
+                  styles.zeroIconCircle,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.full,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="search-outline"
+                  size={30}
+                  color={theme.colors.notebook.violet}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.zeroStateTitle,
+                  {
+                    color: theme.colors.onSurface,
+                    fontFamily: theme.fonts.handwrittenNeat,
+                  },
+                ]}
+              >
+                Explore Your Memories
+              </Text>
+              <Text
+                style={[
+                  styles.zeroStateSubtitle,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                Search by word, feeling, place, or use Jump to Date to travel back to any page.
+              </Text>
+
+              <View style={styles.suggestionChips}>
+                {['beach', 'family', 'coffee', 'sunset'].map((word) => (
+                  <Pressable
+                    key={word}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Search suggestion ${word}`}
+                    onPress={() => setQuery(word)}
+                    style={({ pressed }) => [
+                      styles.suggestionPill,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.full,
+                        opacity: pressed ? 0.75 : 1,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.suggestionText,
+                        { color: theme.colors.primary, fontFamily: theme.fonts.uiSemiBold },
+                      ]}
+                    >
+                      &ldquo;{word}&rdquo;
+                    </Text>
                   </Pressable>
                 ))}
               </View>
-            )}
-          </View>
-        ) : (
-          /* Zero-state suggestions when no query entered */
-          <View style={styles.zeroStateContainer}>
-            <Ionicons
-              name="search"
-              size={48}
-              color={theme.colors.onSurfaceMuted}
-            />
-            <Text
+            </View>
+          )}
+        </ScrollView>
+
+        {/* Jump to Date Modal */}
+        <Modal
+          visible={isJumpModalOpen}
+          transparent={true}
+          animationType="fade"
+          onRequestClose={() => setIsJumpModalOpen(false)}
+        >
+          <View style={[styles.modalOverlay, { backgroundColor: theme.colors.backdrop }]}>
+            <View
               style={[
-                styles.zeroStateTitle,
-                { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-              ]}
-            >
-              Explore Your Memories
-            </Text>
-            <Text
-              style={[
-                styles.zeroStateSubtitle,
+                styles.modalContent,
+                theme.shadows.sheet,
                 {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.md,
+                  borderWidth: 1,
                 },
               ]}
             >
-              Search by word, feeling, place, or use Jump to Date to travel back to any day.
-            </Text>
-
-            <View style={styles.suggestionChips}>
-              {['beach', 'family', 'coffee', 'sunset'].map((word) => (
-                <Pressable
-                  key={word}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Search suggestion ${word}`}
-                  onPress={() => setQuery(word)}
-                  style={({ pressed }) => [
-                    styles.suggestionPill,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.7 : 1,
-                    },
+              <View style={styles.modalHeader}>
+                <Text
+                  style={[
+                    styles.modalTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
                   ]}
                 >
+                  Jump to Date
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close Jump to Date"
+                  onPress={() => setIsJumpModalOpen(false)}
+                  style={styles.modalCloseBtn}
+                >
+                  <Ionicons name="close" size={24} color={theme.colors.onSurface} />
+                </Pressable>
+              </View>
+
+              {datePrompt ? (
+                <View style={styles.emptyPromptBody}>
+                  <Ionicons
+                    name="calendar-outline"
+                    size={40}
+                    color={theme.colors.primary}
+                  />
                   <Text
                     style={[
-                      styles.suggestionText,
-                      { color: theme.colors.primary, fontFamily: 'Inter_500Medium' },
+                      styles.promptDateText,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
                     ]}
                   >
-                    &ldquo;{word}&rdquo;
+                    {formatDateDisplay(datePrompt.date)}
                   </Text>
-                </Pressable>
-              ))}
-            </View>
-          </View>
-        )}
-      </ScrollView>
+                  <Text
+                    style={[
+                      styles.promptDescription,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    No memory has been recorded yet for this day. Would you like to write a new memory or open the day page?
+                  </Text>
 
-      {/* Jump to Date Modal (T10.2) */}
-      <Modal
-        visible={isJumpModalOpen}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => setIsJumpModalOpen(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalContent,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.lg,
-              },
-            ]}
-          >
-            <View style={styles.modalHeader}>
-              <Text
-                style={[
-                  styles.modalTitle,
-                  { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                ]}
-              >
-                Jump to Date
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close Jump to Date"
-                onPress={() => setIsJumpModalOpen(false)}
-                style={styles.modalCloseBtn}
-              >
-                <Ionicons
-                  name="close"
-                  size={24}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-            </View>
+                  <View style={styles.promptActions}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Capture Memory for chosen date"
+                      onPress={() => handleCaptureForJumpDate(datePrompt.date)}
+                      style={({ pressed }) => [
+                        styles.promptPrimaryButton,
+                        {
+                          backgroundColor: theme.colors.primary,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.85 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="create-outline"
+                        size={18}
+                        color={theme.colors.onPrimary}
+                        style={styles.btnIconLeft}
+                      />
+                      <Text
+                        style={[
+                          styles.promptPrimaryText,
+                          { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold },
+                        ]}
+                      >
+                        Capture Memory
+                      </Text>
+                    </Pressable>
 
-            {datePrompt ? (
-              /* Empty-Day Prompt (T10.2 AC: opens Day page or empty-day prompt) */
-              <View style={styles.emptyPromptBody}>
-                <Ionicons
-                  name="calendar-outline"
-                  size={42}
-                  color={theme.colors.primary}
-                />
-                <Text
-                  style={[
-                    styles.promptDateText,
-                    { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                  ]}
-                >
-                  {formatDateDisplay(datePrompt.date)}
-                </Text>
-                <Text
-                  style={[
-                    styles.promptDescription,
-                    {
-                      color: theme.colors.onSurfaceMuted,
-                      fontFamily: 'Inter_400Regular',
-                    },
-                  ]}
-                >
-                  No memory has been recorded yet for this day. Would you like to write a new memory or open the day page?
-                </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="View Day Page"
+                      onPress={() => handleViewDayForJumpDate(datePrompt.date)}
+                      style={({ pressed }) => [
+                        styles.promptSecondaryButton,
+                        {
+                          backgroundColor: theme.colors.background,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.promptSecondaryText,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                        ]}
+                      >
+                        View Day Page
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.modalBody}>
+                  <Text
+                    style={[
+                      styles.modalFieldLabel,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+                    ]}
+                  >
+                    Date (YYYY-MM-DD)
+                  </Text>
 
-                <View style={styles.promptActions}>
+                  <TextInput
+                    accessibilityLabel="Jump date input"
+                    value={jumpDateInput}
+                    onChangeText={setJumpDateInput}
+                    placeholder="2026-11-22"
+                    placeholderTextColor={theme.colors.onSurfaceMuted}
+                    style={[
+                      styles.dateInput,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        color: theme.colors.onSurface,
+                        borderRadius: theme.radii.sm,
+                        fontFamily: theme.fonts.uiSemiBold,
+                      },
+                    ]}
+                    autoFocus
+                  />
+
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Capture Memory for chosen date"
-                    onPress={() => handleCaptureForJumpDate(datePrompt.date)}
+                    accessibilityLabel="Jump to date action"
+                    onPress={handlePerformJump}
                     style={({ pressed }) => [
-                      styles.promptPrimaryButton,
+                      styles.modalJumpActionBtn,
                       {
                         backgroundColor: theme.colors.primary,
-                        borderRadius: theme.radii.full,
+                        borderRadius: theme.radii.sm,
                         opacity: pressed ? 0.85 : 1,
                       },
                     ]}
                   >
+                    <Text
+                      style={[
+                        styles.modalJumpActionText,
+                        { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Go to Date
+                    </Text>
                     <Ionicons
-                      name="create-outline"
-                      size={18}
+                      name="arrow-forward"
+                      size={16}
                       color={theme.colors.onPrimary}
-                      style={styles.btnIconLeft}
+                      style={styles.jumpArrow}
                     />
-                    <Text
-                      style={[
-                        styles.promptPrimaryText,
-                        {
-                          color: theme.colors.onPrimary,
-                          fontFamily: 'Inter_600SemiBold',
-                        },
-                      ]}
-                    >
-                      Capture Memory
-                    </Text>
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="View Day Page"
-                    onPress={() => handleViewDayForJumpDate(datePrompt.date)}
-                    style={({ pressed }) => [
-                      styles.promptSecondaryButton,
-                      {
-                        backgroundColor: theme.colors.surfaceVariant,
-                        borderColor: theme.colors.outline,
-                        borderRadius: theme.radii.full,
-                        opacity: pressed ? 0.8 : 1,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.promptSecondaryText,
-                        {
-                          color: theme.colors.onSurface,
-                          fontFamily: 'Inter_600SemiBold',
-                        },
-                      ]}
-                    >
-                      View Day Page
-                    </Text>
                   </Pressable>
                 </View>
-              </View>
-            ) : (
-              /* Date Entry Form */
-              <View style={styles.modalBody}>
-                <Text
-                  style={[
-                    styles.modalFieldLabel,
-                    {
-                      color: theme.colors.onSurfaceMuted,
-                      fontFamily: 'Inter_500Medium',
-                    },
-                  ]}
-                >
-                  Date (YYYY-MM-DD)
-                </Text>
-
-                <TextInput
-                  accessibilityLabel="Jump date input"
-                  value={jumpDateInput}
-                  onChangeText={setJumpDateInput}
-                  placeholder="2026-11-22"
-                  placeholderTextColor={theme.colors.onSurfaceMuted}
-                  style={[
-                    styles.dateInput,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      color: theme.colors.onSurface,
-                      borderRadius: theme.radii.md,
-                      fontFamily: 'Inter_600SemiBold',
-                    },
-                  ]}
-                  autoFocus
-                />
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Jump to date action"
-                  onPress={handlePerformJump}
-                  style={({ pressed }) => [
-                    styles.modalJumpActionBtn,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.modalJumpActionText,
-                      {
-                        color: theme.colors.onPrimary,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Go to Date
-                  </Text>
-                  <Ionicons
-                    name="arrow-forward"
-                    size={16}
-                    color={theme.colors.onPrimary}
-                    style={styles.jumpArrow}
-                  />
-                </Pressable>
-              </View>
-            )}
+              )}
+            </View>
           </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+        </Modal>
+      </SafeAreaView>
+    </NotebookBackground>
   );
 }
 
@@ -918,20 +883,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
   },
   screenTitle: {
-    fontSize: 26,
+    fontSize: 32,
+    lineHeight: 38,
   },
   jumpHeaderButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderWidth: 1,
-    minHeight: 40,
+    minHeight: 36,
   },
   jumpHeaderIcon: {
     marginRight: 6,
@@ -940,70 +906,68 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   scrollContent: {
-    padding: 16,
-    paddingBottom: 40,
-    gap: 16,
+    padding: 20,
+    paddingBottom: 48,
   },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    borderWidth: 1,
+    borderBottomWidth: 1.5,
+    paddingBottom: 4,
     minHeight: 48,
+    marginBottom: 18,
   },
   searchIcon: {
     marginRight: 10,
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
-    paddingVertical: 10,
+    fontSize: 16,
+    paddingVertical: 8,
   },
   clearButton: {
     padding: 4,
   },
   filtersContainer: {
-    gap: 12,
+    gap: 14,
+    marginBottom: 20,
   },
   filterGroup: {
     gap: 8,
   },
   filterGroupTitle: {
     fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   chipsScroll: {
-    flexDirection: 'row',
-    alignItems: 'center',
     gap: 8,
-    paddingVertical: 2,
+    paddingRight: 12,
+    alignItems: 'center',
   },
   moodFilterPill: {
-    padding: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   secondaryFiltersRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     flexWrap: 'wrap',
     gap: 8,
   },
   yearsRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     gap: 6,
+    flexWrap: 'wrap',
   },
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderWidth: 1,
     minHeight: 34,
-    alignItems: 'center',
     justifyContent: 'center',
   },
   filterChipText: {
-    fontSize: 13,
+    fontSize: 12,
   },
   highlightFilterButton: {
     flexDirection: 'row',
@@ -1014,7 +978,7 @@ const styles = StyleSheet.create({
     minHeight: 34,
   },
   filterIcon: {
-    marginRight: 6,
+    marginRight: 5,
   },
   resetRow: {
     flexDirection: 'row',
@@ -1024,19 +988,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingVertical: 4,
+    padding: 4,
   },
   resetText: {
     fontSize: 13,
   },
   loadingContainer: {
-    paddingVertical: 40,
+    paddingVertical: 48,
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
+    gap: 12,
   },
   loadingText: {
-    fontSize: 13,
+    fontSize: 14,
   },
   resultsContainer: {
     gap: 12,
@@ -1050,65 +1013,67 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   emptyResultsBox: {
-    padding: 24,
+    padding: 28,
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
     gap: 10,
   },
   emptyResultsTitle: {
-    fontSize: 18,
+    fontSize: 22,
+    lineHeight: 28,
     textAlign: 'center',
   },
   emptyResultsSubtitle: {
-    fontSize: 13,
+    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 20,
   },
   emptyActionBtn: {
     marginTop: 8,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 10,
     borderWidth: 1,
-    minHeight: 44,
   },
   emptyActionText: {
-    fontSize: 14,
+    fontSize: 13,
   },
   resultsList: {
-    gap: 12,
+    gap: 14,
   },
   resultCard: {
     padding: 16,
     borderWidth: 1,
-    gap: 10,
+    borderLeftWidth: 4,
+    gap: 8,
   },
   cardTopRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   cardDate: {
     fontSize: 15,
+    lineHeight: 20,
+    flex: 1,
   },
   cardBadges: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   cardTitle: {
-    fontSize: 18,
-    lineHeight: 24,
+    fontSize: 21,
+    lineHeight: 27,
   },
   cardSnippet: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 24,
   },
   cardBottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 2,
+    marginTop: 4,
   },
   cardPlace: {
     flexDirection: 'row',
@@ -1125,23 +1090,30 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   cardArrow: {
-    marginLeft: 4,
+    marginLeft: 2,
   },
   zeroStateContainer: {
-    paddingVertical: 48,
+    paddingVertical: 32,
     alignItems: 'center',
-    justifyContent: 'center',
     gap: 12,
   },
+  zeroIconCircle: {
+    width: 64,
+    height: 64,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
   zeroStateTitle: {
-    fontSize: 20,
-    marginTop: 4,
+    fontSize: 24,
+    lineHeight: 30,
   },
   zeroStateSubtitle: {
     fontSize: 14,
     textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 24,
+    lineHeight: 21,
+    paddingHorizontal: 16,
   },
   suggestionChips: {
     flexDirection: 'row',
@@ -1154,38 +1126,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderWidth: 1,
-    minHeight: 38,
   },
   suggestionText: {
     fontSize: 13,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: 24,
   },
   modalContent: {
     width: '100%',
-    maxWidth: 360,
-    padding: 20,
-    borderWidth: 1,
-    gap: 16,
+    maxWidth: 340,
+    padding: 22,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 22,
+    lineHeight: 28,
   },
   modalCloseBtn: {
     padding: 4,
   },
   modalBody: {
-    gap: 14,
+    gap: 12,
   },
   modalFieldLabel: {
     fontSize: 13,
@@ -1195,13 +1165,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 16,
-    minHeight: 48,
   },
   modalJumpActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 12,
+    paddingVertical: 13,
     minHeight: 48,
     marginTop: 4,
   },
@@ -1214,22 +1183,20 @@ const styles = StyleSheet.create({
   emptyPromptBody: {
     alignItems: 'center',
     gap: 12,
-    paddingVertical: 8,
   },
   promptDateText: {
     fontSize: 18,
     textAlign: 'center',
   },
   promptDescription: {
-    fontSize: 13,
+    fontSize: 14,
     textAlign: 'center',
-    lineHeight: 18,
-    paddingHorizontal: 8,
+    lineHeight: 20,
   },
   promptActions: {
     width: '100%',
     gap: 10,
-    marginTop: 8,
+    marginTop: 6,
   },
   promptPrimaryButton: {
     flexDirection: 'row',
@@ -1242,10 +1209,9 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   promptPrimaryText: {
-    fontSize: 14,
+    fontSize: 15,
   },
   promptSecondaryButton: {
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 12,
@@ -1253,6 +1219,6 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   promptSecondaryText: {
-    fontSize: 14,
+    fontSize: 15,
   },
 });

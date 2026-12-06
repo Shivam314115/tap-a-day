@@ -63,7 +63,6 @@ export function YearHeatmap({
     return calculateStreak(activeDates);
   }, [activeDates]);
 
-  // Compute 12 months with week columns (each column = 7 slots: Monday=0 to Sunday=6)
   const monthsData = useMemo<MonthColumnData[]>(() => {
     const months: MonthColumnData[] = [];
 
@@ -121,35 +120,42 @@ export function YearHeatmap({
     <View
       style={[
         styles.cardContainer,
+        theme.shadows.paper,
         {
           backgroundColor: theme.colors.surface,
           borderColor: theme.colors.outline,
-          borderRadius: theme.radii.lg,
+          borderWidth: 1,
+          borderRadius: theme.radii.sm,
         },
       ]}
     >
       {/* Top Header */}
-      <View style={styles.headerRow}>
+      <View
+        style={[
+          styles.headerRow,
+          { borderBottomColor: theme.colors.notebook.notebookBlue },
+        ]}
+      >
         <View style={styles.titleCol}>
           <Text
             style={[
               styles.heading,
-              { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
             ]}
           >
-            {title || 'Journal Memories 📖'}
+            {title || 'Year at a Glance'}
           </Text>
           <Text
             style={[
               styles.subheading,
-              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+              { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
             ]}
           >
             {subtitle || `${yearStats.totalActiveDays} active days`}
           </Text>
         </View>
 
-        {/* Year Navigator (Restricted to older and current year only) */}
+        {/* Year Navigator */}
         <View style={styles.navRow}>
           <Pressable
             accessibilityRole="button"
@@ -170,7 +176,7 @@ export function YearHeatmap({
           <Text
             style={[
               styles.yearText,
-              { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             {year}
@@ -183,7 +189,7 @@ export function YearHeatmap({
             onPress={handleNextYear}
             style={({ pressed }) => [
               styles.navButton,
-              { opacity: !canGoNext ? 0.2 : pressed ? 0.6 : 1 },
+              { opacity: !canGoNext ? 0.25 : pressed ? 0.6 : 1 },
             ]}
           >
             <Ionicons
@@ -195,9 +201,8 @@ export function YearHeatmap({
         </View>
       </View>
 
-      {/* Heatmap Grid: Weekday Row Labels (M, T, W, T, F, S, S) + Month Columns */}
+      {/* Heatmap Grid */}
       <View style={styles.gridSection}>
-        {/* Left Weekday Labels Column */}
         <View style={styles.weekdayColumn}>
           <View style={styles.monthHeaderSpacer} />
           {WEEKDAY_ROW_LABELS.map((label, idx) => (
@@ -205,7 +210,7 @@ export function YearHeatmap({
               <Text
                 style={[
                   styles.weekdayLabelText,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
                 ]}
               >
                 {label}
@@ -214,7 +219,6 @@ export function YearHeatmap({
           ))}
         </View>
 
-        {/* Horizontal Scrollable Months */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -222,7 +226,6 @@ export function YearHeatmap({
         >
           {monthsData.map((month) => (
             <View key={`month-block-${month.monthIndex}`} style={styles.monthBlock}>
-              {/* Month Title */}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Open ${month.monthName} calendar`}
@@ -235,14 +238,13 @@ export function YearHeatmap({
                 <Text
                   style={[
                     styles.monthHeaderText,
-                    { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
+                    { color: theme.colors.notebook.violet, fontFamily: theme.fonts.uiSemiBold },
                   ]}
                 >
                   {month.monthShortName}
                 </Text>
               </Pressable>
 
-              {/* Month Week Columns */}
               <View style={styles.monthWeeksRow}>
                 {month.weeks.map((week, weekIdx) => (
                   <View
@@ -284,20 +286,25 @@ export function YearHeatmap({
         </ScrollView>
       </View>
 
-      {/* Bottom Summary: Streaks & Completed Badge */}
-      <View style={styles.bottomRow}>
+      {/* Bottom Summary */}
+      <View
+        style={[
+          styles.bottomRow,
+          { borderTopColor: theme.colors.notebook.notebookBlue },
+        ]}
+      >
         <View style={styles.streakCol}>
           <Text
             style={[
               styles.streakLine,
-              { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
+              { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
             ]}
           >
             Longest Streak:{' '}
             <Text
               style={[
                 styles.streakValue,
-                { color: theme.colors.onSurface, fontFamily: 'Inter_700Bold' },
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
               ]}
             >
               {streak.longest}
@@ -306,14 +313,14 @@ export function YearHeatmap({
           <Text
             style={[
               styles.streakLine,
-              { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
+              { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
             ]}
           >
             Current Streak:{' '}
             <Text
               style={[
                 styles.streakValue,
-                { color: theme.colors.onSurface, fontFamily: 'Inter_700Bold' },
+                { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
               ]}
             >
               {streak.current}
@@ -325,7 +332,9 @@ export function YearHeatmap({
           style={[
             styles.completedBadge,
             {
-              backgroundColor: theme.colors.primary,
+              backgroundColor: theme.colors.notebook.marginPink,
+              borderColor: theme.colors.inkOutline,
+              borderWidth: 1,
               borderRadius: theme.radii.full,
             },
           ]}
@@ -333,7 +342,7 @@ export function YearHeatmap({
           <Text
             style={[
               styles.completedText,
-              { color: theme.colors.onPrimary, fontFamily: 'Inter_600SemiBold' },
+              { color: theme.colors.notebook.ink, fontFamily: theme.fonts.uiSemiBold },
             ]}
           >
             Completed
@@ -346,22 +355,23 @@ export function YearHeatmap({
 
 const styles = StyleSheet.create({
   cardContainer: {
-    borderWidth: 1,
-    padding: 16,
+    padding: 18,
     marginBottom: 20,
   },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    paddingBottom: 12,
+    marginBottom: 14,
+    borderBottomWidth: 1,
   },
   titleCol: {
     flex: 1,
   },
   heading: {
-    fontSize: 18,
-    lineHeight: 22,
+    fontSize: 22,
+    lineHeight: 28,
   },
   subheading: {
     fontSize: 13,
@@ -441,24 +451,25 @@ const styles = StyleSheet.create({
   bottomRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginTop: 18,
+    alignItems: 'center',
+    marginTop: 14,
     paddingTop: 12,
+    borderTopWidth: 1,
   },
   streakCol: {
     gap: 4,
   },
   streakLine: {
-    fontSize: 14,
+    fontSize: 13,
   },
   streakValue: {
-    fontSize: 15,
+    fontSize: 14,
   },
   completedBadge: {
-    paddingVertical: 8,
-    paddingHorizontal: 18,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
   },
   completedText: {
-    fontSize: 14,
+    fontSize: 12,
   },
 });

@@ -33,12 +33,13 @@ export function SecondaryButton({
         styles.button,
         {
           backgroundColor: theme.colors.surface,
-          borderColor: theme.colors.outline,
+          borderColor: theme.colors.inkOutline,
+          borderWidth: 1,
           borderRadius: theme.radii.sm,
           minHeight: theme.spacing.minTouchTarget,
           paddingHorizontal: theme.spacing.xl,
           paddingVertical: theme.spacing.md,
-          opacity: disabled ? 0.4 : pressed ? 0.8 : 1,
+          opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
         },
         style,
       ]}
@@ -49,6 +50,8 @@ export function SecondaryButton({
           {
             color: theme.colors.onSurface,
             textAlign: 'center',
+            fontFamily: theme.fonts.uiSemiBold,
+            letterSpacing: 0.2,
           },
           textStyle,
         ]}
@@ -63,7 +66,6 @@ const styles = StyleSheet.create({
   button: {
     justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
     width: '100%',
   },
 });

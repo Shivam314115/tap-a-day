@@ -3,6 +3,7 @@ import { View, ActivityIndicator, StyleSheet, Text } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useTheme } from '@/src/theme';
+import { NotebookBackground } from '@/src/components';
 import { authRepository } from '@/src/features/auth/authRepository';
 import { supabase } from '@/src/lib/supabase';
 import { useAuthStore } from '@/src/features/auth/authStore';
@@ -55,12 +56,19 @@ export default function AuthCallbackScreen() {
   }, [params, router]);
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <ActivityIndicator size="large" color={theme.colors.primary} />
-      <Text style={[styles.text, { color: theme.colors.onSurfaceMuted }]}>
-        Signing you in...
-      </Text>
-    </View>
+    <NotebookBackground variant="subtlePaper">
+      <View style={styles.container}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <Text
+          style={[
+            styles.text,
+            { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+          ]}
+        >
+          Signing you in...
+        </Text>
+      </View>
+    </NotebookBackground>
   );
 }
 
@@ -73,6 +81,5 @@ const styles = StyleSheet.create({
   },
   text: {
     fontSize: 16,
-    fontFamily: 'Inter_400Regular',
   },
 });

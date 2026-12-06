@@ -13,8 +13,21 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO, isFuture } from 'date-fns';
-import { useTheme, MoodType } from '@/src/theme';
-import { MoodChip, VoiceNoteCard, MapPreview } from '@/src/components';
+import {
+  useTheme,
+  useJournalFont,
+  MoodType,
+  NOTEBOOK_LINE_HEIGHT,
+} from '@/src/theme';
+import {
+  MoodBadge,
+  VoiceNoteCard,
+  MapPreview,
+  NotebookBackground,
+  PolaroidCard,
+  HandDrawnHighlight,
+  PaperDivider,
+} from '@/src/components';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -31,6 +44,7 @@ import { isMemoryDateLocked } from '@/src/utils/dateLimits';
 
 export default function DayScreen() {
   const theme = useTheme();
+  const journalFont = useJournalFont();
   const router = useRouter();
   const params = useLocalSearchParams<{ date: string }>();
   const dateStr = params.date || format(new Date(), 'yyyy-MM-dd');
@@ -48,7 +62,6 @@ export default function DayScreen() {
     caption?: string | null;
   } | null>(null);
 
-  // Load memory, items, and uploads
   const loadData = useCallback(async () => {
     try {
       const mem = await localMemoryRepository.getMemoryByDate(dateStr);
@@ -62,7 +75,6 @@ export default function DayScreen() {
         setItems(loadedItems);
         setUploads(loadedUploads);
 
-        // Request signed URLs for synced media items that don't have a local uri
         const remoteMediaItems = loadedItems.filter(
           (item) =>
             (item.item_type === 'photo' || item.item_type === 'voice') &&
@@ -97,14 +109,12 @@ export default function DayScreen() {
 
   useEffect(() => {
     void loadData();
-    // Subscribe to background upload queue updates
     const unsubscribe = photoUploadQueue.subscribe(() => {
       void loadData();
     });
     return unsubscribe;
   }, [loadData]);
 
-  // Highlight toggle
   const handleToggleHighlight = async () => {
     if (!memory || isLocked) return;
     const newHighlight = !memory.is_highlight;
@@ -219,416 +229,402 @@ export default function DayScreen() {
   const formattedDate = format(parseISO(dateStr), 'EEEE, MMMM d, yyyy');
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      {/* Header */}
-      <View
-        style={[styles.header, { borderBottomColor: theme.colors.outline }]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          style={({ pressed }) => [
-            styles.iconButton,
-            { opacity: pressed ? 0.6 : 1 },
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
+      {/* Top Paper Toolbar Header */}
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.outline,
+            },
           ]}
-          onPress={() => router.back()}
         >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.onSurface} />
-        </Pressable>
-
-        <View style={styles.headerTitleContainer}>
-          <Text
-            style={[
-              styles.headerDate,
-              { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            style={({ pressed }) => [
+              styles.iconButton,
+              { opacity: pressed ? 0.6 : 1 },
             ]}
+            onPress={() => router.back()}
           >
-            {formattedDate}
-          </Text>
-        </View>
+            <Ionicons name="arrow-back" size={22} color={theme.colors.onSurface} />
+          </Pressable>
 
-        <View style={styles.headerRightActions}>
-          {memory ? (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Memory Story"
-                style={({ pressed }) => [
-                  styles.iconButton,
-                  { opacity: pressed ? 0.6 : 1 },
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/story/[date]' as any,
-                    params: { date: dateStr },
-                  })
-                }
-              >
-                <Ionicons
-                  name="book-outline"
-                  size={20}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-
-              {isLocked ? (
-                <View style={styles.iconButton}>
-                  <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
-                </View>
-              ) : (
-                <>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      memory.is_highlight ? 'Remove Highlight' : 'Set as Highlight'
-                    }
-                    style={({ pressed }) => [
-                      styles.iconButton,
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}
-                    onPress={handleToggleHighlight}
-                  >
-                    <Ionicons
-                      name={memory.is_highlight ? 'star' : 'star-outline'}
-                      size={22}
-                      color={
-                        memory.is_highlight
-                          ? theme.colors.primary
-                          : theme.colors.onSurfaceMuted
-                      }
-                    />
-                  </Pressable>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Delete day entry"
-                    style={({ pressed }) => [
-                      styles.iconButton,
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}
-                    onPress={handleDeleteMemory}
-                  >
-                    <Ionicons
-                      name="trash-outline"
-                      size={20}
-                      color={theme.colors.danger}
-                    />
-                  </Pressable>
-                </>
-              )}
-            </>
-          ) : (
-            <View style={styles.iconButton} />
-          )}
-        </View>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {isLocked && (
-          <View
-            style={[
-              styles.lockedBanner,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-              },
-            ]}
-          >
-            <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
+          <View style={styles.headerTitleContainer}>
             <Text
+              numberOfLines={1}
               style={[
-                styles.lockedText,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-              ]}
-            >
-              Memories older than 30 days are locked and read-only.
-            </Text>
-          </View>
-        )}
-        {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
-          </View>
-        ) : !memory && items.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons
-              name="calendar-outline"
-              size={48}
-              color={theme.colors.onSurfaceMuted}
-            />
-            <Text
-              style={[
-                styles.emptyTitle,
-                { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-              ]}
-            >
-              No Memory for This Day
-            </Text>
-            <Text
-              style={[
-                styles.emptySubtitle,
+                styles.headerDate,
                 {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.handwrittenNeat,
                 },
               ]}
             >
-              Capture thoughts, a photo, or feelings from this date.
+              {formattedDate}
             </Text>
-            {isLocked ? (
-              <Text
-                style={[
-                  styles.lockedEmptyText,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_400Regular',
-                  },
-                ]}
-              >
-                This date is older than 30 days and can no longer be edited.
-              </Text>
-            ) : isFutureDate ? (
-              <Text
-                style={[
-                  styles.lockedEmptyText,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_400Regular',
-                  },
-                ]}
-              >
-                Future dates cannot be recorded or edited.
-              </Text>
+          </View>
+
+          <View style={styles.headerRightActions}>
+            {memory ? (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Memory Story"
+                  style={({ pressed }) => [
+                    styles.iconButton,
+                    { opacity: pressed ? 0.6 : 1 },
+                  ]}
+                  onPress={() =>
+                    router.push({
+                      pathname: '/story/[date]' as any,
+                      params: { date: dateStr },
+                    })
+                  }
+                >
+                  <Ionicons
+                    name="book-outline"
+                    size={20}
+                    color={theme.colors.notebook.violet}
+                  />
+                </Pressable>
+
+                {isLocked ? (
+                  <View style={styles.iconButton}>
+                    <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
+                  </View>
+                ) : (
+                  <>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        memory.is_highlight ? 'Remove Highlight' : 'Set as Highlight'
+                      }
+                      style={({ pressed }) => [
+                        styles.iconButton,
+                        { opacity: pressed ? 0.6 : 1 },
+                      ]}
+                      onPress={handleToggleHighlight}
+                    >
+                      <Ionicons
+                        name={memory.is_highlight ? 'star' : 'star-outline'}
+                        size={21}
+                        color={
+                          memory.is_highlight
+                            ? theme.colors.primary
+                            : theme.colors.onSurfaceMuted
+                        }
+                      />
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Delete day entry"
+                      style={({ pressed }) => [
+                        styles.iconButton,
+                        { opacity: pressed ? 0.6 : 1 },
+                      ]}
+                      onPress={handleDeleteMemory}
+                    >
+                      <Ionicons
+                        name="trash-outline"
+                        size={20}
+                        color={theme.colors.danger}
+                      />
+                    </Pressable>
+                  </>
+                )}
+              </>
             ) : (
-              <View style={styles.emptyButtons}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Write Memory"
-                  style={({ pressed }) => [
-                    styles.primaryButton,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/write' as any,
-                      params: { date: dateStr },
-                    })
-                  }
-                >
-                  <Ionicons
-                    name="create-outline"
-                    size={18}
-                    color={theme.colors.onPrimary}
-                    style={styles.buttonIcon}
-                  />
-                  <Text
-                    style={[
-                      styles.primaryButtonText,
-                      {
-                        color: theme.colors.onPrimary,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Write Note
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add Photo"
-                  style={({ pressed }) => [
-                    styles.secondaryButton,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/photos' as any,
-                      params: { date: dateStr },
-                    })
-                  }
-                >
-                  <Ionicons
-                    name="camera-outline"
-                    size={18}
-                    color={theme.colors.onSurface}
-                    style={styles.buttonIcon}
-                  />
-                  <Text
-                    style={[
-                      styles.secondaryButtonText,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Add Photo
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Record Voice"
-                  style={({ pressed }) => [
-                    styles.secondaryButton,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/voice' as any,
-                      params: { date: dateStr },
-                    })
-                  }
-                >
-                  <Ionicons
-                    name="mic-outline"
-                    size={18}
-                    color={theme.colors.onSurface}
-                    style={styles.buttonIcon}
-                  />
-                  <Text
-                    style={[
-                      styles.secondaryButtonText,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Voice
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add Place"
-                  style={({ pressed }) => [
-                    styles.secondaryButton,
-                    {
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/place' as any,
-                      params: { date: dateStr },
-                    })
-                  }
-                >
-                  <Ionicons
-                    name="location-outline"
-                    size={18}
-                    color={theme.colors.onSurface}
-                    style={styles.buttonIcon}
-                  />
-                  <Text
-                    style={[
-                      styles.secondaryButtonText,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Place
-                  </Text>
-                </Pressable>
-              </View>
+              <View style={styles.iconButton} />
             )}
           </View>
-        ) : (
-          <View style={styles.dayDetails}>
-            {/* Mood indicator */}
-            {memory?.mood && (
-              <View style={styles.moodRow}>
-                <MoodChip
-                  mood={memory.mood as MoodType}
-                  isSelected={true}
-                  onPress={() => {}}
-                />
-              </View>
-            )}
+        </View>
 
-            {/* Title */}
-            {memory?.title && (
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollFill}
+          showsVerticalScrollIndicator={false}
+        >
+          <NotebookBackground variant="fullNotebook" marginLeft={34}>
+            <View style={styles.scrollContent}>
+          {isLocked && (
+            <View
+              style={[
+                styles.lockedBanner,
+                {
+                  backgroundColor: theme.colors.surfaceVariant,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.sm,
+                },
+              ]}
+            >
+              <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
               <Text
                 style={[
-                  styles.memoryTitle,
-                  { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+                  styles.lockedText,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                 ]}
               >
-                {memory.title}
+                Memories older than 30 days are locked and read-only.
               </Text>
-            )}
+            </View>
+          )}
 
-            {/* Place preview card (M7) */}
-            {effectivePlaceName && (
-              <View style={styles.placeSection}>
-                <MapPreview
-                  placeName={effectivePlaceName}
-                  latitude={effectiveLatitude}
-                  longitude={effectiveLongitude}
-                  onEdit={
-                    isLocked
-                      ? undefined
-                      : () =>
-                          router.push({
-                            pathname: '/place' as any,
-                            params: { date: dateStr },
-                          })
-                  }
-                  onRemove={isLocked ? undefined : handleRemovePlace}
-                />
-              </View>
-            )}
-
-            {/* Text Notes */}
-            {textItems.map((item) => (
+          {isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={theme.colors.primary} />
+            </View>
+          ) : !memory && items.length === 0 ? (
+            <View style={styles.emptyContainer}>
               <View
-                key={item.id}
                 style={[
-                  styles.textCard,
+                  styles.emptyIconCircle,
                   {
-                    backgroundColor: theme.colors.surfaceVariant,
+                    backgroundColor: theme.colors.surface,
                     borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.md,
+                    borderRadius: theme.radii.full,
                   },
                 ]}
               >
-                <View style={styles.textCardHeader}>
-                  <Text
-                    style={[
-                      styles.itemTypeLabel,
-                      { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
+                <Ionicons
+                  name="calendar-outline"
+                  size={34}
+                  color={theme.colors.notebook.violet}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.emptyTitle,
+                  {
+                    color: theme.colors.onSurface,
+                    fontFamily: theme.fonts.handwrittenNeat,
+                  },
+                ]}
+              >
+                No Memory for This Day
+              </Text>
+              <Text
+                style={[
+                  styles.emptySubtitle,
+                  {
+                    color: theme.colors.onSurfaceMuted,
+                    fontFamily: theme.fonts.ui,
+                  },
+                ]}
+              >
+                Capture thoughts, a photo, or feelings from this date.
+              </Text>
+              {isLocked ? (
+                <Text
+                  style={[
+                    styles.lockedEmptyText,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  This date is older than 30 days and can no longer be edited.
+                </Text>
+              ) : isFutureDate ? (
+                <Text
+                  style={[
+                    styles.lockedEmptyText,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  Future dates cannot be recorded or edited.
+                </Text>
+              ) : (
+                <View style={styles.emptyButtons}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Write Memory"
+                    style={({ pressed }) => [
+                      styles.primaryButton,
+                      theme.shadows.paper,
+                      {
+                        backgroundColor: theme.colors.primary,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.85 : 1,
+                      },
                     ]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/write' as any,
+                        params: { date: dateStr },
+                      })
+                    }
                   >
-                    Note
-                  </Text>
+                    <Ionicons
+                      name="create-outline"
+                      size={18}
+                      color={theme.colors.onPrimary}
+                      style={styles.buttonIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.primaryButtonText,
+                        { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Write Note
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add Photo"
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.85 : 1,
+                      },
+                    ]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/photos' as any,
+                        params: { date: dateStr },
+                      })
+                    }
+                  >
+                    <Ionicons
+                      name="camera-outline"
+                      size={18}
+                      color={theme.colors.onSurface}
+                      style={styles.buttonIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.secondaryButtonText,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                      ]}
+                    >
+                      Add Photo
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Record Voice"
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.85 : 1,
+                      },
+                    ]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/voice' as any,
+                        params: { date: dateStr },
+                      })
+                    }
+                  >
+                    <Ionicons
+                      name="mic-outline"
+                      size={18}
+                      color={theme.colors.onSurface}
+                      style={styles.buttonIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.secondaryButtonText,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                      ]}
+                    >
+                      Voice
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add Place"
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.85 : 1,
+                      },
+                    ]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/place' as any,
+                        params: { date: dateStr },
+                      })
+                    }
+                  >
+                    <Ionicons
+                      name="location-outline"
+                      size={18}
+                      color={theme.colors.onSurface}
+                      style={styles.buttonIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.secondaryButtonText,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                      ]}
+                    >
+                      Place
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          ) : (
+            <View style={styles.dayDetails}>
+              {/* Handwritten Date Annotation + Mood & Highlight Stamps */}
+              <View style={styles.pageMetaHeader}>
+                <Text
+                  style={[
+                    styles.pageDateAnnotation,
+                    {
+                      color: theme.colors.primary,
+                      fontFamily: theme.fonts.handwrittenNeat,
+                    },
+                  ]}
+                >
+                  {formattedDate}
+                </Text>
+
+                <View style={styles.stampsRow}>
+                  {memory?.mood && (
+                    <MoodBadge mood={memory.mood as MoodType} size="md" />
+                  )}
+                  {memory?.is_highlight && <HandDrawnHighlight size="md" />}
+                </View>
+              </View>
+
+              {/* Title in expressive handwritten typography */}
+              {memory?.title && (
+                <Text
+                  style={[
+                    styles.memoryTitle,
+                    {
+                      color: journalFont.inkColor,
+                      fontFamily: theme.fonts.handwrittenCursive,
+                      includeFontPadding: false,
+                    },
+                  ]}
+                >
+                  {memory.title}
+                </Text>
+              )}
+
+              {/* Continuous Diary Writing directly on ruled paper */}
+              {textItems.map((item) => (
+                <View key={item.id} style={styles.ruledNoteBlock}>
                   {!isLocked && (
-                    <View style={styles.cardActionRow}>
+                    <View style={styles.inlineNoteActions}>
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel="Edit note"
@@ -645,8 +641,8 @@ export default function DayScreen() {
                       >
                         <Ionicons
                           name="create-outline"
-                          size={18}
-                          color={theme.colors.onSurface}
+                          size={17}
+                          color={theme.colors.primary}
                         />
                       </Pressable>
 
@@ -661,64 +657,66 @@ export default function DayScreen() {
                       >
                         <Ionicons
                           name="trash-outline"
-                          size={18}
+                          size={17}
                           color={theme.colors.danger}
                         />
                       </Pressable>
                     </View>
                   )}
+
+                  <Text
+                    style={[
+                      styles.textContent,
+                      {
+                        color: journalFont.inkColor,
+                        fontFamily: journalFont.fontFamily,
+                        fontSize: journalFont.fontSize,
+                        lineHeight: NOTEBOOK_LINE_HEIGHT,
+                        letterSpacing: journalFont.penTip.letterSpacing,
+                        includeFontPadding: false,
+                      },
+                    ]}
+                  >
+                    {item.text_content}
+                  </Text>
                 </View>
+              ))}
 
-                <Text
-                  style={[
-                    styles.textContent,
-                    { color: theme.colors.onSurface, fontFamily: 'Inter_400Regular' },
-                  ]}
-                >
-                  {item.text_content}
-                </Text>
-              </View>
-            ))}
+              {/* Photos Gallery as Scrapbook Polaroids */}
+              {photoItems.length > 0 && (
+                <View style={styles.gallerySection}>
+                  <Text
+                    style={[
+                      styles.sectionHeading,
+                      {
+                        color: theme.colors.onSurfaceMuted,
+                        fontFamily: theme.fonts.uiBold,
+                      },
+                    ]}
+                  >
+                    Photos
+                  </Text>
 
-            {/* Photos Gallery */}
-            {photoItems.length > 0 && (
-              <View style={styles.gallerySection}>
-                <Text
-                  style={[
-                    styles.sectionHeading,
-                    { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                  ]}
-                >
-                  Photos
-                </Text>
+                  <View style={styles.photoGrid}>
+                    {photoItems.map((item) => {
+                      const upload = uploads.find((u) => u.item_id === item.id);
+                      const imageSourceUri =
+                        item.media_path?.startsWith('file://')
+                          ? item.media_path
+                          : upload?.local_uri ||
+                            signedUrls[item.id] ||
+                            item.media_path;
 
-                <View style={styles.photoGrid}>
-                  {photoItems.map((item) => {
-                    const upload = uploads.find((u) => u.item_id === item.id);
-                    const imageSourceUri =
-                      item.media_path?.startsWith('file://')
-                        ? item.media_path
-                        : upload?.local_uri ||
-                          signedUrls[item.id] ||
-                          item.media_path;
+                      const isUploading = upload?.status === 'uploading';
+                      const isFailed = upload?.status === 'failed';
 
-                    const isUploading = upload?.status === 'uploading';
-                    const isFailed = upload?.status === 'failed';
-
-                    return (
-                      <View
-                        key={item.id}
-                        style={[
-                          styles.photoCard,
-                          {
-                            backgroundColor: theme.colors.surfaceVariant,
-                            borderColor: theme.colors.outline,
-                            borderRadius: theme.radii.lg,
-                          },
-                        ]}
-                      >
-                        <Pressable
-                          accessibilityRole="button"
+                      return (
+                        <PolaroidCard
+                          key={item.id}
+                          imageUri={imageSourceUri}
+                          caption={item.text_content}
+                          dateLabel={formattedDate}
+                          aspectRatio={16 / 10}
                           accessibilityLabel={
                             item.text_content || 'View Photo in Full Screen'
                           }
@@ -731,437 +729,418 @@ export default function DayScreen() {
                               });
                             }
                           }}
-                          style={styles.imageWrapper}
-                        >
-                          {imageSourceUri ? (
-                            <Image
-                              source={{ uri: imageSourceUri }}
-                              style={styles.photoImage}
-                              resizeMode="cover"
-                            />
-                          ) : (
-                            <View
-                              style={[
-                                styles.placeholderImage,
-                                { backgroundColor: theme.colors.surfaceVariant },
-                              ]}
-                            >
+                          placeholder={
+                            <View style={styles.placeholderImage}>
                               <ActivityIndicator
                                 size="small"
                                 color={theme.colors.primary}
                               />
                             </View>
-                          )}
-
-                          {/* Upload Status Overlay (T5.1) */}
-                          {isUploading && (
-                            <View
-                              style={[
-                                styles.statusOverlay,
-                                { backgroundColor: theme.colors.surface },
-                              ]}
-                            >
-                              <ActivityIndicator
-                                size="small"
-                                color={theme.colors.primary}
-                              />
-                              <Text
-                                style={[
-                                  styles.statusText,
-                                  {
-                                    color: theme.colors.onSurface,
-                                    fontFamily: 'Inter_500Medium',
-                                  },
-                                ]}
-                              >
-                                Uploading...
-                              </Text>
-                            </View>
-                          )}
-
-                          {isFailed && upload && (
-                            <View
-                              style={[
-                                styles.failedOverlay,
-                                { backgroundColor: theme.colors.surface },
-                              ]}
-                            >
-                              <Ionicons
-                                name="alert-circle"
-                                size={22}
-                                color={theme.colors.danger}
-                              />
-                              <Text
-                                style={[
-                                  styles.failedText,
-                                  {
-                                    color: theme.colors.danger,
-                                    fontFamily: 'Inter_500Medium',
-                                  },
-                                ]}
-                              >
-                                Upload failed
-                              </Text>
+                          }
+                          overlayTopRight={
+                            !isLocked ? (
                               <Pressable
                                 accessibilityRole="button"
-                                accessibilityLabel="Retry Upload"
+                                accessibilityLabel="Delete photo"
+                                onPress={() => handleDeleteItem(item.id, 'photo')}
                                 style={({ pressed }) => [
-                                  styles.retryButton,
+                                  styles.photoDeleteOverlay,
                                   {
-                                    backgroundColor: theme.colors.primary,
+                                    backgroundColor: theme.colors.surface,
+                                    borderColor: theme.colors.outline,
                                     borderRadius: theme.radii.full,
-                                    opacity: pressed ? 0.8 : 1,
+                                    opacity: pressed ? 0.7 : 0.92,
                                   },
                                 ]}
-                                onPress={() => handleRetryUpload(upload.id)}
                               >
                                 <Ionicons
-                                  name="refresh"
-                                  size={14}
-                                  color={theme.colors.onPrimary}
-                                  style={styles.retryIcon}
+                                  name="trash-outline"
+                                  size={16}
+                                  color={theme.colors.danger}
+                                />
+                              </Pressable>
+                            ) : undefined
+                          }
+                          overlayCenter={
+                            isUploading ? (
+                              <View
+                                style={[
+                                  styles.statusOverlay,
+                                  { backgroundColor: theme.colors.surface },
+                                ]}
+                              >
+                                <ActivityIndicator
+                                  size="small"
+                                  color={theme.colors.primary}
                                 />
                                 <Text
                                   style={[
-                                    styles.retryButtonText,
+                                    styles.statusText,
                                     {
-                                      color: theme.colors.onPrimary,
-                                      fontFamily: 'Inter_600SemiBold',
+                                      color: theme.colors.onSurface,
+                                      fontFamily: theme.fonts.uiMedium,
                                     },
                                   ]}
                                 >
-                                  Retry
+                                  Uploading...
                                 </Text>
-                              </Pressable>
-                            </View>
-                          )}
-                          {/* Delete photo overlay button */}
-                          {!isLocked && (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel="Delete photo"
-                              onPress={() => handleDeleteItem(item.id, 'photo')}
-                              style={({ pressed }) => [
-                                styles.photoDeleteOverlay,
-                                {
-                                  backgroundColor: theme.colors.surface,
-                                  borderColor: theme.colors.outline,
-                                  borderRadius: theme.radii.full,
-                                  opacity: pressed ? 0.7 : 0.9,
-                                },
-                              ]}
-                            >
-                              <Ionicons
-                                name="trash-outline"
-                                size={16}
-                                color={theme.colors.danger}
-                              />
-                            </Pressable>
-                          )}
-                        </Pressable>
-
-                        {/* Caption below photo */}
-                        {item.text_content && (
-                          <View style={styles.captionWrapper}>
-                            <Text
-                              style={[
-                                styles.captionText,
-                                {
-                                  color: theme.colors.onSurface,
-                                  fontFamily: 'Inter_400Regular',
-                                },
-                              ]}
-                            >
-                              {item.text_content}
-                            </Text>
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })}
+                              </View>
+                            ) : isFailed && upload ? (
+                              <View
+                                style={[
+                                  styles.failedOverlay,
+                                  { backgroundColor: theme.colors.surface },
+                                ]}
+                              >
+                                <Ionicons
+                                  name="alert-circle"
+                                  size={22}
+                                  color={theme.colors.danger}
+                                />
+                                <Text
+                                  style={[
+                                    styles.failedText,
+                                    {
+                                      color: theme.colors.danger,
+                                      fontFamily: theme.fonts.uiMedium,
+                                    },
+                                  ]}
+                                >
+                                  Upload failed
+                                </Text>
+                                <Pressable
+                                  accessibilityRole="button"
+                                  accessibilityLabel="Retry Upload"
+                                  style={({ pressed }) => [
+                                    styles.retryButton,
+                                    {
+                                      backgroundColor: theme.colors.primary,
+                                      borderRadius: theme.radii.full,
+                                      opacity: pressed ? 0.8 : 1,
+                                    },
+                                  ]}
+                                  onPress={() => handleRetryUpload(upload.id)}
+                                >
+                                  <Ionicons
+                                    name="refresh"
+                                    size={14}
+                                    color={theme.colors.onPrimary}
+                                    style={styles.retryIcon}
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.retryButtonText,
+                                      {
+                                        color: theme.colors.onPrimary,
+                                        fontFamily: theme.fonts.uiSemiBold,
+                                      },
+                                    ]}
+                                  >
+                                    Retry
+                                  </Text>
+                                </Pressable>
+                              </View>
+                            ) : undefined
+                          }
+                        />
+                      );
+                    })}
+                  </View>
                 </View>
-              </View>
-            )}
+              )}
 
-            {/* Voice Notes Section (M6) */}
-            {voiceItems.length > 0 && (
-              <View style={styles.voiceSection}>
-                <Text
-                  style={[
-                    styles.sectionHeading,
-                    { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                  ]}
-                >
-                  Voice Notes
-                </Text>
-                <View style={styles.voiceList}>
-                  {voiceItems.map((item) => {
-                    const upload = uploads.find((u) => u.item_id === item.id);
-                    const audioSourceUri =
-                      item.media_path?.startsWith('file://')
-                        ? item.media_path
-                        : upload?.local_uri ||
-                          signedUrls[item.id] ||
-                          item.media_path;
-
-                    return (
-                      <VoiceNoteCard
-                        key={item.id}
-                        uri={audioSourceUri || ''}
-                        durationSec={item.duration_sec || 15}
-                        caption={item.text_content}
-                        uploadStatus={upload?.status || 'synced'}
-                        onRetryUpload={
-                          upload ? () => handleRetryUpload(upload.id) : undefined
-                        }
-                        onDelete={isLocked ? undefined : () => handleDeleteItem(item.id, 'voice note')}
-                      />
-                    );
-                  })}
-                </View>
-              </View>
-            )}
-
-            {/* Add More Section */}
-            {!isLocked && (
-              <View style={styles.addMoreRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add Photo to this day"
-                style={({ pressed }) => [
-                  styles.addMoreButton,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/photos' as any,
-                    params: { date: dateStr },
-                  })
-                }
-              >
-                <Ionicons
-                  name="camera-outline"
-                  size={16}
-                  color={theme.colors.onSurface}
-                  style={styles.buttonIcon}
-                />
-                <Text
-                  style={[
-                    styles.addMoreText,
-                    {
-                      color: theme.colors.onSurface,
-                      fontFamily: 'Inter_600SemiBold',
-                    },
-                  ]}
-                >
-                  Add Photo
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Record Voice note for this day"
-                style={({ pressed }) => [
-                  styles.addMoreButton,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/voice' as any,
-                    params: { date: dateStr },
-                  })
-                }
-              >
-                <Ionicons
-                  name="mic-outline"
-                  size={16}
-                  color={theme.colors.onSurface}
-                  style={styles.buttonIcon}
-                />
-                <Text
-                  style={[
-                    styles.addMoreText,
-                    {
-                      color: theme.colors.onSurface,
-                      fontFamily: 'Inter_600SemiBold',
-                    },
-                  ]}
-                >
-                  Voice
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Write more notes for this day"
-                style={({ pressed }) => [
-                  styles.addMoreButton,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/write' as any,
-                    params: { date: dateStr },
-                  })
-                }
-              >
-                <Ionicons
-                  name="create-outline"
-                  size={16}
-                  color={theme.colors.onSurface}
-                  style={styles.buttonIcon}
-                />
-                <Text
-                  style={[
-                    styles.addMoreText,
-                    {
-                      color: theme.colors.onSurface,
-                      fontFamily: 'Inter_600SemiBold',
-                    },
-                  ]}
-                >
-                  Write Note
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Set or edit place for this day"
-                style={({ pressed }) => [
-                  styles.addMoreButton,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.8 : 1,
-                  },
-                ]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/place' as any,
-                    params: { date: dateStr },
-                  })
-                }
-              >
-                <Ionicons
-                  name="location-outline"
-                  size={16}
-                  color={theme.colors.onSurface}
-                  style={styles.buttonIcon}
-                />
-                <Text
-                  style={[
-                    styles.addMoreText,
-                    {
-                      color: theme.colors.onSurface,
-                      fontFamily: 'Inter_600SemiBold',
-                    },
-                  ]}
-                >
-                  {effectivePlaceName ? 'Edit Place' : 'Place'}
-                </Text>
-              </Pressable>
-            </View>
-            )}
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Expanded Photo Preview Modal */}
-      {selectedPhoto && (
-        <View
-          style={[
-            styles.modalOverlay,
-            { backgroundColor: theme.colors.background },
-          ]}
-        >
-          <SafeAreaView style={styles.modalSafeArea}>
-            <View style={styles.modalHeader}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close photo preview"
-                style={({ pressed }) => [
-                  styles.iconButton,
-                  { opacity: pressed ? 0.6 : 1 },
-                ]}
-                onPress={() => setSelectedPhoto(null)}
-              >
-                <Ionicons
-                  name="close"
-                  size={28}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Delete this photo"
-                style={({ pressed }) => [
-                  styles.iconButton,
-                  { opacity: pressed ? 0.6 : 1 },
-                ]}
-                onPress={() => {
-                  const photoId = selectedPhoto.id;
-                  setSelectedPhoto(null);
-                  void handleDeleteItem(photoId, 'photo');
-                }}
-              >
-                <Ionicons
-                  name="trash-outline"
-                  size={24}
-                  color={theme.colors.danger}
-                />
-              </Pressable>
-            </View>
-
-            <View style={styles.modalBody}>
-              <Image
-                source={{ uri: selectedPhoto.uri }}
-                style={styles.modalImage}
-                resizeMode="contain"
-              />
-              {selectedPhoto.caption && (
-                <View
-                  style={[
-                    styles.modalCaptionContainer,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderRadius: theme.radii.md,
-                    },
-                  ]}
-                >
+              {/* Voice Notes Section */}
+              {voiceItems.length > 0 && (
+                <View style={styles.voiceSection}>
                   <Text
                     style={[
-                      styles.modalCaptionText,
+                      styles.sectionHeading,
                       {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_400Regular',
+                        color: theme.colors.onSurfaceMuted,
+                        fontFamily: theme.fonts.uiBold,
                       },
                     ]}
                   >
-                    {selectedPhoto.caption}
+                    Voice Notes
                   </Text>
+                  <View style={styles.voiceList}>
+                    {voiceItems.map((item) => {
+                      const upload = uploads.find((u) => u.item_id === item.id);
+                      const audioSourceUri =
+                        item.media_path?.startsWith('file://')
+                          ? item.media_path
+                          : upload?.local_uri ||
+                            signedUrls[item.id] ||
+                            item.media_path;
+
+                      return (
+                        <VoiceNoteCard
+                          key={item.id}
+                          uri={audioSourceUri || ''}
+                          durationSec={item.duration_sec || 15}
+                          caption={item.text_content}
+                          uploadStatus={upload?.status || 'synced'}
+                          onRetryUpload={
+                            upload ? () => handleRetryUpload(upload.id) : undefined
+                          }
+                          onDelete={
+                            isLocked
+                              ? undefined
+                              : () => handleDeleteItem(item.id, 'voice note')
+                          }
+                        />
+                      );
+                    })}
+                  </View>
                 </View>
               )}
+
+              {/* Location Stamp Section */}
+              {effectivePlaceName && (
+                <View style={styles.placeSection}>
+                  <MapPreview
+                    placeName={effectivePlaceName}
+                    latitude={effectiveLatitude}
+                    longitude={effectiveLongitude}
+                    onEdit={
+                      isLocked
+                        ? undefined
+                        : () =>
+                            router.push({
+                              pathname: '/place' as any,
+                              params: { date: dateStr },
+                            })
+                    }
+                    onRemove={isLocked ? undefined : handleRemovePlace}
+                  />
+                </View>
+              )}
+
+              {!isLocked && (
+                <>
+                  <PaperDivider />
+                  <View style={styles.addMoreRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Add Photo to this day"
+                      style={({ pressed }) => [
+                        styles.addMoreButton,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/photos' as any,
+                          params: { date: dateStr },
+                        })
+                      }
+                    >
+                      <Ionicons
+                        name="camera-outline"
+                        size={16}
+                        color={theme.colors.primary}
+                        style={styles.buttonIcon}
+                      />
+                      <Text
+                        style={[
+                          styles.addMoreText,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                        ]}
+                      >
+                        Add Photo
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Record Voice note for this day"
+                      style={({ pressed }) => [
+                        styles.addMoreButton,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/voice' as any,
+                          params: { date: dateStr },
+                        })
+                      }
+                    >
+                      <Ionicons
+                        name="mic-outline"
+                        size={16}
+                        color={theme.colors.notebook.violet}
+                        style={styles.buttonIcon}
+                      />
+                      <Text
+                        style={[
+                          styles.addMoreText,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                        ]}
+                      >
+                        Voice
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Write more notes for this day"
+                      style={({ pressed }) => [
+                        styles.addMoreButton,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/write' as any,
+                          params: { date: dateStr },
+                        })
+                      }
+                    >
+                      <Ionicons
+                        name="create-outline"
+                        size={16}
+                        color={theme.colors.onSurface}
+                        style={styles.buttonIcon}
+                      />
+                      <Text
+                        style={[
+                          styles.addMoreText,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                        ]}
+                      >
+                        Write Note
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Set or edit place for this day"
+                      style={({ pressed }) => [
+                        styles.addMoreButton,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/place' as any,
+                          params: { date: dateStr },
+                        })
+                      }
+                    >
+                      <Ionicons
+                        name="location-outline"
+                        size={16}
+                        color={theme.colors.primary}
+                        style={styles.buttonIcon}
+                      />
+                      <Text
+                        style={[
+                          styles.addMoreText,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                        ]}
+                      >
+                        {effectivePlaceName ? 'Edit Place' : 'Place'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                </>
+              )}
             </View>
-          </SafeAreaView>
-        </View>
-      )}
+          )}
+            </View>
+          </NotebookBackground>
+        </ScrollView>
+
+        {/* Expanded Photo Preview Modal */}
+        {selectedPhoto && (
+          <View
+            style={[
+              styles.modalOverlay,
+              { backgroundColor: theme.colors.background },
+            ]}
+          >
+            <SafeAreaView style={styles.modalSafeArea}>
+              <View style={styles.modalHeader}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close photo preview"
+                  style={({ pressed }) => [
+                    styles.iconButton,
+                    { opacity: pressed ? 0.6 : 1 },
+                  ]}
+                  onPress={() => setSelectedPhoto(null)}
+                >
+                  <Ionicons name="close" size={28} color={theme.colors.onSurface} />
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete this photo"
+                  style={({ pressed }) => [
+                    styles.iconButton,
+                    { opacity: pressed ? 0.6 : 1 },
+                  ]}
+                  onPress={() => {
+                    const photoId = selectedPhoto.id;
+                    setSelectedPhoto(null);
+                    void handleDeleteItem(photoId, 'photo');
+                  }}
+                >
+                  <Ionicons name="trash-outline" size={24} color={theme.colors.danger} />
+                </Pressable>
+              </View>
+
+              <View style={styles.modalBody}>
+                <Image
+                  source={{ uri: selectedPhoto.uri }}
+                  style={styles.modalImage}
+                  resizeMode="contain"
+                />
+                {selectedPhoto.caption && (
+                  <View
+                    style={[
+                      styles.modalCaptionContainer,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.modalCaptionText,
+                        {
+                          color: theme.colors.onSurface,
+                          fontFamily: journalFont.fontFamily,
+                        },
+                      ]}
+                    >
+                      {selectedPhoto.caption}
+                    </Text>
+                  </View>
+                )}
+              </View>
+            </SafeAreaView>
+          </View>
+        )}
     </SafeAreaView>
   );
 }
@@ -1174,103 +1153,111 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
   iconButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitleContainer: {
     flex: 1,
     alignItems: 'center',
+    paddingHorizontal: 6,
+  },
+  headerDate: {
+    fontSize: 17,
+    lineHeight: 22,
   },
   headerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
   },
-  headerDate: {
-    fontSize: 16,
+  scrollView: {
+    flex: 1,
+  },
+  scrollFill: {
+    flexGrow: 1,
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
-  loadingContainer: {
-    paddingVertical: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyContainer: {
-    paddingVertical: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-  },
-  emptyTitle: {
-    fontSize: 20,
-    marginTop: 8,
-  },
-  emptySubtitle: {
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 20,
-    paddingHorizontal: 24,
+    paddingLeft: 46, // Past pink margin line
+    paddingRight: 18,
+    paddingTop: 18,
+    paddingBottom: 60,
   },
   lockedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 12,
-    borderWidth: 1,
-    marginBottom: 16,
     gap: 8,
+    padding: 10,
+    borderWidth: 1,
+    marginBottom: 14,
   },
   lockedText: {
-    flex: 1,
     fontSize: 13,
-    lineHeight: 18,
+    flex: 1,
+  },
+  loadingContainer: {
+    paddingVertical: 64,
+    alignItems: 'center',
+  },
+  emptyContainer: {
+    paddingVertical: 48,
+    alignItems: 'center',
+    gap: 12,
+  },
+  emptyIconCircle: {
+    width: 68,
+    height: 68,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyTitle: {
+    fontSize: 24,
+    lineHeight: 30,
+    textAlign: 'center',
+  },
+  emptySubtitle: {
+    fontSize: 15,
+    textAlign: 'center',
+    lineHeight: 22,
+    paddingHorizontal: 12,
   },
   lockedEmptyText: {
     fontSize: 14,
     textAlign: 'center',
-    lineHeight: 20,
-    marginTop: 16,
-    paddingHorizontal: 24,
+    marginTop: 8,
   },
   emptyButtons: {
     flexDirection: 'row',
     flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 10,
-    marginTop: 16,
-    width: '100%',
+    marginTop: 14,
   },
   primaryButton: {
-    flexBasis: '47%',
-    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    minHeight: 48,
+    paddingVertical: 11,
+    paddingHorizontal: 18,
+    borderWidth: 1,
+    minHeight: 46,
   },
   primaryButtonText: {
     fontSize: 14,
   },
   secondaryButton: {
-    flexBasis: '47%',
-    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    minHeight: 48,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
     borderWidth: 1,
+    minHeight: 46,
   },
   secondaryButtonText: {
     fontSize: 14,
@@ -1279,119 +1266,90 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   dayDetails: {
-    gap: 20,
+    gap: 16,
   },
-  moodRow: {
+  pageMetaHeader: {
+    gap: 8,
+  },
+  pageDateAnnotation: {
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  stampsRow: {
     flexDirection: 'row',
-  },
-  memoryTitle: {
-    fontSize: 24,
-    lineHeight: 30,
-  },
-  placeSection: {
-    marginTop: 4,
-  },
-  textCard: {
-    padding: 16,
-    borderWidth: 1,
-  },
-  textCardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  itemTypeLabel: {
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  cardActionRow: {
-    flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
+  },
+  memoryTitle: {
+    fontSize: 30,
+    lineHeight: 38,
+  },
+  ruledNoteBlock: {
+    position: 'relative',
+    paddingVertical: 2,
+  },
+  inlineNoteActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 6,
+    marginBottom: 2,
   },
   cardActionButton: {
     padding: 4,
   },
   textContent: {
-    fontSize: 15,
-    lineHeight: 22,
+    // Line-height matched to NOTEBOOK_LINE_HEIGHT (28) inline
   },
   gallerySection: {
-    marginTop: 8,
     gap: 12,
-  },
-  voiceSection: {
-    marginTop: 8,
-    gap: 12,
-  },
-  voiceList: {
-    gap: 12,
+    marginTop: 6,
   },
   sectionHeading: {
-    fontSize: 18,
+    fontSize: 12,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
   photoGrid: {
-    gap: 16,
+    gap: 18,
   },
-  photoCard: {
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  imageWrapper: {
-    position: 'relative',
-    width: '100%',
-    aspectRatio: 4 / 3,
+  placeholderImage: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   photoDeleteOverlay: {
     position: 'absolute',
     top: 8,
     right: 8,
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: 34,
+    height: 34,
     borderWidth: 1,
-    zIndex: 10,
-  },
-  photoImage: {
-    width: '100%',
-    height: '100%',
-  },
-  placeholderImage: {
-    width: '100%',
-    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
   statusOverlay: {
     position: 'absolute',
-    bottom: 12,
-    left: 12,
+    bottom: 8,
+    left: 8,
+    right: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
     gap: 8,
-    opacity: 0.92,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   statusText: {
     fontSize: 12,
   },
   failedOverlay: {
     position: 'absolute',
-    bottom: 12,
-    left: 12,
-    right: 12,
-    flexDirection: 'row',
+    bottom: 8,
+    left: 8,
+    right: 8,
+    padding: 10,
+    gap: 6,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
-    opacity: 0.95,
   },
   failedText: {
     fontSize: 12,
@@ -1399,46 +1357,44 @@ const styles = StyleSheet.create({
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 14,
   },
   retryIcon: {
     marginRight: 4,
   },
   retryButtonText: {
-    fontSize: 11,
+    fontSize: 12,
   },
-  captionWrapper: {
-    padding: 12,
+  voiceSection: {
+    gap: 10,
+    marginTop: 4,
   },
-  captionText: {
-    fontSize: 13,
-    lineHeight: 18,
+  voiceList: {
+    gap: 10,
+  },
+  placeSection: {
+    marginTop: 4,
   },
   addMoreRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
-    marginTop: 8,
-    width: '100%',
+    gap: 8,
   },
   addMoreButton: {
-    flexBasis: '47%',
-    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
+    paddingVertical: 9,
     paddingHorizontal: 12,
-    minHeight: 48,
     borderWidth: 1,
+    minHeight: 42,
   },
   addMoreText: {
     fontSize: 13,
   },
   modalOverlay: {
     ...StyleSheet.absoluteFill,
-    zIndex: 999,
+    zIndex: 100,
   },
   modalSafeArea: {
     flex: 1,
@@ -1446,27 +1402,26 @@ const styles = StyleSheet.create({
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingVertical: 12,
   },
   modalBody: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
+    gap: 16,
   },
   modalImage: {
     width: '100%',
-    height: '80%',
+    height: '75%',
   },
   modalCaptionContainer: {
-    marginTop: 16,
-    padding: 12,
-    maxWidth: '90%',
+    padding: 14,
+    borderWidth: 1,
   },
   modalCaptionText: {
-    fontSize: 14,
+    fontSize: 18,
+    lineHeight: 26,
     textAlign: 'center',
   },
 });

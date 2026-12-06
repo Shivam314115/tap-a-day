@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
+import { NotebookBackground } from '@/src/components';
 import { useAppLockStore } from './appLockStore';
 import { useAuth } from './useAuth';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,7 +33,6 @@ export default function LockScreen() {
 
   const isLockedOut = secondsRemaining > 0;
 
-  // Countdown timer for lockout
   useEffect(() => {
     if (!lockoutUntil || Date.now() >= lockoutUntil) {
       return;
@@ -50,14 +50,12 @@ export default function LockScreen() {
     return () => clearInterval(interval);
   }, [lockoutUntil]);
 
-  // Prompt biometric on initial screen mount if enabled and not locked out
   useEffect(() => {
     if (biometricEnabled && !isLockedOut) {
       void unlockWithBiometrics();
     }
   }, [biometricEnabled, isLockedOut, unlockWithBiometrics]);
 
-  // Auto-submit PIN when 4 digits are entered
   const handlePinSubmit = useCallback(
     async (pinToVerify: string) => {
       setErrorMsg(null);
@@ -124,68 +122,146 @@ export default function LockScreen() {
   ];
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      {/* Header Padlock & Brand */}
-      <View style={styles.header}>
-        <View
-          style={[
-            styles.iconWrapper,
-            { backgroundColor: theme.colors.surfaceVariant, borderRadius: theme.radii.full },
-          ]}
-        >
-          <Ionicons name="lock-closed" size={32} color={theme.colors.primary} />
-        </View>
-        <Text style={[styles.title, { color: theme.colors.onSurface }]}>Tap a Day</Text>
-        <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
-          {isLockedOut
-            ? `Too many failed attempts. Try again in ${secondsRemaining}s.`
-            : 'Enter your PIN to unlock'}
-        </Text>
-      </View>
-
-      {/* PIN Dots (4 dots) */}
-      <View style={styles.dotsContainer}>
-        {[0, 1, 2, 3].map((index) => {
-          const isFilled = enteredPin.length > index;
-          return (
+    <View style={[styles.root, { backgroundColor: theme.colors.background }]}>
+      <NotebookBackground variant="subtlePaper">
+        <View style={styles.container}>
+          {/* Header Padlock & Brand */}
+          <View style={styles.header}>
             <View
-              key={index}
               style={[
-                styles.dot,
+                styles.iconWrapper,
+                theme.shadows.paper,
                 {
-                  backgroundColor: isFilled
-                    ? theme.colors.primary
-                    : theme.colors.surfaceVariant,
-                  borderColor: isFilled
-                    ? theme.colors.primary
-                    : theme.colors.outline,
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.primary,
+                  borderRadius: theme.radii.full,
                 },
               ]}
-            />
-          );
-        })}
-      </View>
+            >
+              <Ionicons name="lock-closed" size={26} color={theme.colors.primary} />
+            </View>
+            <Text
+              style={[
+                styles.title,
+                {
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.handwrittenCursive,
+                },
+              ]}
+            >
+              Tap a Day
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              {isLockedOut
+                ? `Too many failed attempts. Try again in ${secondsRemaining}s.`
+                : 'Enter your PIN to unlock'}
+            </Text>
+          </View>
 
-      {/* Error / Lockout Message */}
-      {errorMsg && (
-        <View style={styles.errorContainer}>
-          <Text style={[styles.errorText, { color: theme.colors.danger }]}>
-            {errorMsg}
-          </Text>
-        </View>
-      )}
+          {/* PIN Dots */}
+          <View style={styles.dotsContainer}>
+            {[0, 1, 2, 3].map((index) => {
+              const isFilled = enteredPin.length > index;
+              return (
+                <View
+                  key={index}
+                  style={[
+                    styles.dot,
+                    {
+                      backgroundColor: isFilled
+                        ? theme.colors.primary
+                        : theme.colors.surface,
+                      borderColor: isFilled
+                        ? theme.colors.inkOutline
+                        : theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                    },
+                  ]}
+                />
+              );
+            })}
+          </View>
 
-      {/* Numeric Keypad */}
-      <View style={styles.keypad}>
-        {keypadNumbers.map((row, rowIndex) => (
-          <View key={rowIndex} style={styles.keypadRow}>
-            {row.map((num) => (
+          {/* Error / Lockout Message */}
+          {errorMsg && (
+            <View style={styles.errorContainer}>
+              <Text
+                style={[
+                  styles.errorText,
+                  { color: theme.colors.danger, fontFamily: theme.fonts.uiMedium },
+                ]}
+              >
+                {errorMsg}
+              </Text>
+            </View>
+          )}
+
+          {/* Numeric Keypad */}
+          <View style={styles.keypad}>
+            {keypadNumbers.map((row, rowIndex) => (
+              <View key={rowIndex} style={styles.keypadRow}>
+                {row.map((num) => (
+                  <Pressable
+                    key={num}
+                    onPress={() => handleKeyPress(num)}
+                    disabled={isLockedOut}
+                    style={({ pressed }) => [
+                      styles.keypadButton,
+                      theme.shadows.paper,
+                      {
+                        backgroundColor: pressed
+                          ? theme.colors.surfaceVariant
+                          : theme.colors.surface,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.full,
+                        opacity: isLockedOut ? 0.4 : 1,
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Number ${num}`}
+                  >
+                    <Text
+                      style={[
+                        styles.keypadButtonText,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                      ]}
+                    >
+                      {num}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            ))}
+
+            <View style={styles.keypadRow}>
+              {biometricEnabled ? (
+                <Pressable
+                  onPress={handleBiometricPress}
+                  disabled={isLockedOut}
+                  style={[
+                    styles.keypadButtonAction,
+                    { opacity: isLockedOut ? 0.4 : 1 },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Unlock with biometrics"
+                >
+                  <Ionicons name="finger-print" size={28} color={theme.colors.primary} />
+                </Pressable>
+              ) : (
+                <View style={styles.keypadButtonAction} />
+              )}
+
               <Pressable
-                key={num}
-                onPress={() => handleKeyPress(num)}
+                onPress={() => handleKeyPress('0')}
                 disabled={isLockedOut}
                 style={({ pressed }) => [
                   styles.keypadButton,
+                  theme.shadows.paper,
                   {
                     backgroundColor: pressed
                       ? theme.colors.surfaceVariant
@@ -196,142 +272,111 @@ export default function LockScreen() {
                   },
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel={`Number ${num}`}
+                accessibilityLabel="Number 0"
               >
-                <Text style={[styles.keypadButtonText, { color: theme.colors.onSurface }]}>
-                  {num}
+                <Text
+                  style={[
+                    styles.keypadButtonText,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                  ]}
+                >
+                  0
                 </Text>
               </Pressable>
-            ))}
+
+              <Pressable
+                onPress={handleDelete}
+                disabled={isLockedOut || enteredPin.length === 0}
+                style={[
+                  styles.keypadButtonAction,
+                  { opacity: isLockedOut || enteredPin.length === 0 ? 0.3 : 1 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Delete last digit"
+              >
+                <Ionicons name="backspace-outline" size={26} color={theme.colors.onSurface} />
+              </Pressable>
+            </View>
           </View>
-        ))}
 
-        {/* Bottom Keypad Row: Biometrics / Empty, 0, Backspace */}
-        <View style={styles.keypadRow}>
-          {biometricEnabled ? (
+          {/* Forgot PIN Link */}
+          <View style={styles.footer}>
             <Pressable
-              onPress={handleBiometricPress}
-              disabled={isLockedOut}
-              style={[
-                styles.keypadButtonAction,
-                { opacity: isLockedOut ? 0.4 : 1 },
-              ]}
+              onPress={handleForgotPin}
               accessibilityRole="button"
-              accessibilityLabel="Unlock with biometrics"
+              accessibilityLabel="Forgot PIN? Re-authenticate"
             >
-              <Ionicons name="finger-print" size={28} color={theme.colors.primary} />
+              <Text
+                style={[
+                  styles.forgotPinText,
+                  { color: theme.colors.primary, fontFamily: theme.fonts.uiSemiBold },
+                ]}
+              >
+                Forgot PIN? (Re-authenticate)
+              </Text>
             </Pressable>
-          ) : (
-            <View style={styles.keypadButtonAction} />
-          )}
-
-          <Pressable
-            onPress={() => handleKeyPress('0')}
-            disabled={isLockedOut}
-            style={({ pressed }) => [
-              styles.keypadButton,
-              {
-                backgroundColor: pressed
-                  ? theme.colors.surfaceVariant
-                  : theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-                opacity: isLockedOut ? 0.4 : 1,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Number 0"
-          >
-            <Text style={[styles.keypadButtonText, { color: theme.colors.onSurface }]}>
-              0
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={handleDelete}
-            disabled={isLockedOut || enteredPin.length === 0}
-            style={[
-              styles.keypadButtonAction,
-              { opacity: isLockedOut || enteredPin.length === 0 ? 0.3 : 1 },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Delete last digit"
-          >
-            <Ionicons name="backspace-outline" size={26} color={theme.colors.onSurface} />
-          </Pressable>
+          </View>
         </View>
-      </View>
-
-      {/* Forgot PIN Link */}
-      <View style={styles.footer}>
-        <Pressable
-          onPress={handleForgotPin}
-          accessibilityRole="button"
-          accessibilityLabel="Forgot PIN? Re-authenticate"
-        >
-          <Text style={[styles.forgotPinText, { color: theme.colors.primary }]}>
-            Forgot PIN? (Re-authenticate)
-          </Text>
-        </Pressable>
-      </View>
+      </NotebookBackground>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     ...StyleSheet.absoluteFill,
     zIndex: 99999,
+  },
+  container: {
+    flex: 1,
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 64,
+    paddingVertical: 58,
     paddingHorizontal: 24,
   },
   header: {
     alignItems: 'center',
   },
   iconWrapper: {
-    width: 64,
-    height: 64,
+    width: 60,
+    height: 60,
+    borderWidth: 1.5,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   title: {
-    fontSize: 24,
-    fontFamily: 'Lora_700Bold',
+    fontSize: 36,
+    lineHeight: 44,
   },
   subtitle: {
     fontSize: 14,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 8,
+    marginTop: 6,
     textAlign: 'center',
     paddingHorizontal: 16,
   },
   dotsContainer: {
     flexDirection: 'row',
-    gap: 16,
-    marginVertical: 24,
+    gap: 18,
+    marginVertical: 20,
   },
   dot: {
     width: 16,
     height: 16,
-    borderRadius: 8,
     borderWidth: 1.5,
   },
   errorContainer: {
     paddingHorizontal: 24,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   errorText: {
     fontSize: 13,
-    fontFamily: 'Inter_600SemiBold',
     textAlign: 'center',
   },
   keypad: {
     width: '100%',
     maxWidth: 280,
-    gap: 16,
+    gap: 14,
   },
   keypadRow: {
     flexDirection: 'row',
@@ -347,7 +392,6 @@ const styles = StyleSheet.create({
   },
   keypadButtonText: {
     fontSize: 26,
-    fontFamily: 'Inter_600SemiBold',
   },
   keypadButtonAction: {
     width: 72,
@@ -356,11 +400,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   footer: {
-    marginTop: 24,
+    marginTop: 20,
     alignItems: 'center',
   },
   forgotPinText: {
-    fontSize: 14,
-    fontFamily: 'Inter_600SemiBold',
+    fontSize: 13,
+    textDecorationLine: 'underline',
   },
 });

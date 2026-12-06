@@ -2,6 +2,7 @@ import React, { createContext, useContext, useMemo, useEffect, useState, useCall
 import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Theme, lightTheme, darkTheme } from './theme';
+import { useJournalFontStore } from './journalFontStore';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 const THEME_STORAGE_KEY = 'tap_a_day_theme_mode';
@@ -26,6 +27,7 @@ export function ThemeProvider({ children, initialMode = 'system' }: ThemeProvide
 
   useEffect(() => {
     let isMounted = true;
+    void useJournalFontStore.getState().initializeJournalFont();
     AsyncStorage.getItem(THEME_STORAGE_KEY)
       .then((saved) => {
         if (

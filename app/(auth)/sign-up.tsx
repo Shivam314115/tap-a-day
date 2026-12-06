@@ -9,7 +9,11 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '@/src/theme';
-import { PrimaryButton } from '@/src/components';
+import {
+  PrimaryButton,
+  NotebookBackground,
+  PaperSurface,
+} from '@/src/components';
 import { useAuth, useAuthStore } from '@/src/features/auth';
 import { Ionicons } from '@expo/vector-icons';
 
@@ -18,7 +22,6 @@ export default function SignUpScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const [isSignUp, setIsSignUp] = useState<boolean>(params.mode !== 'login');
 
-  // Input states
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [localError, setLocalError] = useState<string | null>(null);
@@ -59,11 +62,11 @@ export default function SignUpScreen() {
         router.replace('/(onboarding)/interests' as any);
       }
     } else {
-      const { data: session, error } = await signInWithPassword(email.trim(), password);
+      const { data: authSession, error } = await signInWithPassword(email.trim(), password);
       setSubmitting(false);
       if (error) {
         setLocalError(error.message);
-      } else if (session) {
+      } else if (authSession) {
         router.replace('/(tabs)/home' as any);
       }
     }
@@ -85,213 +88,270 @@ export default function SignUpScreen() {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[
-        styles.scrollContainer,
-        { backgroundColor: theme.colors.background },
-      ]}
-      keyboardShouldPersistTaps="handled"
-    >
-      <View style={styles.content}>
-        {/* Header navigation back */}
-        <Pressable
-          onPress={() => router.back()}
-          style={styles.backButton}
-          accessibilityLabel="Back to welcome screen"
-          accessibilityRole="button"
-        >
-          <Ionicons name="arrow-back" size={24} color={theme.colors.onSurface} />
-        </Pressable>
-
-        {/* Heading */}
-        <Text style={[styles.title, { color: theme.colors.onSurface }]}>
-          {isSignUp ? 'Create your diary' : 'Welcome back'}
-        </Text>
-        <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
-          {isSignUp
-            ? 'Sign up to keep your memories safe and private forever.'
-            : 'Log in to relive your moments.'}
-        </Text>
-
-        {/* Mode Toggle (Sign Up / Log In) */}
-        <View
-          style={[
-            styles.modeToggle,
-            {
-              backgroundColor: theme.colors.surfaceVariant,
-              borderRadius: theme.radii.sm,
-              marginVertical: theme.spacing.lg,
-            },
-          ]}
-        >
+    <NotebookBackground variant="subtlePaper">
+      <ScrollView
+        contentContainerStyle={styles.scrollContainer}
+        keyboardShouldPersistTaps="handled"
+      >
+        <View style={styles.content}>
           <Pressable
-            onPress={() => {
-              setIsSignUp(true);
-              setLocalError(null);
-            }}
+            onPress={() => router.back()}
             style={[
-              styles.modeTab,
-              isSignUp && {
+              styles.backButton,
+              {
                 backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.sm,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
               },
             ]}
+            accessibilityLabel="Back to welcome screen"
             accessibilityRole="button"
-            accessibilityLabel="Switch to sign up"
           >
-            <Text
-              style={[
-                styles.modeTabText,
-                { color: isSignUp ? theme.colors.primary : theme.colors.onSurfaceMuted },
-              ]}
-            >
-              Sign Up
-            </Text>
+            <Ionicons name="arrow-back" size={20} color={theme.colors.onSurface} />
           </Pressable>
 
-          <Pressable
-            onPress={() => {
-              setIsSignUp(false);
-              setLocalError(null);
-            }}
+          <Text
             style={[
-              styles.modeTab,
-              !isSignUp && {
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.sm,
-              },
+              styles.title,
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
             ]}
-            accessibilityRole="button"
-            accessibilityLabel="Switch to log in"
           >
-            <Text
-              style={[
-                styles.modeTabText,
-                { color: !isSignUp ? theme.colors.primary : theme.colors.onSurfaceMuted },
-              ]}
-            >
-              Log In
-            </Text>
-          </Pressable>
-        </View>
+            {isSignUp ? 'Create your diary' : 'Welcome back'}
+          </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+            ]}
+          >
+            {isSignUp
+              ? 'Sign up to keep your memories safe and private forever.'
+              : 'Log in to relive your moments.'}
+          </Text>
 
-        {/* Error Notification Alert */}
-        {localError && (
+          {/* Mode Toggle */}
           <View
             style={[
-              styles.errorBox,
+              styles.modeToggle,
               {
                 backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.danger,
+                borderColor: theme.colors.outline,
                 borderRadius: theme.radii.sm,
+                marginVertical: theme.spacing.lg,
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => {
+                setIsSignUp(true);
+                setLocalError(null);
+              }}
+              style={[
+                styles.modeTab,
+                isSignUp && {
+                  backgroundColor: theme.colors.primary,
+                  borderRadius: theme.radii.sm,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Switch to sign up"
+            >
+              <Text
+                style={[
+                  styles.modeTabText,
+                  {
+                    color: isSignUp
+                      ? theme.colors.onPrimary
+                      : theme.colors.onSurfaceMuted,
+                    fontFamily: theme.fonts.uiSemiBold,
+                  },
+                ]}
+              >
+                Sign Up
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setIsSignUp(false);
+                setLocalError(null);
+              }}
+              style={[
+                styles.modeTab,
+                !isSignUp && {
+                  backgroundColor: theme.colors.primary,
+                  borderRadius: theme.radii.sm,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Switch to log in"
+            >
+              <Text
+                style={[
+                  styles.modeTabText,
+                  {
+                    color: !isSignUp
+                      ? theme.colors.onPrimary
+                      : theme.colors.onSurfaceMuted,
+                    fontFamily: theme.fonts.uiSemiBold,
+                  },
+                ]}
+              >
+                Log In
+              </Text>
+            </Pressable>
+          </View>
+
+          {localError && (
+            <PaperSurface
+              style={{
+                borderColor: theme.colors.danger,
                 padding: theme.spacing.md,
                 marginBottom: theme.spacing.md,
-              },
-            ]}
-          >
-            <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>{localError}</Text>
-          </View>
-        )}
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
+              <Text
+                style={[
+                  styles.errorText,
+                  { color: theme.colors.danger, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                {localError}
+              </Text>
+            </PaperSurface>
+          )}
 
-        {/* Password Form Content */}
-        <View style={styles.formContainer}>
-          <Text
-            style={[
-              styles.label,
-              { color: theme.colors.onSurface, marginBottom: theme.spacing.xs },
-            ]}
-          >
-            Email
-          </Text>
-          <TextInput
-            accessibilityLabel="Enter email address"
-            value={email}
-            onChangeText={setEmail}
-            placeholder="you@example.com"
-            placeholderTextColor={theme.colors.onSurfaceMuted}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                color: theme.colors.onSurface,
-                borderRadius: theme.radii.sm,
-              },
-            ]}
-          />
-
-          <Text
-            style={[
-              styles.label,
-              {
-                color: theme.colors.onSurface,
-                marginTop: theme.spacing.md,
-                marginBottom: theme.spacing.xs,
-              },
-            ]}
-          >
-            Password
-          </Text>
-          <TextInput
-            accessibilityLabel="Enter password"
-            value={password}
-            onChangeText={setPassword}
-            placeholder="••••••••"
-            placeholderTextColor={theme.colors.onSurfaceMuted}
-            secureTextEntry
-            autoCapitalize="none"
-            style={[
-              styles.input,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                color: theme.colors.onSurface,
-                borderRadius: theme.radii.sm,
-              },
-            ]}
-          />
-
-          <View style={{ height: theme.spacing.lg }} />
-          <PrimaryButton
-            title={isSignUp ? 'Sign Up' : 'Log In'}
-            loading={submitting}
-            onPress={handlePasswordAuth}
-            accessibilityLabel={isSignUp ? 'Sign Up' : 'Log In'}
-          />
-
-          {/* Divider */}
-          <View style={styles.dividerRow}>
-            <View style={[styles.dividerLine, { backgroundColor: theme.colors.outline }]} />
-            <Text style={[styles.dividerText, { color: theme.colors.onSurfaceMuted }]}>or</Text>
-            <View style={[styles.dividerLine, { backgroundColor: theme.colors.outline }]} />
-          </View>
-
-          {/* Google Sign In Option */}
-          <Pressable
-            onPress={handleGoogleSignIn}
-            style={[
-              styles.googleButton,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-              },
-            ]}
-            accessibilityLabel="Continue with Google"
-            accessibilityRole="button"
-          >
-            <Ionicons name="logo-google" size={20} color={theme.colors.onSurface} />
-            <Text style={[styles.googleButtonText, { color: theme.colors.onSurface }]}>
-              Continue with Google
+          <View style={styles.formContainer}>
+            <Text
+              style={[
+                styles.label,
+                {
+                  color: theme.colors.onSurface,
+                  marginBottom: theme.spacing.xs,
+                  fontFamily: theme.fonts.uiSemiBold,
+                },
+              ]}
+            >
+              Email
             </Text>
-          </Pressable>
+            <TextInput
+              accessibilityLabel="Enter email address"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="you@example.com"
+              placeholderTextColor={theme.colors.onSurfaceMuted}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  color: theme.colors.onSurface,
+                  borderRadius: theme.radii.sm,
+                  fontFamily: theme.fonts.ui,
+                },
+              ]}
+            />
+
+            <Text
+              style={[
+                styles.label,
+                {
+                  color: theme.colors.onSurface,
+                  marginTop: theme.spacing.md,
+                  marginBottom: theme.spacing.xs,
+                  fontFamily: theme.fonts.uiSemiBold,
+                },
+              ]}
+            >
+              Password
+            </Text>
+            <TextInput
+              accessibilityLabel="Enter password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="••••••••"
+              placeholderTextColor={theme.colors.onSurfaceMuted}
+              secureTextEntry
+              autoCapitalize="none"
+              style={[
+                styles.input,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  color: theme.colors.onSurface,
+                  borderRadius: theme.radii.sm,
+                  fontFamily: theme.fonts.ui,
+                },
+              ]}
+            />
+
+            <View style={{ height: theme.spacing.lg }} />
+            <PrimaryButton
+              title={isSignUp ? 'Sign Up' : 'Log In'}
+              loading={submitting}
+              onPress={handlePasswordAuth}
+              accessibilityLabel={isSignUp ? 'Sign Up' : 'Log In'}
+            />
+
+            <View style={styles.dividerRow}>
+              <View
+                style={[
+                  styles.dividerLine,
+                  { backgroundColor: theme.colors.notebook.notebookBlue },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.dividerText,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+                ]}
+              >
+                OR
+              </Text>
+              <View
+                style={[
+                  styles.dividerLine,
+                  { backgroundColor: theme.colors.notebook.notebookBlue },
+                ]}
+              />
+            </View>
+
+            <Pressable
+              onPress={handleGoogleSignIn}
+              style={({ pressed }) => [
+                styles.googleButton,
+                theme.shadows.paper,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.inkOutline,
+                  borderRadius: theme.radii.sm,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+              accessibilityLabel="Continue with Google"
+              accessibilityRole="button"
+            >
+              <Ionicons name="logo-google" size={18} color={theme.colors.primary} />
+              <Text
+                style={[
+                  styles.googleButtonText,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                ]}
+              >
+                Continue with Google
+              </Text>
+            </Pressable>
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </NotebookBackground>
   );
 }
 
@@ -299,7 +359,7 @@ const styles = StyleSheet.create({
   scrollContainer: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 56,
+    paddingTop: 52,
     paddingBottom: 40,
   },
   content: {
@@ -311,21 +371,23 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     width: 40,
     height: 40,
+    borderWidth: 1,
+    alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
-    fontSize: 28,
-    fontFamily: 'Lora_700Bold',
+    fontSize: 32,
+    lineHeight: 38,
   },
   subtitle: {
     fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 6,
+    marginTop: 4,
     lineHeight: 22,
   },
   modeToggle: {
     flexDirection: 'row',
     padding: 4,
+    borderWidth: 1,
   },
   modeTab: {
     flex: 1,
@@ -334,38 +396,28 @@ const styles = StyleSheet.create({
   },
   modeTabText: {
     fontSize: 14,
-    fontFamily: 'Inter_600SemiBold',
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
   },
   errorText: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
     flex: 1,
   },
   formContainer: {
     width: '100%',
-    marginTop: 8,
+    marginTop: 6,
   },
   label: {
-    fontSize: 14,
-    fontFamily: 'Inter_500Medium',
+    fontSize: 13,
   },
   input: {
     height: 48,
     borderWidth: 1,
     paddingHorizontal: 14,
     fontSize: 15,
-    fontFamily: 'Inter_400Regular',
   },
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: 24,
+    marginVertical: 22,
   },
   dividerLine: {
     flex: 1,
@@ -373,8 +425,7 @@ const styles = StyleSheet.create({
   },
   dividerText: {
     marginHorizontal: 12,
-    fontSize: 13,
-    fontFamily: 'Inter_400Regular',
+    fontSize: 12,
   },
   googleButton: {
     flexDirection: 'row',
@@ -382,10 +433,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     height: 48,
     borderWidth: 1,
-    gap: 12,
+    gap: 10,
   },
   googleButtonText: {
     fontSize: 15,
-    fontFamily: 'Inter_600SemiBold',
   },
 });

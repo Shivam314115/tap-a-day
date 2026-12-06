@@ -26,15 +26,17 @@ export function AppBottomSheet({ visible, onClose, children, style }: AppBottomS
       onRequestClose={onClose}
     >
       <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.backdrop}>
+        <View style={[styles.backdrop, { backgroundColor: theme.colors.backdrop }]}>
           <TouchableWithoutFeedback>
             <View
               style={[
                 styles.sheet,
+                theme.shadows.sheet,
                 {
                   backgroundColor: theme.colors.surface,
                   borderTopLeftRadius: theme.radii.lg,
                   borderTopRightRadius: theme.radii.lg,
+                  borderTopWidth: 1,
                   borderColor: theme.colors.outline,
                   paddingHorizontal: theme.spacing.screenPadding,
                   paddingBottom: theme.spacing.xl,
@@ -47,7 +49,7 @@ export function AppBottomSheet({ visible, onClose, children, style }: AppBottomS
                 style={[
                   styles.handle,
                   {
-                    backgroundColor: theme.colors.outline,
+                    backgroundColor: theme.colors.notebook.marginPink,
                     borderRadius: theme.radii.full,
                   },
                 ]}
@@ -61,10 +63,11 @@ export function AppBottomSheet({ visible, onClose, children, style }: AppBottomS
   );
 }
 
+export const PaperBottomSheet = AppBottomSheet;
+
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.45)',
     justifyContent: 'flex-end',
   },
   sheet: {
@@ -73,7 +76,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   handle: {
-    width: 40,
+    width: 44,
     height: 4,
     alignSelf: 'center',
     marginBottom: 16,

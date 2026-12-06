@@ -60,80 +60,110 @@ export const AddSheet: React.FC<AddSheetProps> = ({
         <Text
           style={[
             styles.title,
-            { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+            {
+              color: theme.colors.onSurface,
+              fontFamily: theme.fonts.handwrittenNeat,
+            },
           ]}
         >
           Capture a Memory
         </Text>
-        <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
+        <Text
+          style={[
+            styles.subtitle,
+            { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+          ]}
+        >
           Choose how you want to capture this day
         </Text>
       </View>
 
       <View style={styles.tileList}>
-        {ACTIVE_TILES.map((tile) => (
-          <Pressable
-            key={tile.id}
-            accessibilityRole="button"
-            accessibilityLabel={`${tile.title}: ${tile.subtitle}`}
-            style={({ pressed }) => [
-              styles.tile,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-                opacity: pressed ? 0.75 : 1,
-              },
-            ]}
-            onPress={() => {
-              onClose();
-              onSelectOption(tile.id);
-            }}
-          >
-            <View
-              style={[
-                styles.iconContainer,
-                { backgroundColor: theme.colors.primary, borderRadius: theme.radii.full },
-              ]}
-            >
-              <Ionicons name={tile.icon} size={22} color={theme.colors.onPrimary} />
-            </View>
-            <View style={styles.tileTextContainer}>
-              <Text
-                style={[
-                  styles.tileTitle,
-                  { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
-                ]}
-              >
-                {tile.title}
-              </Text>
-              <Text
-                style={[
-                  styles.tileSubtitle,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-                ]}
-              >
-                {tile.subtitle}
-              </Text>
-            </View>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={theme.colors.onSurfaceMuted}
-            />
-          </Pressable>
-        ))}
+        {ACTIVE_TILES.map((tile, idx) => {
+          const badgeFill =
+            idx === 0
+              ? theme.colors.primary
+              : idx === 1
+                ? theme.colors.notebook.violet
+                : idx === 2
+                  ? theme.colors.notebook.marginPink
+                  : theme.colors.notebook.softGreen;
+          const badgeIconColor =
+            idx === 0 || idx === 1
+              ? theme.colors.onPrimary
+              : theme.colors.notebook.ink;
 
-        {/* Video and Tag tiles hidden or disabled with clear status and no dead ends */}
+          return (
+            <Pressable
+              key={tile.id}
+              accessibilityRole="button"
+              accessibilityLabel={`${tile.title}: ${tile.subtitle}`}
+              style={({ pressed }) => [
+                styles.tile,
+                theme.shadows.paper,
+                {
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.outline,
+                  borderWidth: 1,
+                  borderRadius: theme.radii.sm,
+                  opacity: pressed ? 0.8 : 1,
+                },
+              ]}
+              onPress={() => {
+                onClose();
+                onSelectOption(tile.id);
+              }}
+            >
+              <View
+                style={[
+                  styles.iconContainer,
+                  {
+                    backgroundColor: badgeFill,
+                    borderRadius: theme.radii.sm,
+                    borderWidth: 1,
+                    borderColor: theme.colors.inkOutline,
+                  },
+                ]}
+              >
+                <Ionicons name={tile.icon} size={20} color={badgeIconColor} />
+              </View>
+              <View style={styles.tileTextContainer}>
+                <Text
+                  style={[
+                    styles.tileTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                  ]}
+                >
+                  {tile.title}
+                </Text>
+                <Text
+                  style={[
+                    styles.tileSubtitle,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  {tile.subtitle}
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={theme.colors.primary}
+              />
+            </Pressable>
+          );
+        })}
+
+        {/* Video disabled with clear status and no dead ends */}
         <View
           style={[
             styles.tile,
             styles.disabledTile,
             {
-              backgroundColor: theme.colors.surface,
+              backgroundColor: theme.colors.surfaceVariant,
               borderColor: theme.colors.outline,
-              borderRadius: theme.radii.md,
-              opacity: 0.45,
+              borderRadius: theme.radii.sm,
+              opacity: 0.6,
             },
           ]}
           accessibilityRole="none"
@@ -143,14 +173,16 @@ export const AddSheet: React.FC<AddSheetProps> = ({
             style={[
               styles.iconContainer,
               {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderRadius: theme.radii.full,
+                backgroundColor: theme.colors.surface,
+                borderRadius: theme.radii.sm,
+                borderWidth: 1,
+                borderColor: theme.colors.outline,
               },
             ]}
           >
             <Ionicons
               name="videocam-outline"
-              size={22}
+              size={20}
               color={theme.colors.onSurfaceMuted}
             />
           </View>
@@ -158,7 +190,7 @@ export const AddSheet: React.FC<AddSheetProps> = ({
             <Text
               style={[
                 styles.tileTitle,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_600SemiBold' },
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiSemiBold },
               ]}
             >
               Video
@@ -166,7 +198,7 @@ export const AddSheet: React.FC<AddSheetProps> = ({
             <Text
               style={[
                 styles.tileSubtitle,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
               ]}
             >
               Coming in V3
@@ -181,15 +213,15 @@ export const AddSheet: React.FC<AddSheetProps> = ({
 const styles = StyleSheet.create({
   header: {
     marginBottom: 16,
-    marginTop: 8,
+    marginTop: 4,
   },
   title: {
-    fontSize: 20,
-    fontWeight: '600',
+    fontSize: 26,
+    lineHeight: 32,
   },
   subtitle: {
     fontSize: 14,
-    marginTop: 4,
+    marginTop: 2,
   },
   tileList: {
     gap: 10,
@@ -216,7 +248,6 @@ const styles = StyleSheet.create({
   },
   tileTitle: {
     fontSize: 16,
-    fontWeight: '600',
   },
   tileSubtitle: {
     fontSize: 13,

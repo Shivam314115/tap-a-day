@@ -57,43 +57,43 @@ export function MapPreview({
       }`}
       style={[
         styles.container,
+        theme.shadows.paper,
         {
-          backgroundColor: theme.colors.surfaceVariant,
+          backgroundColor: theme.colors.surface,
           borderColor: theme.colors.outline,
-          borderRadius: theme.radii.md,
+          borderRadius: theme.radii.sm,
+          borderWidth: 1,
         },
         style,
       ]}
     >
-      {/* Visual map preview header canvas */}
+      {/* Visual map sketch canvas */}
       <View
         style={[
           styles.mapGraphicContainer,
           {
-            backgroundColor: theme.colors.surface,
-            borderTopLeftRadius: theme.radii.md,
-            borderTopRightRadius: theme.radii.md,
-            borderBottomColor: theme.colors.outline,
+            backgroundColor: theme.colors.surfaceVariant,
+            borderBottomColor: theme.colors.notebook.notebookBlue,
+            borderBottomWidth: 1,
           },
         ]}
       >
-        {/* Stylized street lines / grid */}
         <View
-          style={[styles.gridLineH1, { backgroundColor: theme.colors.outline }]}
+          style={[styles.gridLineH1, { backgroundColor: theme.colors.notebook.notebookBlue }]}
         />
         <View
-          style={[styles.gridLineH2, { backgroundColor: theme.colors.outline }]}
+          style={[styles.gridLineH2, { backgroundColor: theme.colors.notebook.notebookBlue }]}
         />
         <View
-          style={[styles.gridLineV1, { backgroundColor: theme.colors.outline }]}
+          style={[styles.gridLineV1, { backgroundColor: theme.colors.notebook.notebookBlue }]}
         />
         <View
-          style={[styles.gridLineV2, { backgroundColor: theme.colors.outline }]}
+          style={[styles.gridLineV2, { backgroundColor: theme.colors.notebook.notebookBlue }]}
         />
         <View
           style={[
             styles.diagonalRoad,
-            { backgroundColor: theme.colors.outline },
+            { backgroundColor: theme.colors.notebook.marginPink },
           ]}
         />
 
@@ -101,21 +101,23 @@ export function MapPreview({
         <View
           style={[
             styles.pinHalo,
+            theme.shadows.paper,
             {
-              backgroundColor: theme.colors.surfaceVariant,
+              backgroundColor: theme.colors.surface,
               borderRadius: theme.radii.full,
               borderColor: theme.colors.primary,
+              borderWidth: 1.5,
             },
           ]}
         >
           <Ionicons
             name="location-sharp"
-            size={22}
+            size={20}
             color={theme.colors.primary}
           />
         </View>
 
-        {/* Coordinates chip */}
+        {/* Coordinates stamp */}
         {hasCoords && (
           <View
             style={[
@@ -123,7 +125,8 @@ export function MapPreview({
               {
                 backgroundColor: theme.colors.surface,
                 borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
+                borderRadius: theme.radii.sm,
+                borderWidth: 1,
               },
             ]}
           >
@@ -132,7 +135,7 @@ export function MapPreview({
                 styles.coordsText,
                 {
                   color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_500Medium',
+                  fontFamily: theme.fonts.uiMedium,
                 },
               ]}
             >
@@ -149,39 +152,27 @@ export function MapPreview({
             numberOfLines={2}
             style={[
               styles.placeTitle,
-              { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+              {
+                color: theme.colors.onSurface,
+                fontFamily: theme.fonts.handwrittenNeat,
+              },
             ]}
           >
             {placeName}
           </Text>
-          {hasCoords ? (
-            <Text
-              style={[
-                styles.placeSubtitle,
-                {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
-                },
-              ]}
-            >
-              Pinned on map
-            </Text>
-          ) : (
-            <Text
-              style={[
-                styles.placeSubtitle,
-                {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
-                },
-              ]}
-            >
-              Saved location
-            </Text>
-          )}
+          <Text
+            style={[
+              styles.placeSubtitle,
+              {
+                color: theme.colors.onSurfaceMuted,
+                fontFamily: theme.fonts.ui,
+              },
+            ]}
+          >
+            {hasCoords ? 'Pinned location stamp' : 'Saved location stamp'}
+          </Text>
         </View>
 
-        {/* Action buttons */}
         <View style={styles.actionsContainer}>
           {hasCoords && (
             <Pressable
@@ -192,9 +183,10 @@ export function MapPreview({
               style={({ pressed }) => [
                 styles.actionButton,
                 {
-                  backgroundColor: theme.colors.surface,
+                  backgroundColor: theme.colors.background,
                   borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.full,
+                  borderRadius: theme.radii.sm,
+                  borderWidth: 1,
                   opacity: pressed ? 0.75 : 1,
                 },
               ]}
@@ -216,9 +208,10 @@ export function MapPreview({
               style={({ pressed }) => [
                 styles.actionButton,
                 {
-                  backgroundColor: theme.colors.surface,
+                  backgroundColor: theme.colors.background,
                   borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.full,
+                  borderRadius: theme.radii.sm,
+                  borderWidth: 1,
                   opacity: pressed ? 0.75 : 1,
                 },
               ]}
@@ -240,9 +233,10 @@ export function MapPreview({
               style={({ pressed }) => [
                 styles.actionButton,
                 {
-                  backgroundColor: theme.colors.surface,
+                  backgroundColor: theme.colors.background,
                   borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.full,
+                  borderRadius: theme.radii.sm,
+                  borderWidth: 1,
                   opacity: pressed ? 0.75 : 1,
                 },
               ]}
@@ -262,88 +256,81 @@ export function MapPreview({
 
 const styles = StyleSheet.create({
   container: {
-    borderWidth: 1,
     overflow: 'hidden',
+    width: '100%',
   },
   mapGraphicContainer: {
-    height: 96,
+    height: 112,
+    width: '100%',
     position: 'relative',
-    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
-    borderBottomWidth: 1,
+    overflow: 'hidden',
   },
   gridLineH1: {
     position: 'absolute',
-    top: 28,
+    top: '32%',
     left: 0,
     right: 0,
     height: 1,
-    opacity: 0.35,
   },
   gridLineH2: {
     position: 'absolute',
-    bottom: 28,
+    top: '68%',
     left: 0,
     right: 0,
     height: 1,
-    opacity: 0.35,
   },
   gridLineV1: {
     position: 'absolute',
-    left: '30%',
+    left: '28%',
     top: 0,
     bottom: 0,
     width: 1,
-    opacity: 0.35,
   },
   gridLineV2: {
     position: 'absolute',
-    right: '30%',
+    left: '72%',
     top: 0,
     bottom: 0,
     width: 1,
-    opacity: 0.35,
   },
   diagonalRoad: {
     position: 'absolute',
-    left: -20,
-    right: -20,
-    top: '45%',
-    height: 6,
-    opacity: 0.25,
-    transform: [{ rotate: '-12deg' }],
+    width: '140%',
+    height: 2,
+    opacity: 0.45,
+    transform: [{ rotate: '-14deg' }],
   },
   pinHalo: {
-    width: 40,
-    height: 40,
+    width: 42,
+    height: 42,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1.5,
   },
   coordsBadge: {
     position: 'absolute',
-    bottom: 6,
+    bottom: 8,
     right: 8,
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderWidth: 1,
+    paddingVertical: 3,
   },
   coordsText: {
-    fontSize: 10,
+    fontSize: 11,
   },
   contentRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    padding: 12,
-    gap: 8,
+    padding: 14,
+    gap: 12,
   },
   textContainer: {
     flex: 1,
   },
   placeTitle: {
-    fontSize: 15,
+    fontSize: 19,
+    lineHeight: 24,
   },
   placeSubtitle: {
     fontSize: 12,
@@ -355,10 +342,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   actionButton: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
 });

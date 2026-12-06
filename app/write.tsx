@@ -14,8 +14,18 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { useTheme, MoodType } from '@/src/theme';
-import { MoodChip } from '@/src/components';
+import {
+  useTheme,
+  useJournalFont,
+  MoodType,
+  NOTEBOOK_LINE_HEIGHT,
+} from '@/src/theme';
+import {
+  MoodChip,
+  NotebookBackground,
+  PaperNote,
+  HandDrawnHighlight,
+} from '@/src/components';
 import { draftRepository } from '@/src/features/drafts/draftRepository';
 import {
   localMemoryRepository,
@@ -48,6 +58,7 @@ export default function WriteScreen({
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string; prompt?: string }>();
   const { user } = useAuthStore();
+  const journalFont = useJournalFont();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
   const initialPrompt = params.prompt || null;
@@ -60,6 +71,7 @@ export default function WriteScreen({
   const [promptBanner, setPromptBanner] = useState<string | null>(initialPrompt);
   const [draftStatus, setDraftStatus] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isPenTrayOpen, setIsPenTrayOpen] = useState(true);
   const [selection, setSelection] = useState<{ start: number; end: number }>({
     start: 0,
     end: 0,
@@ -86,7 +98,6 @@ export default function WriteScreen({
 
     async function restoreExistingData() {
       try {
-        // 1. Check for draft first (draft has most recent uncommitted edits)
         const draft = await draftRepository.getDraftByDate(selectedDate);
         if (draft && isMounted) {
           if (draft.title) setTitle(draft.title);
@@ -98,7 +109,6 @@ export default function WriteScreen({
           return;
         }
 
-        // 2. If no draft, check for existing saved memory
         const memory = await localMemoryRepository.getMemoryByDate(selectedDate);
         if (memory && isMounted) {
           if (memory.title) setTitle(memory.title);
@@ -126,7 +136,7 @@ export default function WriteScreen({
     };
   }, [selectedDate]);
 
-  // Autosave draft on content change (debounced in production, immediate in tests)
+  // Autosave draft on content change
   const triggerAutosave = useCallback(() => {
     if (isInitialLoadRef.current || isLocked) return;
 
@@ -138,7 +148,6 @@ export default function WriteScreen({
     const executeSave = async () => {
       if (!isMountedRef.current) return;
 
-      // Don't save empty drafts
       if (!title.trim() && !textContent.trim() && !selectedMood && !isHighlight) {
         return;
       }
@@ -177,14 +186,10 @@ export default function WriteScreen({
     };
   }, [triggerAutosave]);
 
-  // Rich text formatting actions
-  const applyFormatting = (prefix: string, suffix = '') => {
+  const applyListOrQuote = (prefix: string) => {
     const { start, end } = selection;
     const selectedText = textContent.substring(start, end);
-
-    const replacement = selectedText
-      ? `${prefix}${selectedText}${suffix}`
-      : `${prefix}${suffix}`;
+    const replacement = selectedText ? `${prefix}${selectedText}` : prefix;
 
     const newText =
       textContent.substring(0, start) +
@@ -193,7 +198,6 @@ export default function WriteScreen({
 
     setTextContent(newText);
 
-    // Reposition cursor
     const newCursor = start + prefix.length + selectedText.length;
     bodyInputRef.current?.setNativeProps({
       selection: { start: newCursor, end: newCursor },
@@ -220,7 +224,6 @@ export default function WriteScreen({
     setIsSaving(true);
 
     try {
-      // 1. Check if memory already exists for this date
       const existingMem = await localMemoryRepository.getMemoryByDate(selectedDate);
       const memoryId = existingMem?.id || crypto.generateUUID();
       const now = new Date().toISOString();
@@ -240,10 +243,8 @@ export default function WriteScreen({
         updated_at: now,
       };
 
-      // Save to local memory table
       await localMemoryRepository.saveMemory(memoryRecord);
 
-      // Enqueue memory sync
       await syncQueueRepository.enqueue({
         entity_type: 'memory',
         entity_id: memoryId,
@@ -251,7 +252,6 @@ export default function WriteScreen({
         payload: JSON.stringify(memoryRecord),
       });
 
-      // 2. Save text item if body text provided
       if (textContent.trim()) {
         const existingItems = existingMem
           ? await localMemoryRepository.getItemsByMemoryId(existingMem.id)
@@ -284,13 +284,8 @@ export default function WriteScreen({
         });
       }
 
-      // 3. Clear local draft (persisted now)
       await draftRepository.deleteDraft(selectedDate);
-
-      // 4. Trigger background sync immediately
       void syncWorker.triggerSync();
-
-      // 5. Navigate back to Home or previous screen
       router.back();
     } catch {
       Alert.alert('Save Error', 'Failed to save memory. Please try again.');
@@ -310,7 +305,15 @@ export default function WriteScreen({
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         {/* Top Navigation Bar */}
-        <View style={[styles.topBar, { borderBottomColor: theme.colors.outline }]}>
+        <View
+          style={[
+            styles.topBar,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.outline,
+            },
+          ]}
+        >
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Cancel and go back"
@@ -324,7 +327,10 @@ export default function WriteScreen({
             <Text
               style={[
                 styles.dateTitle,
-                { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
+                {
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.handwrittenNeat,
+                },
               ]}
               numberOfLines={1}
             >
@@ -334,7 +340,7 @@ export default function WriteScreen({
               <Text
                 style={[
                   styles.draftStatusText,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                 ]}
               >
                 {draftStatus}
@@ -342,43 +348,68 @@ export default function WriteScreen({
             )}
           </View>
 
-          {isLocked ? (
-            <View style={styles.lockedBadge}>
-              <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
-              <Text
-                style={[
-                  styles.lockedBadgeText,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_500Medium' },
+          <View style={styles.topRightActions}>
+            {!isLocked && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isHighlight ? 'Memory highlighted' : 'Mark as highlight'
+                }
+                onPress={() => setIsHighlight(!isHighlight)}
+                style={styles.highlightIconBtn}
+              >
+                {isHighlight ? (
+                  <HandDrawnHighlight label="Starred" size="sm" />
+                ) : (
+                  <Ionicons
+                    name="star-outline"
+                    size={22}
+                    color={theme.colors.onSurfaceMuted}
+                  />
+                )}
+              </Pressable>
+            )}
+
+            {isLocked ? (
+              <View style={styles.lockedBadge}>
+                <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
+                <Text
+                  style={[
+                    styles.lockedBadgeText,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+                  ]}
+                >
+                  Locked
+                </Text>
+              </View>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Save memory"
+                onPress={handleSave}
+                disabled={isSaving}
+                style={({ pressed }) => [
+                  styles.saveButton,
+                  theme.shadows.paper,
+                  {
+                    backgroundColor: theme.colors.primary,
+                    borderColor: theme.colors.inkOutline,
+                    borderRadius: theme.radii.sm,
+                    opacity: pressed || isSaving ? 0.75 : 1,
+                  },
                 ]}
               >
-                Locked
-              </Text>
-            </View>
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save memory"
-              onPress={handleSave}
-              disabled={isSaving}
-              style={({ pressed }) => [
-                styles.saveButton,
-                {
-                  backgroundColor: theme.colors.primary,
-                  borderRadius: theme.radii.full,
-                  opacity: pressed || isSaving ? 0.75 : 1,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.saveButtonText,
-                  { color: theme.colors.onPrimary, fontFamily: 'Inter_600SemiBold' },
-                ]}
-              >
-                Save
-              </Text>
-            </Pressable>
-          )}
+                <Text
+                  style={[
+                    styles.saveButtonText,
+                    { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  Save
+                </Text>
+              </Pressable>
+            )}
+          </View>
         </View>
 
         {isLocked && (
@@ -396,7 +427,7 @@ export default function WriteScreen({
             <Text
               style={[
                 styles.lockedBannerText,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
               ]}
             >
               Memories older than 30 days are locked and read-only.
@@ -404,246 +435,309 @@ export default function WriteScreen({
           </View>
         )}
 
+        {/* The Scrollable Notebook Page itself */}
         <ScrollView
-          contentContainerStyle={styles.scrollContent}
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollOuterContent}
           keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         >
-          {/* Daily Prompt Banner if present */}
-          {promptBanner && (
-            <View
-              style={[
-                styles.promptBanner,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.md,
-                },
-              ]}
-            >
-              <View style={styles.promptBannerHeader}>
-                <Ionicons
-                  name="sparkles"
-                  size={14}
-                  color={theme.colors.primary}
-                />
-                <Text
-                  style={[
-                    styles.promptBannerTitle,
-                    { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
-                  ]}
-                >
-                  Prompt
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Dismiss prompt banner"
-                  onPress={() => setPromptBanner(null)}
-                  style={styles.dismissPromptButton}
-                >
-                  <Ionicons
-                    name="close"
-                    size={14}
-                    color={theme.colors.onSurfaceMuted}
-                  />
-                </Pressable>
-              </View>
-              <Text
-                style={[
-                  styles.promptBannerText,
-                  { color: theme.colors.onSurface, fontFamily: 'Lora_400Regular' },
-                ]}
-              >
-                &ldquo;{promptBanner}&rdquo;
-              </Text>
-            </View>
-          )}
+          <NotebookBackground
+            variant="fullNotebook"
+            marginLeft={34}
+            style={styles.notebookPage}
+          >
+            <View style={styles.pageContent}>
+              {/* Clean Sticky Note (no sparkle, no "Prompt" heading) */}
+              {promptBanner && (
+                <PaperNote withTape accentEdge="pink" style={styles.promptBannerWrapper}>
+                  <View style={styles.promptBannerRow}>
+                    <Text
+                      style={[
+                        styles.promptBannerText,
+                        {
+                          color: theme.colors.onSurface,
+                          fontFamily: theme.fonts.handwritten,
+                        },
+                      ]}
+                    >
+                      &ldquo;{promptBanner}&rdquo;
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Dismiss prompt banner"
+                      onPress={() => setPromptBanner(null)}
+                      style={styles.dismissPromptButton}
+                    >
+                      <Ionicons
+                        name="close"
+                        size={16}
+                        color={theme.colors.onSurfaceMuted}
+                      />
+                    </Pressable>
+                  </View>
+                </PaperNote>
+              )}
 
-          {/* Mood Selector (8 moods) */}
-          <View style={styles.section}>
-            <Text
-              style={[
-                styles.sectionLabel,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_600SemiBold' },
-              ]}
-            >
-              HOW DID TODAY FEEL?
-            </Text>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.moodScroll}
-            >
-              {MOODS.map((mood) => (
-                <MoodChip
-                  key={mood}
-                  mood={mood}
-                  isSelected={selectedMood === mood}
-                  onPress={() =>
-                    !isLocked && setSelectedMood(selectedMood === mood ? null : mood)
-                  }
-                  style={styles.moodChipSpacing}
-                />
-              ))}
-            </ScrollView>
-          </View>
+              {/* Pen Selection Tool & Ink Color Tray (replaces Bold/Italic/Heading) */}
+              {!isLocked && (
+                <View style={styles.penBarContainer}>
+                  <View style={styles.penBarHeaderRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Toggle pen selection tool"
+                      onPress={() => setIsPenTrayOpen(!isPenTrayOpen)}
+                      style={({ pressed }) => [
+                        styles.penToolToggle,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.full,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name="pencil"
+                        size={14}
+                        color={journalFont.inkColor}
+                      />
+                      <Text
+                        style={[
+                          styles.penToolLabel,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                        ]}
+                      >
+                        Pen · {journalFont.penTip.label}
+                      </Text>
+                      <View
+                        style={[
+                          styles.activeInkPreviewDot,
+                          {
+                            backgroundColor: journalFont.inkColor,
+                            borderColor: theme.colors.inkOutline,
+                            borderRadius: theme.radii.full,
+                          },
+                        ]}
+                      />
+                    </Pressable>
 
-          {/* Highlight and Date controls */}
-          <View style={styles.controlRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                isHighlight ? 'Memory highlighted' : 'Mark as highlight'
-              }
-              onPress={() => !isLocked && setIsHighlight(!isHighlight)}
-              style={({ pressed }) => [
-                styles.highlightPill,
-                {
-                  backgroundColor: isHighlight
-                    ? theme.colors.primary
-                    : theme.colors.surfaceVariant,
-                  borderColor: isHighlight
-                    ? theme.colors.primary
-                    : theme.colors.outline,
-                  borderRadius: theme.radii.full,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-            >
-              <Ionicons
-                name={isHighlight ? 'star' : 'star-outline'}
-                size={16}
-                color={
-                  isHighlight ? theme.colors.onPrimary : theme.colors.onSurfaceMuted
-                }
-              />
-              <Text
+                    <View style={styles.listQuoteGroup}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Format bullet list"
+                        onPress={() => applyListOrQuote('- ')}
+                        style={[
+                          styles.miniToolBtn,
+                          {
+                            backgroundColor: theme.colors.surface,
+                            borderColor: theme.colors.outline,
+                            borderRadius: theme.radii.sm,
+                          },
+                        ]}
+                      >
+                        <Ionicons name="list" size={16} color={theme.colors.onSurface} />
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Format quote"
+                        onPress={() => applyListOrQuote('> ')}
+                        style={[
+                          styles.miniToolBtn,
+                          {
+                            backgroundColor: theme.colors.surface,
+                            borderColor: theme.colors.outline,
+                            borderRadius: theme.radii.sm,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name="chatbox-ellipses-outline"
+                          size={15}
+                          color={theme.colors.onSurface}
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  {isPenTrayOpen && (
+                    <View
+                      style={[
+                        styles.penTray,
+                        theme.shadows.paper,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                        },
+                      ]}
+                    >
+                      {/* Pen Tips */}
+                      <View style={styles.penTipsRow}>
+                        {journalFont.penTipOptions.map((tip) => {
+                          const isSelected = journalFont.penTipId === tip.id;
+                          return (
+                            <Pressable
+                              key={tip.id}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Select ${tip.label} pen`}
+                              accessibilityState={{ selected: isSelected }}
+                              onPress={() => void journalFont.setPenTip(tip.id)}
+                              style={[
+                                styles.penTipPill,
+                                {
+                                  backgroundColor: isSelected
+                                    ? theme.colors.primary
+                                    : theme.colors.background,
+                                  borderColor: isSelected
+                                    ? theme.colors.inkOutline
+                                    : theme.colors.outline,
+                                  borderRadius: theme.radii.full,
+                                },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.penTipText,
+                                  {
+                                    color: isSelected
+                                      ? theme.colors.onPrimary
+                                      : theme.colors.onSurface,
+                                    fontFamily: theme.fonts.uiMedium,
+                                  },
+                                ]}
+                              >
+                                {tip.label}
+                              </Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+
+                      {/* Ink Color Swatches */}
+                      <View style={styles.inkColorsRow}>
+                        {journalFont.inkColorOptions.map((colorOpt) => {
+                          const swatchHex =
+                            theme.colors.notebook.inkColors[colorOpt.id];
+                          const isSelected = journalFont.inkColorId === colorOpt.id;
+                          return (
+                            <Pressable
+                              key={colorOpt.id}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Select ink color ${colorOpt.label}`}
+                              accessibilityState={{ selected: isSelected }}
+                              onPress={() => void journalFont.setInkColor(colorOpt.id)}
+                              style={[
+                                styles.inkSwatchOuter,
+                                {
+                                  borderColor: isSelected
+                                    ? theme.colors.primary
+                                    : theme.colors.outline,
+                                  borderWidth: isSelected ? 2 : 1,
+                                  borderRadius: theme.radii.full,
+                                },
+                              ]}
+                            >
+                              <View
+                                style={[
+                                  styles.inkSwatchInner,
+                                  {
+                                    backgroundColor: swatchHex,
+                                    borderRadius: theme.radii.full,
+                                  },
+                                ]}
+                              />
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </View>
+                  )}
+                </View>
+              )}
+
+              {/* Title Input aligned to ruled lines */}
+              <TextInput
                 style={[
-                  styles.highlightText,
+                  styles.titleInput,
                   {
-                    color: isHighlight
-                      ? theme.colors.onPrimary
-                      : theme.colors.onSurface,
-                    fontFamily: 'Inter_600SemiBold',
+                    color: journalFont.inkColor,
+                    fontFamily: journalFont.fontFamily,
+                    borderBottomColor: theme.colors.notebook.notebookBlue,
                   },
                 ]}
-              >
-                Highlight
-              </Text>
-            </Pressable>
-          </View>
+                placeholder="Title (optional)"
+                placeholderTextColor={theme.colors.onSurfaceMuted}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={100}
+                returnKeyType="next"
+                editable={!isLocked}
+              />
 
-          {/* Title Input */}
-          <TextInput
-            style={[
-              styles.titleInput,
-              {
-                color: theme.colors.onSurface,
-                fontFamily: 'Lora_600SemiBold',
-                borderBottomColor: theme.colors.outline,
-              },
-            ]}
-            placeholder="Title (optional)"
-            placeholderTextColor={theme.colors.onSurfaceMuted}
-            value={title}
-            onChangeText={setTitle}
-            maxLength={100}
-            returnKeyType="next"
-            editable={!isLocked}
-          />
+              {/* Multiline Body Editor aligned strictly to 28dp horizontal lines */}
+              <TextInput
+                ref={bodyInputRef}
+                style={[
+                  styles.bodyInput,
+                  {
+                    color: journalFont.inkColor,
+                    fontFamily: journalFont.fontFamily,
+                    fontSize: journalFont.fontSize,
+                    lineHeight: NOTEBOOK_LINE_HEIGHT,
+                    letterSpacing: journalFont.penTip.letterSpacing,
+                  },
+                ]}
+                placeholder="What happened today? Write your memories, reflections, or moments worth holding onto..."
+                placeholderTextColor={theme.colors.onSurfaceMuted}
+                value={textContent}
+                onChangeText={setTextContent}
+                onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
+                multiline
+                scrollEnabled={false}
+                textAlignVertical="top"
+                editable={!isLocked}
+              />
 
-          {/* Rich Text Toolbar */}
-          {!isLocked && (
-            <View
-              style={[
-                styles.toolbar,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Format bold"
-                onPress={() => applyFormatting('**', '**')}
-                style={styles.toolButton}
+              {/* Mood Selection positioned cleanly at the foot of the notebook page */}
+              <View
+                style={[
+                  styles.moodFooterSection,
+                  { borderTopColor: theme.colors.notebook.notebookBlue },
+                ]}
               >
                 <Text
                   style={[
-                    styles.toolButtonText,
-                    styles.boldText,
-                    { color: theme.colors.onSurface },
+                    styles.moodQuestionText,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: theme.fonts.handwrittenNeat,
+                    },
                   ]}
                 >
-                  B
+                  How do you feel today?
                 </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Format heading"
-                onPress={() => applyFormatting('## ')}
-                style={styles.toolButton}
-              >
-                <Text
-                  style={[
-                    styles.toolButtonText,
-                    styles.headingText,
-                    { color: theme.colors.onSurface },
-                  ]}
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.moodScroll}
                 >
-                  H
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Format bullet list"
-                onPress={() => applyFormatting('- ')}
-                style={styles.toolButton}
-              >
-                <Ionicons
-                  name="list"
-                  size={16}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Format quote"
-                onPress={() => applyFormatting('> ')}
-                style={styles.toolButton}
-              >
-                <Ionicons
-                  name="chatbox-ellipses-outline"
-                  size={16}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
+                  {MOODS.map((mood) => (
+                    <MoodChip
+                      key={mood}
+                      mood={mood}
+                      isSelected={selectedMood === mood}
+                      onPress={() =>
+                        !isLocked && setSelectedMood(selectedMood === mood ? null : mood)
+                      }
+                      style={styles.moodChipSpacing}
+                    />
+                  ))}
+                </ScrollView>
+              </View>
             </View>
-          )}
-
-          {/* Multiline Body Editor */}
-          <TextInput
-            ref={bodyInputRef}
-            style={[
-              styles.bodyInput,
-              {
-                color: theme.colors.onSurface,
-                fontFamily: 'Lora_400Regular',
-              },
-            ]}
-            placeholder="What happened today? Write your memories, reflections, or moments worth holding onto..."
-            placeholderTextColor={theme.colors.onSurfaceMuted}
-            value={textContent}
-            onChangeText={setTextContent}
-            onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
-            multiline
-            textAlignVertical="top"
-            editable={!isLocked}
-          />
+          </NotebookBackground>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -661,29 +755,57 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     borderBottomWidth: 1,
   },
   navButton: {
+    padding: 8,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topBarCenter: {
+    flex: 1,
+    alignItems: 'center',
+    marginHorizontal: 6,
+  },
+  dateTitle: {
+    fontSize: 17,
+    lineHeight: 22,
+  },
+  draftStatusText: {
+    fontSize: 11,
+    marginTop: 1,
+  },
+  topRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  highlightIconBtn: {
     padding: 6,
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   lockedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 6,
   },
   lockedBadgeText: {
-    fontSize: 14,
+    fontSize: 13,
   },
   lockedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     marginHorizontal: 16,
-    marginTop: 12,
+    marginVertical: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderWidth: 1,
@@ -692,64 +814,147 @@ const styles = StyleSheet.create({
     fontSize: 13,
     flex: 1,
   },
-  topBarCenter: {
-    flex: 1,
-    alignItems: 'center',
-    marginHorizontal: 8,
-  },
-  dateTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  draftStatusText: {
-    fontSize: 11,
-    marginTop: 2,
-  },
   saveButton: {
     paddingVertical: 8,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    minHeight: 40,
   },
   saveButtonText: {
     fontSize: 14,
-    fontWeight: '600',
   },
-  scrollContent: {
-    padding: 18,
-    paddingBottom: 40,
+  scrollView: {
+    flex: 1,
   },
-  promptBanner: {
-    padding: 12,
-    borderWidth: 1,
-    marginBottom: 16,
+  scrollOuterContent: {
+    flexGrow: 1,
   },
-  promptBannerHeader: {
+  notebookPage: {
+    flexGrow: 1,
+  },
+  pageContent: {
+    paddingLeft: 46, // Past vertical pink margin line
+    paddingRight: 18,
+    paddingTop: 22,
+    paddingBottom: 48,
+    flexGrow: 1,
+  },
+  promptBannerWrapper: {
+    marginBottom: 18,
+  },
+  promptBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  promptBannerText: {
+    flex: 1,
+    fontSize: 18,
+    lineHeight: 26,
+  },
+  dismissPromptButton: {
+    padding: 4,
+  },
+  penBarContainer: {
+    marginBottom: 12,
+    gap: 8,
+  },
+  penBarHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  penToolToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginBottom: 4,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    minHeight: 34,
   },
-  promptBannerTitle: {
+  penToolLabel: {
     fontSize: 12,
-    fontWeight: '600',
-    flex: 1,
   },
-  dismissPromptButton: {
-    padding: 2,
+  activeInkPreviewDot: {
+    width: 10,
+    height: 10,
+    borderWidth: 0.75,
   },
-  promptBannerText: {
-    fontSize: 14,
-    fontStyle: 'italic',
-    lineHeight: 20,
+  listQuoteGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  section: {
-    marginBottom: 16,
+  miniToolBtn: {
+    width: 34,
+    height: 34,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  sectionLabel: {
-    fontSize: 11,
-    letterSpacing: 0.8,
-    marginBottom: 10,
+  penTray: {
+    padding: 10,
+    borderWidth: 1,
+    gap: 10,
+  },
+  penTipsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  penTipPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderWidth: 1,
+  },
+  penTipText: {
+    fontSize: 12,
+  },
+  inkColorsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  inkSwatchOuter: {
+    width: 30,
+    height: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 3,
+  },
+  inkSwatchInner: {
+    width: '100%',
+    height: '100%',
+  },
+  titleInput: {
+    fontSize: 22,
+    lineHeight: NOTEBOOK_LINE_HEIGHT,
+    height: NOTEBOOK_LINE_HEIGHT * 2,
+    paddingTop: 0,
+    paddingBottom: 0,
+    borderBottomWidth: 1,
+    includeFontPadding: false,
+  },
+  bodyInput: {
+    minHeight: NOTEBOOK_LINE_HEIGHT * 8, // 224dp = 8 ruled lines
+    paddingTop: 2,
+    paddingBottom: 0,
+    marginTop: 0,
+    includeFontPadding: false,
+  },
+  moodFooterSection: {
+    marginTop: 28,
+    paddingTop: 14,
+    borderTopWidth: 1,
+  },
+  moodQuestionText: {
+    fontSize: 20,
+    lineHeight: 28,
+    marginBottom: 8,
   },
   moodScroll: {
     flexDirection: 'row',
@@ -757,60 +962,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   moodChipSpacing: {
-    marginRight: 8,
-  },
-  controlRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-    gap: 10,
-  },
-  highlightPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 14,
-    borderWidth: 1,
-  },
-  highlightText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  titleInput: {
-    fontSize: 20,
-    fontWeight: '600',
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    marginBottom: 14,
-  },
-  toolbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderWidth: 1,
-    marginBottom: 14,
-    gap: 6,
-  },
-  toolButton: {
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  toolButtonText: {
-    fontSize: 16,
-  },
-  boldText: {
-    fontWeight: 'bold',
-  },
-  headingText: {
-    fontWeight: '600',
-  },
-  bodyInput: {
-    fontSize: 16,
-    lineHeight: 24,
-    minHeight: 220,
+    marginRight: 6,
   },
 });

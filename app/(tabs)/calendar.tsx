@@ -25,9 +25,14 @@ import {
   setMonth,
 } from 'date-fns';
 import { useTheme, MoodType } from '@/src/theme';
-import { CalendarDayCell } from '@/src/components/CalendarDayCell';
-import { MoodBadge } from '@/src/components/MoodBadge';
-import { YearHeatmap } from '@/src/components/YearHeatmap';
+import {
+  CalendarDayCell,
+  MoodBadge,
+  YearHeatmap,
+  NotebookBackground,
+  PaperNote,
+  HandDrawnHighlight,
+} from '@/src/components';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -63,7 +68,7 @@ export default function CalendarScreen() {
   const [viewMode, setViewMode] = useState<'month' | 'year'>('month');
   const [yearCounts, setYearCounts] = useState<Record<string, number>>({});
 
-  // Month & Year Picker Modal state (T8.3)
+  // Month & Year Picker Modal state
   const [isPickerOpen, setIsPickerOpen] = useState<boolean>(false);
   const [pickerYear, setPickerYear] = useState<number>(new Date().getFullYear());
 
@@ -87,7 +92,6 @@ export default function CalendarScreen() {
     }, [loadCalendarData]),
   );
 
-  // Index memories by YYYY-MM-DD for O(1) cell lookup
   const memoriesByDate = useMemo(() => {
     const map = new Map<string, LocalMemory>();
     for (const mem of memories) {
@@ -100,7 +104,6 @@ export default function CalendarScreen() {
     return memoriesByDate.get(selectedDate);
   }, [memoriesByDate, selectedDate]);
 
-  // Navigation handlers
   const handlePrevMonth = () => {
     setCurrentMonth((prev) => subMonths(prev, 1));
   };
@@ -151,9 +154,8 @@ export default function CalendarScreen() {
     });
   };
 
-  // Calendar grid calculations
   const monthStart = startOfMonth(currentMonth);
-  const startDayOffset = getDay(monthStart); // 0 (Sun) to 6 (Sat)
+  const startDayOffset = getDay(monthStart);
   const totalDaysInMonth = getDaysInMonth(currentMonth);
 
   const formattedMonthTitle = format(currentMonth, 'MMMM yyyy');
@@ -174,702 +176,713 @@ export default function CalendarScreen() {
   }, [selectedDate]);
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Top Header */}
-        <View style={styles.topHeader}>
-          <Text
-            style={[
-              styles.screenTitle,
-              { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-            ]}
-          >
-            Calendar
-          </Text>
-
-          {viewMode !== 'year' && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Jump to today"
-              onPress={handleJumpToToday}
-              style={({ pressed }) => [
-                styles.todayButton,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.full,
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}
-            >
-              <Ionicons
-                name="today-outline"
-                size={16}
-                color={theme.colors.primary}
-                style={styles.todayIcon}
-              />
-              <Text
-                style={[
-                  styles.todayButtonText,
-                  { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
-                ]}
-              >
-                Today
-              </Text>
-            </Pressable>
-          )}
-        </View>
-
-        {/* View Mode Toggle: Month vs Year */}
-        <View style={styles.viewToggleRow}>
-          <View
-            style={[
-              styles.viewToggleContainer,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-              },
-            ]}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Switch to Month view"
-              onPress={() => setViewMode('month')}
-              style={[
-                styles.viewToggleButton,
-                viewMode === 'month' && {
-                  backgroundColor: theme.colors.primary,
-                  borderRadius: theme.radii.full,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.viewToggleText,
-                  {
-                    color:
-                      viewMode === 'month'
-                        ? theme.colors.onPrimary
-                        : theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_600SemiBold',
-                  },
-                ]}
-              >
-                Month
-              </Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Switch to Year view"
-              onPress={() => setViewMode('year')}
-              style={[
-                styles.viewToggleButton,
-                viewMode === 'year' && {
-                  backgroundColor: theme.colors.primary,
-                  borderRadius: theme.radii.full,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.viewToggleText,
-                  {
-                    color:
-                      viewMode === 'year'
-                        ? theme.colors.onPrimary
-                        : theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_600SemiBold',
-                  },
-                ]}
-              >
-                Year
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        {viewMode === 'year' ? (
-          <YearHeatmap
-            year={currentMonth.getFullYear()}
-            itemCountsByDate={yearCounts}
-            onSelectDate={(date) => {
-              setSelectedDate(date);
-              router.push({
-                pathname: '/day/[date]',
-                params: { date },
-              });
-            }}
-            onSelectMonth={(monthIdx) => {
-              const updated = setMonth(currentMonth, monthIdx);
-              setCurrentMonth(updated);
-              setViewMode('month');
-            }}
-            onChangeYear={(newYear) => {
-              const updated = setYear(currentMonth, newYear);
-              setCurrentMonth(updated);
-            }}
-          />
-        ) : (
-          <>
-            {/* Month Navigation & Title */}
-            <View style={styles.monthNavRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Previous month"
-            onPress={handlePrevMonth}
-            style={({ pressed }) => [
-              styles.navIconButton,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-                opacity: pressed ? 0.6 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              name="chevron-back"
-              size={20}
-              color={theme.colors.onSurface}
-            />
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Select month and year"
-            onPress={handleOpenPicker}
-            style={({ pressed }) => [
-              styles.monthTitleButton,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
+    <NotebookBackground variant="subtlePaper">
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Top Header */}
+          <View style={styles.topHeader}>
             <Text
               style={[
-                styles.monthTitleText,
-                { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+                styles.screenTitle,
+                {
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.handwrittenNeat,
+                },
               ]}
             >
-              {formattedMonthTitle}
+              Calendar
             </Text>
-            <Ionicons
-              name="chevron-down"
-              size={16}
-              color={theme.colors.onSurfaceMuted}
-              style={styles.chevronIcon}
-            />
-          </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next month"
-            onPress={handleNextMonth}
-            style={({ pressed }) => [
-              styles.navIconButton,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-                opacity: pressed ? 0.6 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={theme.colors.onSurface}
-            />
-          </Pressable>
-        </View>
-
-        {/* Weekdays Header */}
-        <View style={styles.weekdayRow}>
-          {WEEKDAYS.map((day) => (
-            <View key={day} style={styles.weekdayCell}>
-              <Text
-                style={[
-                  styles.weekdayText,
+            {viewMode !== 'year' && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Jump to today"
+                onPress={handleJumpToToday}
+                style={({ pressed }) => [
+                  styles.todayButton,
                   {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_500Medium',
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.primary,
+                    borderWidth: 1,
+                    borderRadius: theme.radii.full,
+                    opacity: pressed ? 0.7 : 1,
                   },
                 ]}
               >
-                {day}
-              </Text>
-            </View>
-          ))}
-        </View>
-
-        {/* Month Grid */}
-        <View
-          style={[
-            styles.calendarCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          {isLoading && memories.length === 0 ? (
-            <View style={styles.loadingBox}>
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-            </View>
-          ) : (
-            <View style={styles.grid}>
-              {/* Blank offset cells */}
-              {Array.from({ length: startDayOffset }).map((_, index) => (
-                <View
-                  key={`blank-${index}`}
-                  style={[
-                    styles.gridCellWrapper,
-                    { minHeight: theme.spacing.minTouchTarget },
-                  ]}
+                <Ionicons
+                  name="today-outline"
+                  size={15}
+                  color={theme.colors.primary}
+                  style={styles.todayIcon}
                 />
-              ))}
-
-              {/* Day cells */}
-              {Array.from({ length: totalDaysInMonth }).map((_, index) => {
-                const dayNum = index + 1;
-                const dayDate = setYear(
-                  setMonth(new Date(currentMonth), currentMonth.getMonth()),
-                  currentMonth.getFullYear(),
-                );
-                dayDate.setDate(dayNum);
-
-                const dateStr = format(dayDate, 'yyyy-MM-dd');
-                const mem = memoriesByDate.get(dateStr);
-                const dayIsToday = isToday(dayDate);
-                const dayIsFuture = isFuture(dayDate);
-                const dayIsSelected = selectedDate === dateStr;
-
-                return (
-                  <View key={dateStr} style={styles.gridCellWrapper}>
-                    <CalendarDayCell
-                      dayNumber={dayNum}
-                      dateString={dateStr}
-                      mood={(mem?.mood as MoodType) || undefined}
-                      hasMemory={Boolean(mem)}
-                      isHighlight={Boolean(mem?.is_highlight)}
-                      isToday={dayIsToday}
-                      isFuture={dayIsFuture}
-                      isSelected={dayIsSelected}
-                      onPress={() => handleDayPress(dateStr)}
-                    />
-                  </View>
-                );
-              })}
-            </View>
-          )}
-        </View>
-
-        {/* Selected Day Preview Card */}
-        <View
-          style={[
-            styles.selectedDayCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <View style={styles.selectedDayHeader}>
-            <View style={styles.selectedDayTitleCol}>
-              <Text
-                style={[
-                  styles.selectedDayDate,
-                  { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                ]}
-              >
-                {formattedSelectedDate}
-              </Text>
-            </View>
-
-            {selectedMemory?.mood && (
-              <MoodBadge mood={selectedMemory.mood as MoodType} size="sm" />
+                <Text
+                  style={[
+                    styles.todayButtonText,
+                    { color: theme.colors.primary, fontFamily: theme.fonts.uiSemiBold },
+                  ]}
+                >
+                  Today
+                </Text>
+              </Pressable>
             )}
           </View>
 
-          {selectedMemory ? (
-            <View style={styles.memoryDetails}>
-              {selectedMemory.title && (
+          {/* View Mode Toggle: Month vs Year */}
+          <View style={styles.viewToggleRow}>
+            <View
+              style={[
+                styles.viewToggleContainer,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  borderWidth: 1,
+                  borderRadius: theme.radii.sm,
+                },
+              ]}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Switch to Month view"
+                onPress={() => setViewMode('month')}
+                style={[
+                  styles.viewToggleButton,
+                  viewMode === 'month' && {
+                    backgroundColor: theme.colors.primary,
+                    borderRadius: theme.radii.sm,
+                  },
+                ]}
+              >
                 <Text
                   style={[
-                    styles.memoryTitleText,
-                    { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+                    styles.viewToggleText,
+                    {
+                      color:
+                        viewMode === 'month'
+                          ? theme.colors.onPrimary
+                          : theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiSemiBold,
+                    },
                   ]}
-                  numberOfLines={2}
                 >
-                  {selectedMemory.title}
+                  Month
                 </Text>
-              )}
+              </Pressable>
 
-              {selectedMemory.place_name && (
-                <View style={styles.placeRow}>
-                  <Ionicons
-                    name="location-outline"
-                    size={14}
-                    color={theme.colors.onSurfaceMuted}
-                  />
-                  <Text
-                    style={[
-                      styles.placeText,
-                      {
-                        color: theme.colors.onSurfaceMuted,
-                        fontFamily: 'Inter_400Regular',
-                      },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {selectedMemory.place_name}
-                  </Text>
-                </View>
-              )}
-
-              <View style={styles.cardActionsRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Read Story"
-                  onPress={() =>
-                    router.push({
-                      pathname: '/story/[date]' as any,
-                      params: { date: selectedDate },
-                    })
-                  }
-                  style={({ pressed }) => [
-                    styles.actionSecondaryButton,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.8 : 1,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name="book-outline"
-                    size={16}
-                    color={theme.colors.onSurface}
-                    style={styles.actionIconLeft}
-                  />
-                  <Text
-                    style={[
-                      styles.actionSecondaryButtonText,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Read Story
-                  </Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Open Day"
-                  onPress={() => handleOpenDay(selectedDate)}
-                  style={({ pressed }) => [
-                    styles.actionButton,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.85 : 1,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.actionButtonText,
-                      {
-                        color: theme.colors.onPrimary,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Open Day
-                  </Text>
-                  <Ionicons
-                    name="arrow-forward"
-                    size={16}
-                    color={theme.colors.onPrimary}
-                    style={styles.actionIcon}
-                  />
-                </Pressable>
-              </View>
-            </View>
-          ) : isSelectedDateFuture ? (
-            <View style={styles.emptyDetails}>
-              <Ionicons
-                name="time-outline"
-                size={24}
-                color={theme.colors.onSurfaceMuted}
-              />
-              <Text
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Switch to Year view"
+                onPress={() => setViewMode('year')}
                 style={[
-                  styles.emptyStateText,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_400Regular',
+                  styles.viewToggleButton,
+                  viewMode === 'year' && {
+                    backgroundColor: theme.colors.primary,
+                    borderRadius: theme.radii.sm,
                   },
                 ]}
               >
-                Future date — memories will unfold soon.
-              </Text>
+                <Text
+                  style={[
+                    styles.viewToggleText,
+                    {
+                      color:
+                        viewMode === 'year'
+                          ? theme.colors.onPrimary
+                          : theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiSemiBold,
+                    },
+                  ]}
+                >
+                  Year
+                </Text>
+              </Pressable>
             </View>
+          </View>
+
+          {viewMode === 'year' ? (
+            <YearHeatmap
+              year={currentMonth.getFullYear()}
+              itemCountsByDate={yearCounts}
+              onSelectDate={(date) => {
+                setSelectedDate(date);
+                router.push({
+                  pathname: '/day/[date]',
+                  params: { date },
+                });
+              }}
+              onSelectMonth={(monthIdx) => {
+                const updated = setMonth(currentMonth, monthIdx);
+                setCurrentMonth(updated);
+                setViewMode('month');
+              }}
+              onChangeYear={(newYear) => {
+                const updated = setYear(currentMonth, newYear);
+                setCurrentMonth(updated);
+              }}
+            />
           ) : (
-            <View style={styles.emptyDetails}>
-              <Text
-                style={[
-                  styles.emptyStateText,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_400Regular',
-                  },
-                ]}
-              >
-                No memory recorded for this day.
-              </Text>
-
-              <View style={styles.cardActionsRow}>
+            <>
+              {/* Month Navigation & Handwritten Heading */}
+              <View style={styles.monthNavRow}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Add Memory for this day"
-                  onPress={() => handleWriteMemory(selectedDate)}
+                  accessibilityLabel="Previous month"
+                  onPress={handlePrevMonth}
                   style={({ pressed }) => [
-                    styles.actionButton,
+                    styles.navIconButton,
                     {
-                      backgroundColor: theme.colors.primary,
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outline,
                       borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.85 : 1,
+                      opacity: pressed ? 0.6 : 1,
                     },
                   ]}
                 >
                   <Ionicons
-                    name="add"
-                    size={18}
-                    color={theme.colors.onPrimary}
-                    style={styles.actionIconLeft}
+                    name="chevron-back"
+                    size={19}
+                    color={theme.colors.onSurface}
                   />
-                  <Text
-                    style={[
-                      styles.actionButtonText,
-                      {
-                        color: theme.colors.onPrimary,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Capture Memory
-                  </Text>
                 </Pressable>
 
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Open Day"
-                  onPress={() => handleOpenDay(selectedDate)}
+                  accessibilityLabel="Select month and year"
+                  onPress={handleOpenPicker}
                   style={({ pressed }) => [
-                    styles.actionSecondaryButton,
+                    styles.monthTitleButton,
                     {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                      opacity: pressed ? 0.8 : 1,
+                      borderBottomColor: theme.colors.notebook.marginPink,
+                      opacity: pressed ? 0.7 : 1,
                     },
                   ]}
                 >
                   <Text
                     style={[
-                      styles.actionSecondaryButtonText,
+                      styles.monthTitleText,
                       {
                         color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
+                        fontFamily: theme.fonts.handwrittenNeat,
                       },
                     ]}
                   >
-                    Open Day
+                    {formattedMonthTitle}
                   </Text>
                   <Ionicons
-                    name="arrow-forward"
+                    name="chevron-down"
                     size={16}
+                    color={theme.colors.primary}
+                    style={styles.chevronIcon}
+                  />
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Next month"
+                  onPress={handleNextMonth}
+                  style={({ pressed }) => [
+                    styles.navIconButton,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                      opacity: pressed ? 0.6 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-forward"
+                    size={19}
                     color={theme.colors.onSurface}
-                    style={styles.actionIcon}
                   />
                 </Pressable>
               </View>
-            </View>
-          )}
-        </View>
-      </>
-    )}
-      </ScrollView>
 
-      {/* Month & Year Picker Modal (T8.3) */}
-      <Modal
-        visible={isPickerOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setIsPickerOpen(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View
-            style={[
-              styles.modalContent,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.lg,
-              },
-            ]}
-          >
-            {/* Modal Header */}
-            <View style={styles.modalHeader}>
-              <Text
+              {/* Weekdays Header */}
+              <View
                 style={[
-                  styles.modalTitle,
-                  {
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Lora_600SemiBold',
-                  },
+                  styles.weekdayRow,
+                  { borderBottomColor: theme.colors.notebook.notebookBlue },
                 ]}
               >
-                Jump to Month
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close date picker"
-                onPress={() => setIsPickerOpen(false)}
-                style={({ pressed }) => [
-                  styles.modalCloseButton,
-                  { opacity: pressed ? 0.6 : 1 },
-                ]}
-              >
-                <Ionicons
-                  name="close"
-                  size={22}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-            </View>
-
-            {/* Year Selector */}
-            <View style={styles.yearRow}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Previous year"
-                onPress={() => setPickerYear((y) => y - 1)}
-                style={({ pressed }) => [
-                  styles.yearNavButton,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.6 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="chevron-back"
-                  size={18}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-
-              <Text
-                style={[
-                  styles.yearDisplay,
-                  {
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Lora_600SemiBold',
-                  },
-                ]}
-              >
-                {pickerYear}
-              </Text>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Next year"
-                onPress={() => setPickerYear((y) => y + 1)}
-                style={({ pressed }) => [
-                  styles.yearNavButton,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderRadius: theme.radii.full,
-                    opacity: pressed ? 0.6 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="chevron-forward"
-                  size={18}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-            </View>
-
-            {/* 12 Months Grid */}
-            <View style={styles.monthsGrid}>
-              {MONTH_NAMES.map((name, index) => {
-                const isCurrentSelection =
-                  currentMonth.getFullYear() === pickerYear &&
-                  currentMonth.getMonth() === index;
-
-                return (
-                  <Pressable
-                    key={name}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Select ${name} ${pickerYear}`}
-                    onPress={() => handleSelectMonth(index)}
-                    style={({ pressed }) => [
-                      styles.monthGridItem,
-                      {
-                        backgroundColor: isCurrentSelection
-                          ? theme.colors.primary
-                          : theme.colors.surfaceVariant,
-                        borderColor: isCurrentSelection
-                          ? theme.colors.primary
-                          : theme.colors.outline,
-                        borderRadius: theme.radii.md,
-                        opacity: pressed ? 0.7 : 1,
-                      },
-                    ]}
-                  >
+                {WEEKDAYS.map((day) => (
+                  <View key={day} style={styles.weekdayCell}>
                     <Text
                       style={[
-                        styles.monthGridItemText,
+                        styles.weekdayText,
                         {
-                          color: isCurrentSelection
-                            ? theme.colors.onPrimary
-                            : theme.colors.onSurface,
-                          fontFamily: isCurrentSelection
-                            ? 'Inter_600SemiBold'
-                            : 'Inter_500Medium',
+                          color: theme.colors.onSurfaceMuted,
+                          fontFamily: theme.fonts.uiMedium,
                         },
                       ]}
                     >
-                      {name}
+                      {day}
                     </Text>
-                  </Pressable>
-                );
-              })}
+                  </View>
+                ))}
+              </View>
+
+              {/* Planner Grid directly on open warm paper */}
+              <View style={styles.calendarPage}>
+                {isLoading && memories.length === 0 ? (
+                  <View style={styles.loadingBox}>
+                    <ActivityIndicator size="small" color={theme.colors.primary} />
+                  </View>
+                ) : (
+                  <View style={styles.grid}>
+                    {Array.from({ length: startDayOffset }).map((_, index) => (
+                      <View
+                        key={`blank-${index}`}
+                        style={[
+                          styles.gridCellWrapper,
+                          { minHeight: theme.spacing.minTouchTarget },
+                        ]}
+                      />
+                    ))}
+
+                    {Array.from({ length: totalDaysInMonth }).map((_, index) => {
+                      const dayNum = index + 1;
+                      const dayDate = setYear(
+                        setMonth(new Date(currentMonth), currentMonth.getMonth()),
+                        currentMonth.getFullYear(),
+                      );
+                      dayDate.setDate(dayNum);
+
+                      const dateStr = format(dayDate, 'yyyy-MM-dd');
+                      const mem = memoriesByDate.get(dateStr);
+                      const dayIsToday = isToday(dayDate);
+                      const dayIsFuture = isFuture(dayDate);
+                      const dayIsSelected = selectedDate === dateStr;
+
+                      return (
+                        <View key={dateStr} style={styles.gridCellWrapper}>
+                          <CalendarDayCell
+                            dayNumber={dayNum}
+                            dateString={dateStr}
+                            mood={(mem?.mood as MoodType) || undefined}
+                            hasMemory={Boolean(mem)}
+                            isHighlight={Boolean(mem?.is_highlight)}
+                            isToday={dayIsToday}
+                            isFuture={dayIsFuture}
+                            isSelected={dayIsSelected}
+                            onPress={() => handleDayPress(dateStr)}
+                          />
+                        </View>
+                      );
+                    })}
+                  </View>
+                )}
+              </View>
+
+              {/* Selected Day Paper Note Preview */}
+              <PaperNote
+                withTape={false}
+                accentEdge={selectedMemory ? 'violet' : 'pink'}
+                style={styles.selectedDayCard}
+              >
+                <View style={styles.selectedDayHeader}>
+                  <View style={styles.selectedDayTitleCol}>
+                    <Text
+                      style={[
+                        styles.selectedDayDate,
+                        {
+                          color: theme.colors.onSurfaceMuted,
+                          fontFamily: theme.fonts.handwrittenNeat,
+                        },
+                      ]}
+                    >
+                      {formattedSelectedDate}
+                    </Text>
+                  </View>
+
+                  <View style={styles.selectedBadges}>
+                    {selectedMemory?.is_highlight && <HandDrawnHighlight />}
+                    {selectedMemory?.mood && (
+                      <MoodBadge mood={selectedMemory.mood as MoodType} size="sm" />
+                    )}
+                  </View>
+                </View>
+
+                {selectedMemory ? (
+                  <View style={styles.memoryDetails}>
+                    {selectedMemory.title && (
+                      <Text
+                        style={[
+                          styles.memoryTitleText,
+                          {
+                            color: theme.colors.onSurface,
+                            fontFamily: theme.fonts.handwritten,
+                          },
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {selectedMemory.title}
+                      </Text>
+                    )}
+
+                    {selectedMemory.place_name && (
+                      <View style={styles.placeRow}>
+                        <Ionicons
+                          name="location-outline"
+                          size={14}
+                          color={theme.colors.primary}
+                        />
+                        <Text
+                          style={[
+                            styles.placeText,
+                            {
+                              color: theme.colors.primary,
+                              fontFamily: theme.fonts.uiMedium,
+                            },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {selectedMemory.place_name}
+                        </Text>
+                      </View>
+                    )}
+
+                    <View style={styles.cardActionsRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Read Story"
+                        onPress={() =>
+                          router.push({
+                            pathname: '/story/[date]' as any,
+                            params: { date: selectedDate },
+                          })
+                        }
+                        style={({ pressed }) => [
+                          styles.actionSecondaryButton,
+                          {
+                            backgroundColor: theme.colors.background,
+                            borderColor: theme.colors.inkOutline,
+                            borderRadius: theme.radii.sm,
+                            opacity: pressed ? 0.8 : 1,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name="book-outline"
+                          size={16}
+                          color={theme.colors.onSurface}
+                          style={styles.actionIconLeft}
+                        />
+                        <Text
+                          style={[
+                            styles.actionSecondaryButtonText,
+                            {
+                              color: theme.colors.onSurface,
+                              fontFamily: theme.fonts.uiSemiBold,
+                            },
+                          ]}
+                        >
+                          Read Story
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Open Day"
+                        onPress={() => handleOpenDay(selectedDate)}
+                        style={({ pressed }) => [
+                          styles.actionButton,
+                          theme.shadows.paper,
+                          {
+                            backgroundColor: theme.colors.primary,
+                            borderColor: theme.colors.inkOutline,
+                            borderRadius: theme.radii.sm,
+                            opacity: pressed ? 0.85 : 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.actionButtonText,
+                            {
+                              color: theme.colors.onPrimary,
+                              fontFamily: theme.fonts.uiBold,
+                            },
+                          ]}
+                        >
+                          Open Day
+                        </Text>
+                        <Ionicons
+                          name="arrow-forward"
+                          size={16}
+                          color={theme.colors.onPrimary}
+                          style={styles.actionIcon}
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : isSelectedDateFuture ? (
+                  <View style={styles.emptyDetails}>
+                    <Ionicons
+                      name="time-outline"
+                      size={22}
+                      color={theme.colors.onSurfaceMuted}
+                    />
+                    <Text
+                      style={[
+                        styles.emptyStateText,
+                        {
+                          color: theme.colors.onSurfaceMuted,
+                          fontFamily: theme.fonts.uiMedium,
+                        },
+                      ]}
+                    >
+                      A blank page waiting for this day.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.emptyDetails}>
+                    <Text
+                      style={[
+                        styles.emptyStateText,
+                        {
+                          color: theme.colors.onSurfaceMuted,
+                          fontFamily: theme.fonts.uiMedium,
+                        },
+                      ]}
+                    >
+                      No memory recorded for this day.
+                    </Text>
+
+                    <View style={styles.cardActionsRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Add Memory for this day"
+                        onPress={() => handleWriteMemory(selectedDate)}
+                        style={({ pressed }) => [
+                          styles.actionButton,
+                          theme.shadows.paper,
+                          {
+                            backgroundColor: theme.colors.primary,
+                            borderColor: theme.colors.inkOutline,
+                            borderRadius: theme.radii.sm,
+                            opacity: pressed ? 0.85 : 1,
+                          },
+                        ]}
+                      >
+                        <Ionicons
+                          name="add"
+                          size={18}
+                          color={theme.colors.onPrimary}
+                          style={styles.actionIconLeft}
+                        />
+                        <Text
+                          style={[
+                            styles.actionButtonText,
+                            {
+                              color: theme.colors.onPrimary,
+                              fontFamily: theme.fonts.uiBold,
+                            },
+                          ]}
+                        >
+                          Capture Memory
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Open Day"
+                        onPress={() => handleOpenDay(selectedDate)}
+                        style={({ pressed }) => [
+                          styles.actionSecondaryButton,
+                          {
+                            backgroundColor: theme.colors.background,
+                            borderColor: theme.colors.inkOutline,
+                            borderRadius: theme.radii.sm,
+                            opacity: pressed ? 0.8 : 1,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.actionSecondaryButtonText,
+                            {
+                              color: theme.colors.onSurface,
+                              fontFamily: theme.fonts.uiSemiBold,
+                            },
+                          ]}
+                        >
+                          Open Day
+                        </Text>
+                        <Ionicons
+                          name="arrow-forward"
+                          size={16}
+                          color={theme.colors.onSurface}
+                          style={styles.actionIcon}
+                        />
+                      </Pressable>
+                    </View>
+                  </View>
+                )}
+              </PaperNote>
+            </>
+          )}
+        </ScrollView>
+
+        {/* Month & Year Picker Modal */}
+        <Modal
+          visible={isPickerOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsPickerOpen(false)}
+        >
+          <View style={[styles.modalOverlay, { backgroundColor: theme.colors.backdrop }]}>
+            <View
+              style={[
+                styles.modalContent,
+                theme.shadows.sheet,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.md,
+                  borderWidth: 1,
+                },
+              ]}
+            >
+              <View style={styles.modalHeader}>
+                <Text
+                  style={[
+                    styles.modalTitle,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: theme.fonts.handwrittenNeat,
+                    },
+                  ]}
+                >
+                  Jump to Month
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Close date picker"
+                  onPress={() => setIsPickerOpen(false)}
+                  style={({ pressed }) => [
+                    styles.modalCloseButton,
+                    { opacity: pressed ? 0.6 : 1 },
+                  ]}
+                >
+                  <Ionicons
+                    name="close"
+                    size={22}
+                    color={theme.colors.onSurface}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={styles.yearRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Previous year"
+                  onPress={() => setPickerYear((y) => y - 1)}
+                  style={({ pressed }) => [
+                    styles.yearNavButton,
+                    {
+                      backgroundColor: theme.colors.background,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.sm,
+                      borderWidth: 1,
+                      opacity: pressed ? 0.6 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-back"
+                    size={18}
+                    color={theme.colors.onSurface}
+                  />
+                </Pressable>
+
+                <Text
+                  style={[
+                    styles.yearDisplay,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiBold,
+                    },
+                  ]}
+                >
+                  {pickerYear}
+                </Text>
+
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Next year"
+                  onPress={() => setPickerYear((y) => y + 1)}
+                  style={({ pressed }) => [
+                    styles.yearNavButton,
+                    {
+                      backgroundColor: theme.colors.background,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.sm,
+                      borderWidth: 1,
+                      opacity: pressed ? 0.6 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="chevron-forward"
+                    size={18}
+                    color={theme.colors.onSurface}
+                  />
+                </Pressable>
+              </View>
+
+              <View style={styles.monthsGrid}>
+                {MONTH_NAMES.map((name, index) => {
+                  const isCurrentSelection =
+                    currentMonth.getFullYear() === pickerYear &&
+                    currentMonth.getMonth() === index;
+
+                  return (
+                    <Pressable
+                      key={name}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Select ${name} ${pickerYear}`}
+                      onPress={() => handleSelectMonth(index)}
+                      style={({ pressed }) => [
+                        styles.monthGridItem,
+                        {
+                          backgroundColor: isCurrentSelection
+                            ? theme.colors.primary
+                            : theme.colors.background,
+                          borderColor: isCurrentSelection
+                            ? theme.colors.inkOutline
+                            : theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.7 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.monthGridItemText,
+                          {
+                            color: isCurrentSelection
+                              ? theme.colors.onPrimary
+                              : theme.colors.onSurface,
+                            fontFamily: isCurrentSelection
+                              ? theme.fonts.uiBold
+                              : theme.fonts.uiMedium,
+                          },
+                        ]}
+                      >
+                        {name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
             </View>
           </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+        </Modal>
+      </SafeAreaView>
+    </NotebookBackground>
   );
 }
 
@@ -878,101 +891,96 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingHorizontal: 18,
+    paddingTop: 14,
     paddingBottom: 40,
   },
   topHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 12,
-  },
-  viewToggleRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  viewToggleContainer: {
-    flexDirection: 'row',
-    borderWidth: 1,
-    padding: 3,
-    alignItems: 'center',
-  },
-  viewToggleButton: {
-    paddingHorizontal: 20,
-    paddingVertical: 7,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 36,
-  },
-  viewToggleText: {
-    fontSize: 13,
+    marginBottom: 14,
   },
   screenTitle: {
-    fontSize: 26,
+    fontSize: 32,
+    lineHeight: 38,
   },
   todayButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderWidth: 1,
-    minHeight: 40,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    minHeight: 36,
   },
   todayIcon: {
-    marginRight: 6,
+    marginRight: 5,
   },
   todayButtonText: {
+    fontSize: 13,
+  },
+  viewToggleRow: {
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  viewToggleContainer: {
+    flexDirection: 'row',
+    padding: 3,
+    width: 210,
+  },
+  viewToggleButton: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 7,
+  },
+  viewToggleText: {
     fontSize: 13,
   },
   monthNavRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   navIconButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 40,
+    height: 40,
     borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   monthTitleButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderWidth: 1,
-    minHeight: 44,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderBottomWidth: 1.5,
   },
   monthTitleText: {
-    fontSize: 18,
+    fontSize: 24,
+    lineHeight: 30,
   },
   chevronIcon: {
-    marginLeft: 8,
+    marginLeft: 6,
   },
   weekdayRow: {
     flexDirection: 'row',
-    marginBottom: 8,
+    paddingBottom: 8,
+    marginBottom: 6,
+    borderBottomWidth: 1,
   },
   weekdayCell: {
-    width: `${100 / 7}%`,
+    flex: 1,
     alignItems: 'center',
-    paddingVertical: 4,
   },
   weekdayText: {
     fontSize: 12,
   },
-  calendarCard: {
-    borderWidth: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    marginBottom: 16,
+  calendarPage: {
+    paddingVertical: 6,
+    marginBottom: 18,
   },
   loadingBox: {
-    paddingVertical: 48,
+    height: 240,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -981,60 +989,76 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   gridCellWrapper: {
-    width: `${100 / 7}%`,
+    width: '14.2857%',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginVertical: 2,
+    marginVertical: 3,
   },
   selectedDayCard: {
-    borderWidth: 1,
-    padding: 16,
-    marginBottom: 20,
+    marginTop: 4,
   },
   selectedDayHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 10,
+    gap: 8,
   },
   selectedDayTitleCol: {
     flex: 1,
-    marginRight: 8,
   },
   selectedDayDate: {
     fontSize: 16,
+    lineHeight: 22,
+  },
+  selectedBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   memoryDetails: {
-    gap: 8,
+    gap: 10,
   },
   memoryTitleText: {
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 22,
+    lineHeight: 28,
   },
   placeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   placeText: {
     fontSize: 13,
   },
   cardActionsRow: {
-    marginTop: 8,
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
+    gap: 10,
+    marginTop: 6,
   },
   actionButton: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    minHeight: 48,
+    justifyContent: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    minHeight: 46,
   },
   actionButtonText: {
+    fontSize: 14,
+  },
+  actionSecondaryButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 11,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    minHeight: 46,
+  },
+  actionSecondaryButtonText: {
     fontSize: 14,
   },
   actionIcon: {
@@ -1043,93 +1067,62 @@ const styles = StyleSheet.create({
   actionIconLeft: {
     marginRight: 6,
   },
-  actionSecondaryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderWidth: 1,
-    minHeight: 48,
-  },
-  actionSecondaryButtonText: {
-    fontSize: 14,
-  },
   emptyDetails: {
-    paddingVertical: 8,
     gap: 12,
-    alignItems: 'center',
+    paddingVertical: 4,
   },
   emptyStateText: {
-    fontSize: 14,
-    textAlign: 'center',
-  },
-  addMemoryButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderWidth: 1,
-    minHeight: 44,
-  },
-  addIcon: {
-    marginRight: 6,
-  },
-  addMemoryText: {
     fontSize: 14,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
   },
   modalContent: {
     width: '100%',
-    maxWidth: 360,
-    borderWidth: 1,
+    maxWidth: 340,
     padding: 20,
   },
   modalHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 22,
+    lineHeight: 28,
   },
   modalCloseButton: {
     padding: 4,
   },
   yearRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    justifyContent: 'center',
+    gap: 20,
+    marginBottom: 16,
   },
   yearNavButton: {
-    width: 36,
-    height: 36,
-    justifyContent: 'center',
-    alignItems: 'center',
+    padding: 8,
   },
   yearDisplay: {
     fontSize: 20,
+    minWidth: 56,
+    textAlign: 'center',
   },
   monthsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 10,
-    justifyContent: 'space-between',
+    gap: 8,
   },
   monthGridItem: {
-    width: '30%',
-    paddingVertical: 12,
+    width: '31%',
+    paddingVertical: 10,
     alignItems: 'center',
-    justifyContent: 'center',
     borderWidth: 1,
-    minHeight: 44,
   },
   monthGridItemText: {
     fontSize: 14,

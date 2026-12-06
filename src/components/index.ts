@@ -15,3 +15,7 @@ export * from './VoiceNoteCard';
 export * from './MoodBadge';
 export * from './MapPreview';
 export * from './YearHeatmap';
+export * from './NotebookBackground';
+export * from './PaperSurface';
+export * from './NotebookInput';
+export * from './PolaroidCard';

@@ -13,7 +13,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { useTheme } from '@/src/theme';
-import { MapPreview } from '@/src/components';
+import {
+  MapPreview,
+  NotebookBackground,
+  PaperSurface,
+} from '@/src/components';
 import { platformLocation, ILocationCoords } from '@/src/platform/location';
 import {
   localMemoryRepository,
@@ -54,7 +58,6 @@ export default function PlaceScreen() {
     };
   }, []);
 
-  // Load existing memory or place item on mount
   useEffect(() => {
     let isMounted = true;
     async function loadExistingPlace() {
@@ -100,7 +103,6 @@ export default function PlaceScreen() {
     };
   }, [selectedDate]);
 
-  // Auto-detect current place
   const handleAutoDetect = async () => {
     setIsDetecting(true);
     setStatusMessage(null);
@@ -138,7 +140,6 @@ export default function PlaceScreen() {
     }
   };
 
-  // Lookup coordinates for typed text (optional helper)
   const handleLookupCoords = async () => {
     if (!placeName.trim() || isLookingUp) return;
     setIsLookingUp(true);
@@ -165,7 +166,6 @@ export default function PlaceScreen() {
     }
   };
 
-  // Save place
   const handleSavePlace = async () => {
     if (isLocked) {
       setStatusMessage('Memories older than 30 days cannot be edited.');
@@ -216,7 +216,6 @@ export default function PlaceScreen() {
         payload: JSON.stringify(memory),
       });
 
-      // Save/update place memory item
       const existingItems = await localMemoryRepository.getItemsByMemoryId(memoryId!);
       const existingPlaceItem = existingItems.find((i) => i.item_type === 'place');
       const itemId = existingPlaceItem?.id || crypto.generateUUID();
@@ -260,7 +259,6 @@ export default function PlaceScreen() {
     }
   };
 
-  // Remove place
   const handleRemovePlace = async () => {
     if (isLocked) {
       setStatusMessage('Memories older than 30 days cannot be edited.');
@@ -319,166 +317,61 @@ export default function PlaceScreen() {
   const formattedDate = format(parseISO(selectedDate), 'EEEE, MMMM d, yyyy');
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.outline,
-          },
-        ]}
-      >
-        <Pressable
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          style={({ pressed }) => [
-            styles.backButton,
-            { opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={24}
-            color={theme.colors.onSurface}
-          />
-        </Pressable>
-
-        <View style={styles.headerTitleContainer}>
-          <Text
-            style={[
-              styles.headerTitle,
-              { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-            ]}
-          >
-            {hasExistingPlace ? 'Edit Place' : 'Add Place'}
-          </Text>
-          <Text
-            style={[
-              styles.headerSubtitle,
-              {
-                color: theme.colors.onSurfaceMuted,
-                fontFamily: 'Inter_400Regular',
-              },
-            ]}
-          >
-            {formattedDate}
-          </Text>
-        </View>
-
-        <View style={styles.headerSpacer} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Locked Banner */}
-        {isLocked && (
-          <View
-            style={[
-              styles.lockedBanner,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
-            <Text
-              style={[
-                styles.lockedText,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-              ]}
-            >
-              Memories older than 30 days are locked and cannot be edited.
-            </Text>
-          </View>
-        )}
-
-        {/* Auto-detect card */}
+    <NotebookBackground variant="subtlePaper">
+      <SafeAreaView style={styles.safeArea}>
+        {/* Header */}
         <View
           style={[
-            styles.sectionCard,
+            styles.header,
             {
               backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.md,
+              borderBottomColor: theme.colors.outline,
             },
           ]}
         >
-          <Text
-            style={[
-              styles.cardTitle,
-              {
-                color: theme.colors.onSurface,
-                fontFamily: 'Inter_600SemiBold',
-              },
-            ]}
-          >
-            Auto-Detect
-          </Text>
-          <Text
-            style={[
-              styles.cardSubtitle,
-              {
-                color: theme.colors.onSurfaceMuted,
-                fontFamily: 'Inter_400Regular',
-              },
-            ]}
-          >
-            Use GPS to detect where you are right now.
-          </Text>
-
           <Pressable
             accessible
             accessibilityRole="button"
-            accessibilityLabel="Auto-detect current location"
-            disabled={isDetecting || isLocked}
-            onPress={handleAutoDetect}
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
             style={({ pressed }) => [
-              styles.autoDetectButton,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-                opacity: isDetecting || isLocked ? 0.6 : pressed ? 0.8 : 1,
-              },
+              styles.backButton,
+              { opacity: pressed ? 0.7 : 1 },
             ]}
           >
-            {isDetecting ? (
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-            ) : (
-              <Ionicons
-                name="navigate-circle-outline"
-                size={20}
-                color={theme.colors.primary}
-                style={styles.buttonIcon}
-              />
-            )}
-            <Text
-              style={[
-                styles.autoDetectButtonText,
-                {
-                  color: theme.colors.onSurface,
-                  fontFamily: 'Inter_600SemiBold',
-                },
-              ]}
-            >
-              {isDetecting ? 'Detecting Location...' : 'Detect Current Location'}
-            </Text>
+            <Ionicons name="arrow-back" size={24} color={theme.colors.onSurface} />
           </Pressable>
 
-          {permissionDenied && (
+          <View style={styles.headerTitleContainer}>
+            <Text
+              style={[
+                styles.headerTitle,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              ]}
+            >
+              {hasExistingPlace ? 'Edit Place' : 'Add Place'}
+            </Text>
+            <Text
+              style={[
+                styles.headerSubtitle,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              {formattedDate}
+            </Text>
+          </View>
+
+          <View style={styles.headerSpacer} />
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {isLocked && (
             <View
               style={[
-                styles.noticeBanner,
+                styles.lockedBanner,
                 {
                   backgroundColor: theme.colors.surfaceVariant,
                   borderColor: theme.colors.outline,
@@ -486,317 +379,370 @@ export default function PlaceScreen() {
                 },
               ]}
             >
-              <Ionicons
-                name="information-circle-outline"
-                size={18}
-                color={theme.colors.onSurfaceMuted}
-                style={styles.noticeIcon}
-              />
+              <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
               <Text
                 style={[
-                  styles.noticeText,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_400Regular',
-                  },
+                  styles.lockedText,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                 ]}
               >
-                Location permission not granted. You can still type any place name below.
+                Memories older than 30 days are locked and cannot be edited.
               </Text>
             </View>
           )}
-        </View>
 
-        {/* Manual entry card */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.md,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.cardTitle,
-              {
-                color: theme.colors.onSurface,
-                fontFamily: 'Inter_600SemiBold',
-              },
-            ]}
-          >
-            Place Name
-          </Text>
-          <Text
-            style={[
-              styles.cardSubtitle,
-              {
-                color: theme.colors.onSurfaceMuted,
-                fontFamily: 'Inter_400Regular',
-              },
-            ]}
-          >
-            Type any city, landmark, or meaningful place.
-          </Text>
-
-          <View
-            style={[
-              styles.inputWrapper,
-              {
-                backgroundColor: theme.colors.background,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-              },
-            ]}
-          >
-            <Ionicons
-              name="location-outline"
-              size={20}
-              color={theme.colors.onSurfaceMuted}
-              style={styles.inputIcon}
-            />
-            <TextInput
-              accessible
-              accessibilityLabel="Place name input"
-              placeholder="e.g. Baga Beach, Goa, or Grandma's House"
-              placeholderTextColor={theme.colors.onSurfaceMuted}
-              value={placeName}
-              editable={!isLocked}
-              onChangeText={(text) => {
-                setPlaceName(text);
-                if (coords) setCoords(null); // Reset coords if user retypes
-              }}
+          {/* Auto-detect card */}
+          <PaperSurface style={styles.sectionCard}>
+            <Text
               style={[
-                styles.textInput,
-                {
-                  color: theme.colors.onSurface,
-                  fontFamily: 'Inter_400Regular',
-                },
+                styles.cardTitle,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
               ]}
-            />
-            {placeName.length > 0 && !isLocked && (
-              <Pressable
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel="Clear place name"
-                onPress={() => {
-                  setPlaceName('');
-                  setCoords(null);
-                }}
-                style={styles.clearButton}
-              >
-                <Ionicons
-                  name="close-circle"
-                  size={18}
-                  color={theme.colors.onSurfaceMuted}
-                />
-              </Pressable>
-            )}
-          </View>
+            >
+              AUTO-DETECT STAMP
+            </Text>
+            <Text
+              style={[
+                styles.cardSubtitle,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              Use GPS to detect where you are right now.
+            </Text>
 
-          {/* Quick suggestions */}
-          <View style={styles.suggestionsRow}>
-            {QUICK_SUGGESTIONS.map((suggestion) => (
-              <Pressable
-                key={suggestion}
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel={`Use suggestion ${suggestion}`}
-                disabled={isLocked}
-                onPress={() => {
-                  setPlaceName(suggestion);
-                  setCoords(null);
-                }}
-                style={({ pressed }) => [
-                  styles.suggestionChip,
-                  {
-                    backgroundColor:
-                      placeName === suggestion
-                        ? theme.colors.primary
-                        : theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                    opacity: isLocked ? 0.5 : pressed ? 0.8 : 1,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.suggestionText,
-                    {
-                      color:
-                        placeName === suggestion
-                          ? theme.colors.onPrimary
-                          : theme.colors.onSurface,
-                      fontFamily: 'Inter_500Medium',
-                    },
-                  ]}
-                >
-                  {suggestion}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
-          {/* Optional pin-on-map button */}
-          {placeName.trim().length > 0 && !coords && (
             <Pressable
               accessible
               accessibilityRole="button"
-              accessibilityLabel="Look up coordinates"
-              disabled={isLookingUp}
-              onPress={handleLookupCoords}
+              accessibilityLabel="Auto-detect current location"
+              disabled={isDetecting || isLocked}
+              onPress={handleAutoDetect}
               style={({ pressed }) => [
-                styles.lookupButton,
+                styles.autoDetectButton,
                 {
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.full,
-                  opacity: isLookingUp ? 0.6 : pressed ? 0.8 : 1,
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.primary,
+                  borderRadius: theme.radii.sm,
+                  opacity: isDetecting || isLocked ? 0.6 : pressed ? 0.8 : 1,
                 },
               ]}
             >
-              {isLookingUp ? (
+              {isDetecting ? (
                 <ActivityIndicator size="small" color={theme.colors.primary} />
               ) : (
                 <Ionicons
-                  name="search-outline"
-                  size={16}
+                  name="navigate-circle-outline"
+                  size={20}
                   color={theme.colors.primary}
                   style={styles.buttonIcon}
                 />
               )}
               <Text
                 style={[
-                  styles.lookupButtonText,
+                  styles.autoDetectButtonText,
+                  { color: theme.colors.primary, fontFamily: theme.fonts.uiSemiBold },
+                ]}
+              >
+                {isDetecting ? 'Detecting Location...' : 'Detect Current Location'}
+              </Text>
+            </Pressable>
+
+            {permissionDenied && (
+              <View
+                style={[
+                  styles.noticeBanner,
                   {
-                    color: theme.colors.primary,
-                    fontFamily: 'Inter_500Medium',
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.sm,
                   },
                 ]}
               >
-                {isLookingUp ? 'Searching coordinates...' : 'Pin on Map'}
-              </Text>
-            </Pressable>
-          )}
-        </View>
-
-        {/* Map Preview section */}
-        {placeName.trim().length > 0 && (
-          <View style={styles.previewSection}>
-            <Text
-              style={[
-                styles.previewHeading,
-                {
-                  color: theme.colors.onSurface,
-                  fontFamily: 'Lora_600SemiBold',
-                },
-              ]}
-            >
-              Preview
-            </Text>
-            <MapPreview
-              placeName={placeName.trim()}
-              latitude={coords?.lat}
-              longitude={coords?.lng}
-            />
-          </View>
-        )}
-
-        {/* Status / feedback message */}
-        {statusMessage && (
-          <Text
-            style={[
-              styles.statusText,
-              {
-                color: theme.colors.onSurfaceMuted,
-                fontFamily: 'Inter_400Regular',
-              },
-            ]}
-          >
-            {statusMessage}
-          </Text>
-        )}
-
-        {/* Action Buttons */}
-        <View style={styles.bottomActions}>
-          <Pressable
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel="Save Place"
-            disabled={!placeName.trim() || isSaving || isLocked}
-            onPress={handleSavePlace}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              {
-                backgroundColor: theme.colors.primary,
-                borderRadius: theme.radii.full,
-                opacity: !placeName.trim() || isSaving || isLocked ? 0.5 : pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            {isSaving ? (
-              <ActivityIndicator size="small" color={theme.colors.onPrimary} />
-            ) : (
-              <Ionicons
-                name="checkmark-outline"
-                size={20}
-                color={theme.colors.onPrimary}
-                style={styles.buttonIcon}
-              />
+                <Ionicons
+                  name="information-circle-outline"
+                  size={18}
+                  color={theme.colors.onSurfaceMuted}
+                  style={styles.noticeIcon}
+                />
+                <Text
+                  style={[
+                    styles.noticeText,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  Location permission not granted. You can still type any place name below.
+                </Text>
+              </View>
             )}
+          </PaperSurface>
+
+          {/* Manual entry card */}
+          <PaperSurface style={styles.sectionCard}>
             <Text
               style={[
-                styles.primaryButtonText,
+                styles.cardTitle,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+              ]}
+            >
+              PLACE NAME
+            </Text>
+            <Text
+              style={[
+                styles.cardSubtitle,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              Type any city, landmark, or meaningful place.
+            </Text>
+
+            <View
+              style={[
+                styles.inputWrapper,
                 {
-                  color: theme.colors.onPrimary,
-                  fontFamily: 'Inter_600SemiBold',
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.sm,
                 },
               ]}
             >
-              {isSaving ? 'Saving...' : 'Save Place'}
-            </Text>
-          </Pressable>
+              <Ionicons
+                name="location-outline"
+                size={20}
+                color={theme.colors.primary}
+                style={styles.inputIcon}
+              />
+              <TextInput
+                accessible
+                accessibilityLabel="Place name input"
+                placeholder="e.g. Baga Beach, Goa, or Grandma's House"
+                placeholderTextColor={theme.colors.onSurfaceMuted}
+                value={placeName}
+                editable={!isLocked}
+                onChangeText={(text) => {
+                  setPlaceName(text);
+                  if (coords) setCoords(null);
+                }}
+                style={[
+                  styles.textInput,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.ui },
+                ]}
+              />
+              {placeName.length > 0 && !isLocked && (
+                <Pressable
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear place name"
+                  onPress={() => {
+                    setPlaceName('');
+                    setCoords(null);
+                  }}
+                  style={styles.clearButton}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={18}
+                    color={theme.colors.onSurfaceMuted}
+                  />
+                </Pressable>
+              )}
+            </View>
 
-          {hasExistingPlace && !isLocked && (
+            {/* Quick suggestions */}
+            <View style={styles.suggestionsRow}>
+              {QUICK_SUGGESTIONS.map((suggestion) => (
+                <Pressable
+                  key={suggestion}
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use suggestion ${suggestion}`}
+                  disabled={isLocked}
+                  onPress={() => {
+                    setPlaceName(suggestion);
+                    setCoords(null);
+                  }}
+                  style={({ pressed }) => [
+                    styles.suggestionChip,
+                    {
+                      backgroundColor:
+                        placeName === suggestion
+                          ? theme.colors.primary
+                          : theme.colors.background,
+                      borderColor:
+                        placeName === suggestion
+                          ? theme.colors.inkOutline
+                          : theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                      opacity: isLocked ? 0.5 : pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.suggestionText,
+                      {
+                        color:
+                          placeName === suggestion
+                            ? theme.colors.onPrimary
+                            : theme.colors.onSurface,
+                        fontFamily: theme.fonts.uiMedium,
+                      },
+                    ]}
+                  >
+                    {suggestion}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+
+            {placeName.trim().length > 0 && !coords && (
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Look up coordinates"
+                disabled={isLookingUp}
+                onPress={handleLookupCoords}
+                style={({ pressed }) => [
+                  styles.lookupButton,
+                  {
+                    backgroundColor: theme.colors.background,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.sm,
+                    opacity: isLookingUp ? 0.6 : pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                {isLookingUp ? (
+                  <ActivityIndicator size="small" color={theme.colors.onSurface} />
+                ) : (
+                  <Ionicons
+                    name="search-outline"
+                    size={16}
+                    color={theme.colors.onSurface}
+                    style={styles.buttonIcon}
+                  />
+                )}
+                <Text
+                  style={[
+                    styles.lookupButtonText,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                  ]}
+                >
+                  {isLookingUp ? 'Searching coordinates...' : 'Pin on Map'}
+                </Text>
+              </Pressable>
+            )}
+          </PaperSurface>
+
+          {/* Map Preview */}
+          {placeName.trim().length > 0 && (
+            <View style={styles.previewSection}>
+              <Text
+                style={[
+                  styles.previewHeading,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiBold },
+                ]}
+              >
+                STAMP PREVIEW
+              </Text>
+              <MapPreview
+                placeName={placeName.trim()}
+                latitude={coords?.lat}
+                longitude={coords?.lng}
+              />
+            </View>
+          )}
+
+          {statusMessage && (
+            <Text
+              style={[
+                styles.statusText,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+              ]}
+            >
+              {statusMessage}
+            </Text>
+          )}
+
+          {/* Action Buttons */}
+          <View style={styles.bottomActions}>
             <Pressable
               accessible
               accessibilityRole="button"
-              accessibilityLabel="Remove Place"
-              disabled={isSaving}
-              onPress={handleRemovePlace}
+              accessibilityLabel="Save Place"
+              disabled={!placeName.trim() || isSaving || isLocked}
+              onPress={handleSavePlace}
               style={({ pressed }) => [
-                styles.secondaryButton,
+                styles.primaryButton,
+                theme.shadows.paper,
                 {
-                  borderColor: theme.colors.danger,
-                  borderRadius: theme.radii.full,
-                  opacity: isSaving ? 0.5 : pressed ? 0.8 : 1,
+                  backgroundColor: theme.colors.primary,
+                  borderColor: theme.colors.inkOutline,
+                  borderRadius: theme.radii.sm,
+                  opacity:
+                    !placeName.trim() || isSaving || isLocked
+                      ? 0.45
+                      : pressed
+                        ? 0.85
+                        : 1,
                 },
               ]}
             >
-              <Ionicons
-                name="trash-outline"
-                size={18}
-                color={theme.colors.danger}
-                style={styles.buttonIcon}
-              />
+              {isSaving ? (
+                <ActivityIndicator size="small" color={theme.colors.onPrimary} />
+              ) : (
+                <Ionicons
+                  name="checkmark-outline"
+                  size={20}
+                  color={theme.colors.onPrimary}
+                  style={styles.buttonIcon}
+                />
+              )}
               <Text
                 style={[
-                  styles.secondaryButtonText,
+                  styles.primaryButtonText,
+                  { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold },
+                ]}
+              >
+                Save Place
+              </Text>
+            </Pressable>
+
+            {hasExistingPlace && !isLocked && (
+              <Pressable
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel="Remove Place"
+                disabled={isSaving}
+                onPress={handleRemovePlace}
+                style={({ pressed }) => [
+                  styles.removeButton,
                   {
-                    color: theme.colors.danger,
-                    fontFamily: 'Inter_600SemiBold',
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.danger,
+                    borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.75 : 1,
                   },
                 ]}
               >
-                Remove Place
-              </Text>
-            </Pressable>
-          )}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+                <Ionicons
+                  name="trash-outline"
+                  size={18}
+                  color={theme.colors.danger}
+                  style={styles.buttonIcon}
+                />
+                <Text
+                  style={[
+                    styles.removeButtonText,
+                    { color: theme.colors.danger, fontFamily: theme.fonts.uiSemiBold },
+                  ]}
+                >
+                  Remove Place
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        </ScrollView>
+      </SafeAreaView>
+    </NotebookBackground>
   );
 }
 
@@ -808,8 +754,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderBottomWidth: 1,
   },
   backButton: {
@@ -823,70 +769,67 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 22,
+    lineHeight: 28,
   },
   headerSubtitle: {
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 1,
   },
   headerSpacer: {
     width: 44,
   },
   scrollContent: {
-    padding: 16,
+    padding: 18,
+    paddingBottom: 48,
     gap: 16,
-  },
-  sectionCard: {
-    borderWidth: 1,
-    padding: 16,
-    gap: 10,
-  },
-  cardTitle: {
-    fontSize: 16,
-  },
-  cardSubtitle: {
-    fontSize: 13,
-    marginBottom: 4,
   },
   lockedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
+    gap: 8,
+    padding: 12,
     borderWidth: 1,
-    marginBottom: 16,
-    gap: 10,
   },
   lockedText: {
+    fontSize: 13,
     flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
+  },
+  sectionCard: {
+    padding: 16,
+    gap: 10,
+  },
+  cardTitle: {
+    fontSize: 11,
+    letterSpacing: 0.8,
+  },
+  cardSubtitle: {
+    fontSize: 13,
   },
   autoDetectButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    paddingVertical: 12,
     borderWidth: 1,
-    paddingHorizontal: 16,
+    minHeight: 48,
+    marginTop: 4,
   },
   autoDetectButtonText: {
-    fontSize: 15,
-  },
-  buttonIcon: {
-    marginRight: 8,
+    fontSize: 14,
   },
   noticeBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
     padding: 10,
+    borderWidth: 1,
     marginTop: 4,
   },
   noticeIcon: {
     marginRight: 8,
   },
   noticeText: {
-    fontSize: 12,
+    fontSize: 13,
     flex: 1,
   },
   inputWrapper: {
@@ -902,7 +845,7 @@ const styles = StyleSheet.create({
   textInput: {
     flex: 1,
     fontSize: 15,
-    paddingVertical: 8,
+    paddingVertical: 10,
   },
   clearButton: {
     padding: 4,
@@ -911,27 +854,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 4,
+    marginTop: 2,
   },
   suggestionChip: {
-    borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 6,
-    minHeight: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderWidth: 1,
   },
   suggestionText: {
-    fontSize: 13,
+    fontSize: 12,
   },
   lookupButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 10,
     borderWidth: 1,
-    minHeight: 38,
-    alignSelf: 'flex-start',
-    paddingHorizontal: 14,
+    minHeight: 44,
     marginTop: 4,
   },
   lookupButtonText: {
@@ -941,37 +880,40 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   previewHeading: {
-    fontSize: 16,
+    fontSize: 11,
+    letterSpacing: 0.8,
   },
   statusText: {
     fontSize: 13,
     textAlign: 'center',
-    marginVertical: 4,
   },
   bottomActions: {
-    marginTop: 8,
     gap: 12,
-    paddingBottom: 24,
+    marginTop: 4,
   },
   primaryButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingVertical: 14,
+    borderWidth: 1,
     minHeight: 48,
-    paddingHorizontal: 20,
   },
   primaryButtonText: {
     fontSize: 16,
   },
-  secondaryButton: {
+  removeButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    paddingVertical: 12,
     borderWidth: 1,
-    paddingHorizontal: 20,
+    minHeight: 48,
   },
-  secondaryButtonText: {
-    fontSize: 15,
+  removeButtonText: {
+    fontSize: 14,
+  },
+  buttonIcon: {
+    marginRight: 6,
   },
 });

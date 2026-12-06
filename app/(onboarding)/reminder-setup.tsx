@@ -9,7 +9,12 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
-import { PrimaryButton } from '@/src/components';
+import {
+  PrimaryButton,
+  NotebookBackground,
+  PaperSurface,
+  PaperDivider,
+} from '@/src/components';
 import { useAuth } from '@/src/features/auth';
 import { useNotificationStore } from '@/src/features/notifications';
 import { useProfileStore } from '@/src/features/profile';
@@ -90,7 +95,6 @@ export default function ReminderSetupScreen() {
       if (user) {
         await updateProfile(userId, { lock_enabled: true });
       }
-      // Onboarding complete -> Navigate to Home!
       router.replace('/' as any);
     } else {
       setError('Failed to save reminder preference. Please try again.');
@@ -98,170 +102,207 @@ export default function ReminderSetupScreen() {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[
-        styles.scrollContainer,
-        { backgroundColor: theme.colors.background },
-      ]}
-    >
-      <View style={styles.content}>
-        {/* Step indicator */}
-        <Text style={[styles.stepIndicator, { color: theme.colors.primary }]}>
-          Step 3 of 3
-        </Text>
-
-        {/* Heading */}
-        <Text style={[styles.title, { color: theme.colors.onSurface }]}>
-          When should we nudge you?
-        </Text>
-        <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
-          Capture the rhythm of your day. We’ll send a gentle daily prompt so you never lose a
-          cherished memory.
-        </Text>
-
-        {/* Error notification */}
-        {error && (
-          <View
+    <NotebookBackground variant="subtlePaper">
+      <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <View style={styles.content}>
+          <Text
             style={[
-              styles.errorBox,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.danger,
-                borderRadius: theme.radii.sm,
-                padding: theme.spacing.md,
-                marginBottom: theme.spacing.lg,
-              },
+              styles.stepIndicator,
+              { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>
-              {error}
-            </Text>
-          </View>
-        )}
+            Step 3 of 3
+          </Text>
 
-        {/* Enable Notification Switch */}
-        <View
-          style={[
-            styles.switchCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.md,
+          <Text
+            style={[
+              styles.title,
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+            ]}
+          >
+            When should we nudge you?
+          </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+            ]}
+          >
+            Capture the rhythm of your day. We’ll send a gentle daily prompt so you never lose a
+            cherished memory.
+          </Text>
+          <PaperDivider />
+
+          {error && (
+            <PaperSurface
+              style={{
+                borderColor: theme.colors.danger,
+                padding: theme.spacing.md,
+                marginBottom: theme.spacing.lg,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
+              <Text
+                style={[
+                  styles.errorText,
+                  { color: theme.colors.danger, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                {error}
+              </Text>
+            </PaperSurface>
+          )}
+
+          {/* Enable Notification Switch */}
+          <PaperSurface
+            style={{
               padding: theme.spacing.lg,
               marginBottom: theme.spacing.xl,
-            },
-          ]}
-        >
-          <View style={styles.switchTextContainer}>
-            <View style={styles.switchTitleRow}>
-              <Ionicons name="notifications" size={20} color={theme.colors.primary} />
-              <Text style={[styles.switchTitle, { color: theme.colors.onSurface }]}>
-                Daily Reminder
-              </Text>
-            </View>
-            <Text
-              style={[
-                styles.switchSubtitle,
-                { color: theme.colors.onSurfaceMuted, marginTop: theme.spacing.xs },
-              ]}
-            >
-              Receive a quiet notification at your chosen time.
-            </Text>
-          </View>
-          <Switch
-            value={notificationsEnabled}
-            onValueChange={setNotificationsEnabled}
-            trackColor={{
-              false: theme.colors.outline,
-              true: theme.colors.primary,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
             }}
-            accessibilityLabel="Toggle daily reminder notification"
-          />
-        </View>
-
-        {/* Preset Times Grid */}
-        <Text style={[styles.sectionHeading, { color: theme.colors.onSurface }]}>
-          Choose your preferred time
-        </Text>
-
-        <View style={styles.presetList}>
-          {PRESETS.map((preset) => {
-            const isSelected = selectedPresetId === preset.id;
-            return (
-              <Pressable
-                key={preset.id}
-                onPress={() => setSelectedPresetId(preset.id)}
-                disabled={!notificationsEnabled}
+          >
+            <View style={styles.switchTextContainer}>
+              <View style={styles.switchTitleRow}>
+                <Ionicons name="notifications" size={20} color={theme.colors.primary} />
+                <Text
+                  style={[
+                    styles.switchTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                  ]}
+                >
+                  Daily Reminder
+                </Text>
+              </View>
+              <Text
                 style={[
-                  styles.presetCard,
+                  styles.switchSubtitle,
                   {
-                    backgroundColor: isSelected
-                      ? theme.colors.surfaceVariant
-                      : theme.colors.surface,
-                    borderColor: isSelected
-                      ? theme.colors.primary
-                      : theme.colors.outline,
-                    borderRadius: theme.radii.md,
-                    padding: theme.spacing.lg,
-                    opacity: notificationsEnabled ? 1 : 0.4,
+                    color: theme.colors.onSurfaceMuted,
+                    marginTop: theme.spacing.xs,
+                    fontFamily: theme.fonts.ui,
                   },
                 ]}
-                accessibilityRole="button"
-                accessibilityLabel={`${preset.label} at ${preset.displayTime}`}
-                accessibilityState={{ selected: isSelected }}
               >
-                <View style={styles.presetLeft}>
-                  <Ionicons
-                    name={preset.iconName as any}
-                    size={24}
-                    color={isSelected ? theme.colors.primary : theme.colors.onSurfaceMuted}
-                  />
-                  <View style={styles.presetInfo}>
-                    <Text
-                      style={[
-                        styles.presetLabel,
-                        {
-                          color: isSelected
-                            ? theme.colors.primary
-                            : theme.colors.onSurface,
-                        },
-                      ]}
-                    >
-                      {preset.label}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.presetTime,
-                        { color: theme.colors.onSurfaceMuted, marginTop: 2 },
-                      ]}
-                    >
-                      {preset.displayTime}
-                    </Text>
+                Receive a quiet notification at your chosen time.
+              </Text>
+            </View>
+            <Switch
+              value={notificationsEnabled}
+              onValueChange={setNotificationsEnabled}
+              trackColor={{
+                false: theme.colors.surfaceVariant,
+                true: theme.colors.primary,
+              }}
+              thumbColor={theme.colors.surface}
+              accessibilityLabel="Toggle daily reminder notification"
+            />
+          </PaperSurface>
+
+          {/* Preset Times Grid */}
+          <Text
+            style={[
+              styles.sectionHeading,
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+            ]}
+          >
+            Choose your preferred time
+          </Text>
+
+          <View style={styles.presetList}>
+            {PRESETS.map((preset) => {
+              const isSelected = selectedPresetId === preset.id;
+              return (
+                <Pressable
+                  key={preset.id}
+                  onPress={() => setSelectedPresetId(preset.id)}
+                  disabled={!notificationsEnabled}
+                  style={({ pressed }) => [
+                    styles.presetCard,
+                    isSelected ? theme.shadows.paper : undefined,
+                    {
+                      backgroundColor: isSelected
+                        ? theme.colors.surface
+                        : theme.colors.surfaceVariant,
+                      borderColor: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.outline,
+                      borderWidth: isSelected ? 1.5 : 1,
+                      borderRadius: theme.radii.sm,
+                      padding: theme.spacing.lg,
+                      opacity: !notificationsEnabled ? 0.4 : pressed ? 0.85 : 1,
+                    },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${preset.label} at ${preset.displayTime}`}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <View style={styles.presetLeft}>
+                    <Ionicons
+                      name={preset.iconName as any}
+                      size={22}
+                      color={
+                        isSelected
+                          ? theme.colors.primary
+                          : theme.colors.notebook.violet
+                      }
+                    />
+                    <View style={styles.presetInfo}>
+                      <Text
+                        style={[
+                          styles.presetLabel,
+                          {
+                            color: isSelected
+                              ? theme.colors.primary
+                              : theme.colors.onSurface,
+                            fontFamily: theme.fonts.uiSemiBold,
+                          },
+                        ]}
+                      >
+                        {preset.label}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.presetTime,
+                          {
+                            color: theme.colors.onSurfaceMuted,
+                            marginTop: 2,
+                            fontFamily: theme.fonts.ui,
+                          },
+                        ]}
+                      >
+                        {preset.displayTime}
+                      </Text>
+                    </View>
                   </View>
-                </View>
 
-                <Ionicons
-                  name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={24}
-                  color={isSelected ? theme.colors.primary : theme.colors.outline}
-                />
-              </Pressable>
-            );
-          })}
-        </View>
+                  <Ionicons
+                    name={isSelected ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={22}
+                    color={
+                      isSelected ? theme.colors.primary : theme.colors.outline
+                    }
+                  />
+                </Pressable>
+              );
+            })}
+          </View>
 
-        {/* Action Button */}
-        <View style={styles.actions}>
-          <PrimaryButton
-            title="Finish Setup"
-            loading={isLoading}
-            onPress={handleFinish}
-            accessibilityLabel="Finish onboarding and start using Tap a Day"
-          />
+          <View style={styles.actions}>
+            <PrimaryButton
+              title="Finish Setup"
+              loading={isLoading}
+              onPress={handleFinish}
+              accessibilityLabel="Finish onboarding and start using Tap a Day"
+            />
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </NotebookBackground>
   );
 }
 
@@ -269,7 +310,7 @@ const styles = StyleSheet.create({
   scrollContainer: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 56,
+    paddingTop: 52,
     paddingBottom: 40,
   },
   content: {
@@ -278,39 +319,24 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   stepIndicator: {
-    fontSize: 13,
-    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   title: {
-    fontSize: 26,
-    fontFamily: 'Lora_700Bold',
+    fontSize: 30,
+    lineHeight: 36,
   },
   subtitle: {
-    fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 8,
+    fontSize: 14,
+    marginTop: 6,
     lineHeight: 22,
-    marginBottom: 24,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
+    marginBottom: 8,
   },
   errorText: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
     flex: 1,
-  },
-  switchCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
   },
   switchTextContainer: {
     flex: 1,
@@ -323,27 +349,23 @@ const styles = StyleSheet.create({
   },
   switchTitle: {
     fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
   },
   switchSubtitle: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
     lineHeight: 18,
   },
   sectionHeading: {
-    fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
+    fontSize: 15,
     marginBottom: 12,
   },
   presetList: {
     gap: 12,
-    marginBottom: 32,
+    marginBottom: 28,
   },
   presetCard: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    borderWidth: 1.5,
   },
   presetLeft: {
     flexDirection: 'row',
@@ -356,11 +378,9 @@ const styles = StyleSheet.create({
   },
   presetLabel: {
     fontSize: 15,
-    fontFamily: 'Inter_600SemiBold',
   },
   presetTime: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
   },
   actions: {
     width: '100%',

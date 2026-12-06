@@ -2,7 +2,7 @@ import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import SettingsScreen from '../(tabs)/settings';
 import BackupScreen from '../backup';
-import { ThemeProvider } from '@/src/theme';
+import { ThemeProvider, useJournalFontStore } from '@/src/theme';
 import { useAuthStore } from '@/src/features/auth';
 import { profileRepository } from '@/src/features/profile';
 import { useNotificationStore } from '@/src/features/notifications';
@@ -119,6 +119,28 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
       });
 
       expect(getByLabelText('Switch theme to Light')).toBeTruthy();
+    });
+
+    it('allows selecting default journal handwriting font in settings', async () => {
+      const { getByLabelText } = await render(
+        <ThemeProvider>
+          <SettingsScreen />
+        </ThemeProvider>,
+      );
+
+      await waitFor(() => {
+        expect(getByLabelText('Set default journal font to Shadows Into Light')).toBeTruthy();
+      });
+
+      await act(async () => {
+        fireEvent.press(getByLabelText('Set default journal font to Shadows Into Light'));
+      });
+
+      expect(useJournalFontStore.getState().journalFontId).toBe('shadows_into_light');
+
+      await act(async () => {
+        await useJournalFontStore.getState().setJournalFont('indie_flower');
+      });
     });
 
     it('toggles daily gentle reminder and selects reminder presets (T12.1)', async () => {

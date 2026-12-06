@@ -10,7 +10,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
-import { YearHeatmap } from '@/src/components/YearHeatmap';
+import { YearHeatmap, NotebookBackground } from '@/src/components';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 
 export default function YearScreen() {
@@ -54,56 +54,60 @@ export default function YearScreen() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.outline,
-          },
-        ]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          style={styles.backButton}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={24}
-            color={theme.colors.onSurface}
-          />
-        </Pressable>
-
-        <Text
+    <NotebookBackground variant="subtlePaper">
+      <SafeAreaView style={styles.safeArea}>
+        <View
           style={[
-            styles.headerTitle,
-            { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+            styles.header,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.outline,
+            },
           ]}
         >
-          Year in Review
-        </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            style={({ pressed }) => [
+              styles.backButton,
+              {
+                backgroundColor: theme.colors.background,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="arrow-back" size={20} color={theme.colors.onSurface} />
+          </Pressable>
 
-        <View style={styles.backButton} />
-      </View>
+          <Text
+            style={[
+              styles.headerTitle,
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+            ]}
+          >
+            Year in Review
+          </Text>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <YearHeatmap
-          year={currentYear}
-          itemCountsByDate={yearCounts}
-          onSelectDate={handleSelectDate}
-          onSelectMonth={handleSelectMonth}
-          onChangeYear={(year) => setCurrentYear(year)}
-        />
-      </ScrollView>
-    </SafeAreaView>
+          <View style={styles.backPlaceholder} />
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <YearHeatmap
+            year={currentYear}
+            itemCountsByDate={yearCounts}
+            onSelectDate={handleSelectDate}
+            onSelectMonth={handleSelectMonth}
+            onChangeYear={(year) => setCurrentYear(year)}
+          />
+        </ScrollView>
+      </SafeAreaView>
+    </NotebookBackground>
   );
 }
 
@@ -116,20 +120,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
   backButton: {
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  backPlaceholder: {
+    width: 40,
+  },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 22,
+    lineHeight: 28,
   },
   scrollContent: {
-    padding: 16,
+    padding: 18,
     paddingBottom: 40,
   },
 });

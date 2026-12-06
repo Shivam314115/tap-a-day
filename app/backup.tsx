@@ -13,7 +13,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format } from 'date-fns';
 import { useTheme } from '@/src/theme';
-import { PrimaryButton, SecondaryButton } from '@/src/components';
+import {
+  PrimaryButton,
+  SecondaryButton,
+  NotebookBackground,
+  PaperSurface,
+} from '@/src/components';
 import {
   getBackupStatus,
   triggerManualSync,
@@ -86,404 +91,372 @@ export default function BackupScreen() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Go back to settings"
-            onPress={() => router.back()}
-            style={({ pressed }) => [
-              styles.backButton,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.full,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Ionicons
-              name="chevron-back"
-              size={22}
-              color={theme.colors.onSurface}
-            />
-          </Pressable>
-          <Text
-            style={[
-              styles.screenTitle,
-              { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-            ]}
-          >
-            Backup & Export
-          </Text>
-          <View style={styles.backPlaceholder} />
-        </View>
-
-        {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
+    <NotebookBackground variant="plainPaper">
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Header */}
+          <View style={styles.headerRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back to settings"
+              onPress={() => router.back()}
+              style={({ pressed }) => [
+                styles.backButton,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.full,
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+            >
+              <Ionicons
+                name="chevron-back"
+                size={20}
+                color={theme.colors.onSurface}
+              />
+            </Pressable>
+            <Text
+              style={[
+                styles.screenTitle,
+                {
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.handwrittenNeat,
+                },
+              ]}
+            >
+              Backup & Export
+            </Text>
+            <View style={styles.backPlaceholder} />
           </View>
-        ) : (
-          <>
-            {/* Cloud Sync Status Card */}
-            <View
-              style={[
-                styles.card,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.lg,
-                },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                >
-                  <Ionicons
-                    name={
-                      (status?.pendingSyncCount ?? 0) === 0
-                        ? 'cloud-done-outline'
-                        : 'cloud-upload-outline'
-                    }
-                    size={24}
-                    color={theme.colors.primary}
-                  />
-                </View>
-                <View style={styles.cardHeaderText}>
-                  <Text
-                    style={[
-                      styles.cardTitle,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Cloud Backup
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cardSubtitle,
-                      {
-                        color: theme.colors.onSurfaceMuted,
-                        fontFamily: 'Inter_400Regular',
-                      },
-                    ]}
-                  >
-                    {isSyncing
-                      ? 'Syncing with cloud...'
-                      : (status?.pendingSyncCount ?? 0) === 0
-                        ? 'All memories safely backed up'
-                        : `${status?.pendingSyncCount} changes waiting to sync`}
-                  </Text>
-                </View>
-              </View>
 
-              <View style={styles.detailRow}>
-                <Text
-                  style={[
-                    styles.detailLabel,
-                    { color: theme.colors.onSurfaceMuted },
-                  ]}
-                >
-                  Last sync:
-                </Text>
-                <Text
-                  style={[
-                    styles.detailValue,
-                    { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
-                  ]}
-                >
-                  {status?.lastSyncAt
-                    ? format(new Date(status.lastSyncAt), 'MMM d, yyyy h:mm a')
-                    : 'Not synced yet'}
-                </Text>
-              </View>
-
-              <View style={styles.buttonWrapper}>
-                <PrimaryButton
-                  title={isSyncing ? 'Syncing...' : 'Sync Now'}
-                  onPress={handleSyncNow}
-                  disabled={isSyncing}
-                />
-              </View>
+          {isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={theme.colors.primary} />
             </View>
+          ) : (
+            <>
+              {/* Cloud Sync Status Card */}
+              <PaperSurface style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      {
+                        backgroundColor: theme.colors.surfaceVariant,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.full,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        (status?.pendingSyncCount ?? 0) === 0
+                          ? 'cloud-done-outline'
+                          : 'cloud-upload-outline'
+                      }
+                      size={22}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                  <View style={styles.cardHeaderText}>
+                    <Text
+                      style={[
+                        styles.cardTitle,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Cloud Backup
+                    </Text>
+                    <Text
+                      style={[
+                        styles.cardSubtitle,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      {isSyncing
+                        ? 'Syncing with cloud...'
+                        : (status?.pendingSyncCount ?? 0) === 0
+                          ? 'All memories safely backed up'
+                          : `${status?.pendingSyncCount} changes waiting to sync`}
+                    </Text>
+                  </View>
+                </View>
 
-            {/* Storage Usage Card (T12.2 AC: numbers match DB) */}
-            <View
-              style={[
-                styles.card,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.lg,
-                },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                >
-                  <Ionicons
-                    name="pie-chart-outline"
-                    size={24}
-                    color={theme.colors.primary}
+                <View style={styles.detailRow}>
+                  <Text
+                    style={[
+                      styles.detailLabel,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    Last sync:
+                  </Text>
+                  <Text
+                    style={[
+                      styles.detailValue,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
+                    ]}
+                  >
+                    {status?.lastSyncAt
+                      ? format(new Date(status.lastSyncAt), 'MMM d, yyyy h:mm a')
+                      : 'Not synced yet'}
+                  </Text>
+                </View>
+
+                <View style={styles.buttonWrapper}>
+                  <PrimaryButton
+                    title={isSyncing ? 'Syncing...' : 'Sync Now'}
+                    onPress={handleSyncNow}
+                    disabled={isSyncing}
                   />
                 </View>
-                <View style={styles.cardHeaderText}>
-                  <Text
-                    style={[
-                      styles.cardTitle,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Storage Usage
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cardSubtitle,
-                      {
-                        color: theme.colors.onSurfaceMuted,
-                        fontFamily: 'Inter_400Regular',
-                      },
-                    ]}
-                  >
-                    {formatBytes(status?.usedBytes ?? 0)} of{' '}
-                    {formatBytes(status?.limitBytes ?? 0)} used (
-                    {status?.percentUsed ?? 0}%)
-                  </Text>
-                </View>
-              </View>
+              </PaperSurface>
 
-              {/* Progress Bar */}
-              <View
-                accessibilityRole="progressbar"
-                accessibilityLabel={`Storage usage: ${formatBytes(
-                  status?.usedBytes ?? 0,
-                )} of ${formatBytes(status?.limitBytes ?? 0)} used`}
-                accessibilityValue={{
-                  min: 0,
-                  max: 100,
-                  now: status?.percentUsed ?? 0,
-                }}
-                style={[
-                  styles.progressBarTrack,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderRadius: theme.radii.full,
-                  },
-                ]}
-              >
+              {/* Storage Usage Card */}
+              <PaperSurface style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      {
+                        backgroundColor: theme.colors.surfaceVariant,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.full,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="pie-chart-outline"
+                      size={22}
+                      color={theme.colors.notebook.violet}
+                    />
+                  </View>
+                  <View style={styles.cardHeaderText}>
+                    <Text
+                      style={[
+                        styles.cardTitle,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Storage Usage
+                    </Text>
+                    <Text
+                      style={[
+                        styles.cardSubtitle,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      {formatBytes(status?.usedBytes ?? 0)} of{' '}
+                      {formatBytes(status?.limitBytes ?? 0)} used (
+                      {status?.percentUsed ?? 0}%)
+                    </Text>
+                  </View>
+                </View>
+
                 <View
+                  accessibilityRole="progressbar"
+                  accessibilityLabel={`Storage usage: ${formatBytes(
+                    status?.usedBytes ?? 0,
+                  )} of ${formatBytes(status?.limitBytes ?? 0)} used`}
+                  accessibilityValue={{
+                    min: 0,
+                    max: 100,
+                    now: status?.percentUsed ?? 0,
+                  }}
                   style={[
-                    styles.progressBarFill,
-                    {
-                      backgroundColor: theme.colors.primary,
-                      borderRadius: theme.radii.full,
-                      width: `${Math.max(2, Math.min(100, status?.percentUsed ?? 0))}%`,
-                    },
-                  ]}
-                />
-              </View>
-
-              {/* Breakdown stats */}
-              <View style={styles.statsGrid}>
-                <View style={styles.statItem}>
-                  <Text
-                    style={[
-                      styles.statNumber,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    {status?.photoCount ?? 0}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.statLabel,
-                      { color: theme.colors.onSurfaceMuted },
-                    ]}
-                  >
-                    Photos
-                  </Text>
-                </View>
-
-                <View style={styles.statItem}>
-                  <Text
-                    style={[
-                      styles.statNumber,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    {status?.memoryCount ?? 0}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.statLabel,
-                      { color: theme.colors.onSurfaceMuted },
-                    ]}
-                  >
-                    Memories
-                  </Text>
-                </View>
-
-                <View style={styles.statItem}>
-                  <Text
-                    style={[
-                      styles.statNumber,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Free
-                  </Text>
-                  <Text
-                    style={[
-                      styles.statLabel,
-                      { color: theme.colors.onSurfaceMuted },
-                    ]}
-                  >
-                    Tier Plan
-                  </Text>
-                </View>
-              </View>
-
-              <Text
-                style={[
-                  styles.gentlePlanNotice,
-                  { color: theme.colors.onSurfaceMuted },
-                ]}
-              >
-                Free plan includes 1 GB of photo storage. Over-limit blocks only
-                new photos with a gentle note; existing memories are never touched.
-              </Text>
-            </View>
-
-            {/* Export Everything Card (T12.3) */}
-            <View
-              style={[
-                styles.card,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.lg,
-                },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <View
-                  style={[
-                    styles.iconCircle,
-                    { backgroundColor: theme.colors.surfaceVariant },
-                  ]}
-                >
-                  <Ionicons
-                    name="download-outline"
-                    size={24}
-                    color={theme.colors.primary}
-                  />
-                </View>
-                <View style={styles.cardHeaderText}>
-                  <Text
-                    style={[
-                      styles.cardTitle,
-                      {
-                        color: theme.colors.onSurface,
-                        fontFamily: 'Inter_600SemiBold',
-                      },
-                    ]}
-                  >
-                    Export Your Data
-                  </Text>
-                  <Text
-                    style={[
-                      styles.cardSubtitle,
-                      {
-                        color: theme.colors.onSurfaceMuted,
-                        fontFamily: 'Inter_400Regular',
-                      },
-                    ]}
-                  >
-                    Always free, portable, and complete.
-                  </Text>
-                </View>
-              </View>
-
-              <Text
-                style={[
-                  styles.exportDescription,
-                  { color: theme.colors.onSurface },
-                ]}
-              >
-                Download a full archive of all your diary entries, mood records,
-                places, and media metadata. Delivered directly through your
-                system share sheet.
-              </Text>
-
-              {exportMessage ? (
-                <View
-                  style={[
-                    styles.messageBanner,
+                    styles.progressBarTrack,
                     {
                       backgroundColor: theme.colors.surfaceVariant,
                       borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.md,
+                      borderRadius: theme.radii.full,
                     },
                   ]}
                 >
-                  <Ionicons
-                    name="checkmark-circle"
-                    size={18}
-                    color={theme.colors.primary}
-                    style={styles.messageIcon}
-                  />
-                  <Text
+                  <View
                     style={[
-                      styles.messageText,
-                      { color: theme.colors.onSurface },
+                      styles.progressBarFill,
+                      {
+                        backgroundColor: theme.colors.primary,
+                        borderRadius: theme.radii.full,
+                        width: `${Math.max(2, Math.min(100, status?.percentUsed ?? 0))}%`,
+                      },
+                    ]}
+                  />
+                </View>
+
+                <View
+                  style={[
+                    styles.statsGrid,
+                    {
+                      borderTopColor: theme.colors.notebook.notebookBlue,
+                      borderBottomColor: theme.colors.notebook.notebookBlue,
+                    },
+                  ]}
+                >
+                  <View style={styles.statItem}>
+                    <Text
+                      style={[
+                        styles.statNumber,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      {status?.photoCount ?? 0}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.statLabel,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      Photos
+                    </Text>
+                  </View>
+
+                  <View style={styles.statItem}>
+                    <Text
+                      style={[
+                        styles.statNumber,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      {status?.memoryCount ?? 0}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.statLabel,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      Memories
+                    </Text>
+                  </View>
+
+                  <View style={styles.statItem}>
+                    <Text
+                      style={[
+                        styles.statNumber,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Free
+                    </Text>
+                    <Text
+                      style={[
+                        styles.statLabel,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      Tier Plan
+                    </Text>
+                  </View>
+                </View>
+
+                <Text
+                  style={[
+                    styles.gentlePlanNotice,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  Free plan includes 1 GB of photo storage. Over-limit blocks only
+                  new photos with a gentle note; existing memories are never touched.
+                </Text>
+              </PaperSurface>
+
+              {/* Export Everything Card */}
+              <PaperSurface style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      {
+                        backgroundColor: theme.colors.surfaceVariant,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.full,
+                      },
                     ]}
                   >
-                    {exportMessage}
-                  </Text>
+                    <Ionicons
+                      name="download-outline"
+                      size={22}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                  <View style={styles.cardHeaderText}>
+                    <Text
+                      style={[
+                        styles.cardTitle,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Export Your Data
+                    </Text>
+                    <Text
+                      style={[
+                        styles.cardSubtitle,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      Always free, portable, and complete.
+                    </Text>
+                  </View>
                 </View>
-              ) : null}
 
-              <View style={styles.buttonWrapper}>
-                <SecondaryButton
-                  title={isExporting ? 'Preparing Archive...' : 'Export Everything (JSON / ZIP)'}
-                  onPress={handleExport}
-                  disabled={isExporting}
-                />
-              </View>
-            </View>
-          </>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+                <Text
+                  style={[
+                    styles.exportDescription,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  Download a full archive of all your diary entries, mood records,
+                  places, and media metadata. Delivered directly through your
+                  system share sheet.
+                </Text>
+
+                {exportMessage ? (
+                  <View
+                    style={[
+                      styles.messageBanner,
+                      {
+                        backgroundColor: theme.colors.notebook.softGreen,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={18}
+                      color={theme.colors.notebook.ink}
+                      style={styles.messageIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.messageText,
+                        { color: theme.colors.notebook.ink, fontFamily: theme.fonts.uiMedium },
+                      ]}
+                    >
+                      {exportMessage}
+                    </Text>
+                  </View>
+                ) : null}
+
+                <View style={styles.buttonWrapper}>
+                  <SecondaryButton
+                    title={isExporting ? 'Preparing Archive...' : 'Export Everything (JSON / ZIP)'}
+                    onPress={handleExport}
+                    disabled={isExporting}
+                  />
+                </View>
+              </PaperSurface>
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </NotebookBackground>
   );
 }
 
@@ -492,67 +465,64 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
+    padding: 18,
+    paddingBottom: 48,
   },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 20,
+    marginBottom: 18,
   },
   backButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
+    width: 40,
+    height: 40,
     borderWidth: 1,
-  },
-  screenTitle: {
-    fontSize: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   backPlaceholder: {
-    width: 44,
+    width: 40,
+  },
+  screenTitle: {
+    fontSize: 26,
+    lineHeight: 32,
   },
   loadingContainer: {
-    paddingVertical: 60,
+    paddingVertical: 64,
     alignItems: 'center',
-    justifyContent: 'center',
   },
   card: {
-    borderWidth: 1,
-    padding: 20,
+    padding: 18,
     marginBottom: 16,
   },
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   iconCircle: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 14,
+    marginRight: 12,
   },
   cardHeaderText: {
     flex: 1,
   },
   cardTitle: {
     fontSize: 17,
-    marginBottom: 2,
   },
   cardSubtitle: {
     fontSize: 13,
+    marginTop: 2,
   },
   detailRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   detailLabel: {
     fontSize: 13,
@@ -561,13 +531,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   buttonWrapper: {
-    marginTop: 8,
+    marginTop: 4,
   },
   progressBarTrack: {
     height: 10,
-    width: '100%',
+    borderWidth: 1,
     overflow: 'hidden',
-    marginBottom: 16,
+    marginBottom: 14,
   },
   progressBarFill: {
     height: '100%',
@@ -577,36 +547,34 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(128, 128, 128, 0.15)',
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(128, 128, 128, 0.15)',
-    marginBottom: 14,
+    marginBottom: 12,
   },
   statItem: {
     alignItems: 'center',
   },
   statNumber: {
     fontSize: 18,
-    marginBottom: 2,
   },
   statLabel: {
     fontSize: 12,
+    marginTop: 2,
   },
   gentlePlanNotice: {
     fontSize: 12,
-    lineHeight: 17,
+    lineHeight: 18,
   },
   exportDescription: {
     fontSize: 14,
-    lineHeight: 20,
-    marginBottom: 16,
+    lineHeight: 21,
+    marginBottom: 14,
   },
   messageBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 12,
     borderWidth: 1,
-    marginBottom: 12,
+    marginBottom: 14,
   },
   messageIcon: {
     marginRight: 8,

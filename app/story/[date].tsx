@@ -14,10 +14,21 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { useTheme, MoodType } from '@/src/theme';
-import { MoodBadge } from '@/src/components/MoodBadge';
-import { MapPreview } from '@/src/components/MapPreview';
-import { VoiceNoteCard } from '@/src/components/VoiceNoteCard';
+import {
+  useTheme,
+  useJournalFont,
+  MoodType,
+  NOTEBOOK_LINE_HEIGHT,
+} from '@/src/theme';
+import {
+  MoodBadge,
+  MapPreview,
+  VoiceNoteCard,
+  NotebookBackground,
+  PolaroidCard,
+  HandDrawnHighlight,
+  PaperDivider,
+} from '@/src/components';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -27,6 +38,7 @@ import { createMediaSignedUrl } from '@/src/lib/storage';
 
 export default function MemoryStoryScreen() {
   const theme = useTheme();
+  const journalFont = useJournalFont();
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string }>();
   const dateStr = params.date || format(new Date(), 'yyyy-MM-dd');
@@ -61,7 +73,6 @@ export default function MemoryStoryScreen() {
           if (!isMounted) return;
           setItems(loadedItems);
 
-          // Fetch signed URLs for remote storage items
           const remoteMediaItems = loadedItems.filter(
             (item) =>
               (item.item_type === 'photo' || item.item_type === 'voice') &&
@@ -157,255 +168,224 @@ export default function MemoryStoryScreen() {
   const hasAnyContent = Boolean(memory || items.length > 0);
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
       {/* Header */}
-      <View
-        style={[
-          styles.header,
-          {
-            backgroundColor: theme.colors.surface,
-            borderBottomColor: theme.colors.outline,
-          },
-        ]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Go back"
-          onPress={() => router.back()}
-          style={styles.headerButton}
-        >
-          <Ionicons
-            name="arrow-back"
-            size={24}
-            color={theme.colors.onSurface}
-          />
-        </Pressable>
-
-        <Text
+        <View
           style={[
-            styles.headerTitle,
-            { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+            styles.header,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.outline,
+            },
           ]}
         >
-          Memory Story
-        </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            style={styles.headerButton}
+          >
+            <Ionicons name="arrow-back" size={22} color={theme.colors.onSurface} />
+          </Pressable>
 
-        <View style={styles.headerRightActions}>
-          {hasAnyContent && (
-            <>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Share story"
-                onPress={handleShare}
-                style={styles.headerButton}
-              >
-                <Ionicons
-                  name="share-outline"
-                  size={22}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
+          <Text
+            style={[
+              styles.headerTitle,
+              {
+                color: theme.colors.onSurface,
+                fontFamily: theme.fonts.handwrittenNeat,
+              },
+            ]}
+          >
+            Memory Story
+          </Text>
 
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Edit memory"
-                onPress={handleEdit}
-                style={styles.headerButton}
-              >
-                <Ionicons
-                  name="create-outline"
-                  size={22}
-                  color={theme.colors.onSurface}
-                />
-              </Pressable>
-            </>
-          )}
-        </View>
-      </View>
+          <View style={styles.headerRightActions}>
+            {hasAnyContent && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Share story"
+                  onPress={handleShare}
+                  style={styles.headerButton}
+                >
+                  <Ionicons
+                    name="share-outline"
+                    size={21}
+                    color={theme.colors.primary}
+                  />
+                </Pressable>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {isLoading ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color={theme.colors.primary} />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit memory"
+                  onPress={handleEdit}
+                  style={styles.headerButton}
+                >
+                  <Ionicons
+                    name="create-outline"
+                    size={21}
+                    color={theme.colors.onSurface}
+                  />
+                </Pressable>
+              </>
+            )}
           </View>
-        ) : !hasAnyContent ? (
-          <View style={styles.emptyContainer}>
-            <Ionicons
-              name="book-outline"
-              size={54}
-              color={theme.colors.onSurfaceMuted}
-            />
-            <Text
-              style={[
-                styles.emptyTitle,
-                { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-              ]}
-            >
-              No Memory Story Yet
-            </Text>
-            <Text
-              style={[
-                styles.emptySubtitle,
-                {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
-                },
-              ]}
-            >
-              Record your thoughts, photos, or voice notes for this day to weave your story.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Capture Memory"
-              onPress={() =>
-                router.push({
-                  pathname: '/write' as any,
-                  params: { date: dateStr },
-                })
-              }
-              style={({ pressed }) => [
-                styles.captureButton,
-                {
-                  backgroundColor: theme.colors.primary,
-                  borderRadius: theme.radii.full,
-                  opacity: pressed ? 0.85 : 1,
-                },
-              ]}
-            >
+        </View>
+
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={styles.scrollFill}
+          showsVerticalScrollIndicator={false}
+        >
+          <NotebookBackground variant="fullNotebook" marginLeft={34}>
+            <View style={styles.scrollContent}>
+          {isLoading ? (
+            <View style={styles.loadingContainer}>
+              <ActivityIndicator size="large" color={theme.colors.primary} />
+            </View>
+          ) : !hasAnyContent ? (
+            <View style={styles.emptyContainer}>
               <Ionicons
-                name="add"
-                size={20}
-                color={theme.colors.onPrimary}
-                style={styles.captureIcon}
+                name="book-outline"
+                size={46}
+                color={theme.colors.notebook.violet}
               />
               <Text
                 style={[
-                  styles.captureButtonText,
+                  styles.emptyTitle,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                ]}
+              >
+                No Memory Story Yet
+              </Text>
+              <Text
+                style={[
+                  styles.emptySubtitle,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                Record your thoughts, photos, or voice notes for this day to weave your story.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Capture Memory"
+                onPress={() =>
+                  router.push({
+                    pathname: '/write' as any,
+                    params: { date: dateStr },
+                  })
+                }
+                style={({ pressed }) => [
+                  styles.captureButton,
+                  theme.shadows.paper,
                   {
-                    color: theme.colors.onPrimary,
-                    fontFamily: 'Inter_600SemiBold',
+                    backgroundColor: theme.colors.primary,
+                    borderColor: theme.colors.inkOutline,
+                    borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.85 : 1,
                   },
                 ]}
               >
-                Capture Memory
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.storyContent}>
-            {/* Date Editorial Header */}
-            <View style={styles.dateHeader}>
-              <Text
-                style={[
-                  styles.editorialDate,
-                  { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                ]}
-              >
-                {formattedDate}
-              </Text>
-
-              {/* Badges Row (Mood + Highlight) */}
-              <View style={styles.badgesRow}>
-                {memory?.mood && (
-                  <MoodBadge mood={memory.mood as MoodType} size="md" />
-                )}
-
-                {memory?.is_highlight && (
-                  <View
-                    style={[
-                      styles.highlightBadge,
-                      {
-                        backgroundColor: theme.colors.surfaceVariant,
-                        borderColor: theme.colors.outline,
-                        borderRadius: theme.radii.full,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name="star"
-                      size={14}
-                      color={theme.colors.primary}
-                      style={styles.highlightIcon}
-                    />
-                    <Text
-                      style={[
-                        styles.highlightText,
-                        {
-                          color: theme.colors.primary,
-                          fontFamily: 'Inter_600SemiBold',
-                        },
-                      ]}
-                    >
-                      Highlight
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </View>
-
-            {/* Story Title */}
-            {memory?.title && (
-              <Text
-                style={[
-                  styles.storyTitle,
-                  { color: theme.colors.onSurface, fontFamily: 'Lora_700Bold' },
-                ]}
-              >
-                {memory.title}
-              </Text>
-            )}
-
-            {/* Place Indicator */}
-            {effectivePlaceName && (
-              <View style={styles.placeRow}>
                 <Ionicons
-                  name="location-outline"
-                  size={18}
-                  color={theme.colors.primary}
+                  name="add"
+                  size={20}
+                  color={theme.colors.onPrimary}
+                  style={styles.captureIcon}
                 />
                 <Text
                   style={[
-                    styles.placeName,
+                    styles.captureButtonText,
+                    { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  Capture Memory
+                </Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.storyContent}>
+              {/* Handwritten Date Editorial Header */}
+              <View style={styles.dateHeader}>
+                <Text
+                  style={[
+                    styles.editorialDate,
                     {
-                      color: theme.colors.onSurfaceMuted,
-                      fontFamily: 'Inter_500Medium',
+                      color: theme.colors.primary,
+                      fontFamily: theme.fonts.handwrittenNeat,
                     },
                   ]}
                 >
-                  {effectivePlaceName}
+                  {formattedDate}
                 </Text>
+
+                <View style={styles.badgesRow}>
+                  {memory?.mood && (
+                    <MoodBadge mood={memory.mood as MoodType} size="md" />
+                  )}
+
+                  {memory?.is_highlight && <HandDrawnHighlight size="md" />}
+                </View>
               </View>
-            )}
 
-            {/* Hero / Photos Gallery */}
-            {photoItems.length > 0 && (
-              <View style={styles.photosSection}>
-                {photoItems.map((item) => {
-                  const imageSourceUri =
-                    item.media_path?.startsWith('file://')
-                      ? item.media_path
-                      : signedUrls[item.id] || item.media_path;
+              {/* Story Title in expressive cursive */}
+              {memory?.title && (
+                <Text
+                  style={[
+                    styles.storyTitle,
+                    {
+                      color: journalFont.inkColor,
+                      fontFamily: theme.fonts.handwrittenCursive,
+                      includeFontPadding: false,
+                    },
+                  ]}
+                >
+                  {memory.title}
+                </Text>
+              )}
 
-                  return (
-                    <View
-                      key={item.id}
-                      style={[
-                        styles.photoCard,
-                        {
-                          backgroundColor: theme.colors.surfaceVariant,
-                          borderColor: theme.colors.outline,
-                          borderRadius: theme.radii.lg,
-                        },
-                      ]}
-                    >
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={item.text_content || 'View Photo in Full Screen'}
+              {/* Place Indicator */}
+              {effectivePlaceName && (
+                <View style={styles.placeRow}>
+                  <Ionicons
+                    name="location-outline"
+                    size={16}
+                    color={theme.colors.primary}
+                  />
+                  <Text
+                    style={[
+                      styles.placeName,
+                      {
+                        color: theme.colors.primary,
+                        fontFamily: theme.fonts.uiMedium,
+                      },
+                    ]}
+                  >
+                    {effectivePlaceName}
+                  </Text>
+                </View>
+              )}
+
+              {/* Photos Gallery as Scrapbook Polaroid Prints */}
+              {photoItems.length > 0 && (
+                <View style={styles.photosSection}>
+                  {photoItems.map((item, idx) => {
+                    const imageSourceUri =
+                      item.media_path?.startsWith('file://')
+                        ? item.media_path
+                        : signedUrls[item.id] || item.media_path;
+
+                    return (
+                      <PolaroidCard
+                        key={item.id}
+                        imageUri={imageSourceUri}
+                        caption={item.text_content}
+                        dateLabel={formattedDate}
+                        aspectRatio={16 / 10}
+                        tiltDeg={idx % 2 === 0 ? -0.6 : 0.6}
+                        accessibilityLabel={
+                          item.text_content || 'View Photo in Full Screen'
+                        }
                         onPress={() => {
                           if (imageSourceUri) {
                             setSelectedPhoto({
@@ -414,207 +394,169 @@ export default function MemoryStoryScreen() {
                             });
                           }
                         }}
-                        style={styles.photoTouchable}
-                      >
-                        {imageSourceUri ? (
-                          <Image
-                            source={{ uri: imageSourceUri }}
-                            style={styles.photoImage}
-                            resizeMode="cover"
-                          />
-                        ) : (
+                        placeholder={
                           <View style={styles.placeholderBox}>
                             <Ionicons
                               name="image-outline"
-                              size={48}
+                              size={42}
                               color={theme.colors.onSurfaceMuted}
                             />
                           </View>
-                        )}
-                      </Pressable>
+                        }
+                      />
+                    );
+                  })}
+                </View>
+              )}
 
-                      {item.text_content && (
-                        <View style={styles.captionContainer}>
-                          <Text
-                            style={[
-                              styles.captionText,
-                              {
-                                color: theme.colors.onSurface,
-                                fontFamily: 'Inter_400Regular',
-                              },
-                            ]}
-                          >
-                            {item.text_content}
-                          </Text>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </View>
-            )}
-
-            {/* Reading Text Notes in Lora */}
-            {textItems.length > 0 && (
-              <View style={styles.textSection}>
-                {textItems.map((item) => (
-                  <View
-                    key={item.id}
-                    style={[
-                      styles.textArticle,
-                      {
-                        backgroundColor: theme.colors.surface,
-                        borderColor: theme.colors.outline,
-                        borderRadius: theme.radii.lg,
-                      },
-                    ]}
-                  >
+              {/* Continuous Diary Prose directly on the Ruled Paper */}
+              {textItems.length > 0 && (
+                <View style={styles.textSection}>
+                  {textItems.map((item) => (
                     <Text
+                      key={item.id}
                       style={[
                         styles.storyBodyText,
                         {
-                          color: theme.colors.onSurface,
-                          fontFamily: 'Lora_400Regular',
+                          color: journalFont.inkColor,
+                          fontFamily: journalFont.fontFamily,
+                          fontSize: journalFont.fontSize,
+                          lineHeight: NOTEBOOK_LINE_HEIGHT,
+                          letterSpacing: journalFont.penTip.letterSpacing,
+                          includeFontPadding: false,
                         },
                       ]}
                       maxFontSizeMultiplier={2.0}
                     >
                       {item.text_content}
                     </Text>
-                  </View>
-                ))}
-              </View>
-            )}
+                  ))}
+                </View>
+              )}
 
-            {/* Voice Notes */}
-            {voiceItems.length > 0 && (
-              <View style={styles.voiceSection}>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-                  ]}
-                >
-                  Voice Notes
-                </Text>
-                {voiceItems.map((item) => {
-                  const audioUri =
-                    item.media_path?.startsWith('file://')
-                      ? item.media_path
-                      : signedUrls[item.id] || item.media_path;
-
-                  return (
-                    <VoiceNoteCard
-                      key={item.id}
-                      uri={audioUri || ''}
-                      durationSec={item.duration_sec || 15}
-                      caption={item.text_content}
-                      uploadStatus="synced"
-                    />
-                  );
-                })}
-              </View>
-            )}
-
-            {/* Map Preview */}
-            {effectivePlaceName && (
-              <View style={styles.mapSection}>
-                <MapPreview
-                  placeName={effectivePlaceName}
-                  latitude={effectiveLatitude}
-                  longitude={effectiveLongitude}
-                />
-              </View>
-            )}
-
-            {/* Story Footer */}
-            <View style={styles.storyFooter}>
-              <View
-                style={[
-                  styles.footerDivider,
-                  { backgroundColor: theme.colors.outline },
-                ]}
-              />
-              <Text
-                style={[
-                  styles.footerText,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_400Regular',
-                  },
-                ]}
-              >
-                Recorded on {formattedDate}
-              </Text>
-            </View>
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Full-Screen Photo Modal */}
-      {selectedPhoto && (
-        <Modal
-          visible={true}
-          transparent={true}
-          animationType="fade"
-          onRequestClose={() => setSelectedPhoto(null)}
-        >
-          <View
-            style={[
-              styles.modalOverlay,
-              { backgroundColor: theme.colors.background },
-            ]}
-          >
-            <SafeAreaView style={styles.modalSafeArea}>
-              <View style={styles.modalHeader}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close photo view"
-                  onPress={() => setSelectedPhoto(null)}
-                  style={styles.modalCloseButton}
-                >
-                  <Ionicons
-                    name="close"
-                    size={28}
-                    color={theme.colors.onSurface}
-                  />
-                </Pressable>
-              </View>
-
-              <View style={styles.modalBody}>
-                <Image
-                  source={{ uri: selectedPhoto.uri }}
-                  style={styles.modalImage}
-                  resizeMode="contain"
-                />
-                {selectedPhoto.caption && (
-                  <View
+              {/* Voice Notes */}
+              {voiceItems.length > 0 && (
+                <View style={styles.voiceSection}>
+                  <Text
                     style={[
-                      styles.modalCaptionBox,
-                      {
-                        backgroundColor: theme.colors.surfaceVariant,
-                        borderRadius: theme.radii.md,
-                      },
+                      styles.sectionTitle,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiBold },
                     ]}
                   >
-                    <Text
+                    Voice Notes
+                  </Text>
+                  {voiceItems.map((item) => {
+                    const audioUri =
+                      item.media_path?.startsWith('file://')
+                        ? item.media_path
+                        : signedUrls[item.id] || item.media_path;
+
+                    return (
+                      <VoiceNoteCard
+                        key={item.id}
+                        uri={audioUri || ''}
+                        durationSec={item.duration_sec || 15}
+                        caption={item.text_content}
+                        uploadStatus="synced"
+                      />
+                    );
+                  })}
+                </View>
+              )}
+
+              {/* Map Preview */}
+              {effectivePlaceName && (
+                <View style={styles.mapSection}>
+                  <MapPreview
+                    placeName={effectivePlaceName}
+                    latitude={effectiveLatitude}
+                    longitude={effectiveLongitude}
+                  />
+                </View>
+              )}
+
+              {/* Story Footer */}
+              <View style={styles.storyFooter}>
+                <PaperDivider ornamental />
+                <Text
+                  style={[
+                    styles.footerText,
+                    {
+                      color: theme.colors.onSurfaceMuted,
+                      fontFamily: theme.fonts.handwrittenNeat,
+                    },
+                  ]}
+                >
+                  Recorded on {formattedDate}
+                </Text>
+              </View>
+            </View>
+          )}
+            </View>
+          </NotebookBackground>
+        </ScrollView>
+
+        {/* Full-Screen Photo Modal */}
+        {selectedPhoto && (
+          <Modal
+            visible={true}
+            transparent={true}
+            animationType="fade"
+            onRequestClose={() => setSelectedPhoto(null)}
+          >
+            <View
+              style={[
+                styles.modalOverlay,
+                { backgroundColor: theme.colors.background },
+              ]}
+            >
+              <SafeAreaView style={styles.modalSafeArea}>
+                <View style={styles.modalHeader}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Close photo view"
+                    onPress={() => setSelectedPhoto(null)}
+                    style={styles.modalCloseButton}
+                  >
+                    <Ionicons name="close" size={28} color={theme.colors.onSurface} />
+                  </Pressable>
+                </View>
+
+                <View style={styles.modalBody}>
+                  <Image
+                    source={{ uri: selectedPhoto.uri }}
+                    style={styles.modalImage}
+                    resizeMode="contain"
+                  />
+                  {selectedPhoto.caption && (
+                    <View
                       style={[
-                        styles.modalCaptionText,
+                        styles.modalCaptionBox,
                         {
-                          color: theme.colors.onSurface,
-                          fontFamily: 'Inter_400Regular',
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
                         },
                       ]}
                     >
-                      {selectedPhoto.caption}
-                    </Text>
-                  </View>
-                )}
-              </View>
-            </SafeAreaView>
-          </View>
-        </Modal>
-      )}
+                      <Text
+                        style={[
+                          styles.modalCaptionText,
+                          {
+                            color: theme.colors.onSurface,
+                            fontFamily: journalFont.fontFamily,
+                          },
+                        ]}
+                      >
+                        {selectedPhoto.caption}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </SafeAreaView>
+            </View>
+          </Modal>
+        )}
     </SafeAreaView>
   );
 }
@@ -627,9 +569,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: 1,
   },
   headerButton: {
     width: 44,
@@ -638,16 +580,25 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 22,
+    lineHeight: 28,
   },
   headerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 2,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  scrollFill: {
+    flexGrow: 1,
   },
   scrollContent: {
-    padding: 20,
-    paddingBottom: 48,
+    paddingLeft: 46, // Past pink margin line
+    paddingRight: 20,
+    paddingTop: 18,
+    paddingBottom: 54,
   },
   loadingContainer: {
     paddingVertical: 60,
@@ -655,28 +606,30 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyContainer: {
-    paddingVertical: 60,
+    paddingVertical: 56,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 14,
   },
   emptyTitle: {
-    fontSize: 22,
-    marginTop: 8,
+    fontSize: 24,
+    lineHeight: 30,
+    marginTop: 6,
   },
   emptySubtitle: {
-    fontSize: 14,
+    fontSize: 15,
     textAlign: 'center',
     lineHeight: 22,
-    paddingHorizontal: 20,
+    paddingHorizontal: 14,
   },
   captureButton: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingVertical: 12,
-    paddingHorizontal: 24,
+    paddingHorizontal: 22,
+    borderWidth: 1,
     minHeight: 48,
-    marginTop: 12,
+    marginTop: 8,
   },
   captureIcon: {
     marginRight: 6,
@@ -685,37 +638,24 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   storyContent: {
-    gap: 20,
+    gap: 18,
   },
   dateHeader: {
     gap: 10,
   },
   editorialDate: {
-    fontSize: 22,
-    lineHeight: 28,
+    fontSize: 18,
+    lineHeight: 24,
   },
   badgesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 10,
-  },
-  highlightBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderWidth: 1,
-  },
-  highlightIcon: {
-    marginRight: 4,
-  },
-  highlightText: {
-    fontSize: 12,
+    gap: 8,
   },
   storyTitle: {
-    fontSize: 26,
-    lineHeight: 34,
+    fontSize: 32,
+    lineHeight: 40,
   },
   placeRow: {
     flexDirection: 'row',
@@ -723,68 +663,41 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   placeName: {
-    fontSize: 15,
+    fontSize: 14,
   },
   photosSection: {
-    gap: 16,
-  },
-  photoCard: {
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  photoTouchable: {
-    width: '100%',
-    aspectRatio: 16 / 10,
-  },
-  photoImage: {
-    width: '100%',
-    height: '100%',
+    gap: 18,
   },
   placeholderBox: {
-    width: '100%',
-    height: '100%',
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  captionContainer: {
-    padding: 12,
-  },
-  captionText: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
   textSection: {
     gap: 16,
-  },
-  textArticle: {
-    padding: 20,
-    borderWidth: 1,
+    paddingVertical: 4,
   },
   storyBodyText: {
-    fontSize: 17,
-    lineHeight: 28, // 1.6x+ comfortable reading ratio
+    // Font and 28dp lineHeight set inline from active journalFont
   },
   voiceSection: {
     gap: 12,
   },
   sectionTitle: {
-    fontSize: 18,
+    fontSize: 12,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
   },
   mapSection: {
     marginTop: 4,
   },
   storyFooter: {
     alignItems: 'center',
-    marginTop: 12,
-    gap: 12,
-  },
-  footerDivider: {
-    width: 60,
-    height: 2,
-    borderRadius: 1,
+    marginTop: 8,
+    gap: 8,
   },
   footerText: {
-    fontSize: 13,
+    fontSize: 15,
   },
   modalOverlay: {
     flex: 1,
@@ -796,31 +709,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'flex-end',
     paddingHorizontal: 16,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
   modalCloseButton: {
-    width: 44,
-    height: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
+    padding: 8,
   },
   modalBody: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
     padding: 16,
+    gap: 16,
   },
   modalImage: {
     width: '100%',
     height: '75%',
   },
   modalCaptionBox: {
-    marginTop: 16,
-    padding: 12,
-    maxWidth: '90%',
+    padding: 14,
+    borderWidth: 1,
   },
   modalCaptionText: {
-    fontSize: 14,
+    fontSize: 18,
+    lineHeight: 26,
     textAlign: 'center',
   },
 });

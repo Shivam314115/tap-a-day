@@ -43,6 +43,11 @@ export function HeatmapCell({
           width: size,
           height: size,
           borderRadius: theme.radii.heatmapCell,
+          borderWidth: 0.5,
+          borderColor:
+            effectiveLevel > 0
+              ? theme.colors.notebook.violet
+              : theme.colors.outline,
           backgroundColor: cellColor,
           opacity: pressed ? 0.7 : 1,
         },

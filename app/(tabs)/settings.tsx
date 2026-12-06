@@ -15,8 +15,18 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme, useThemeController, ThemeMode } from '@/src/theme';
-import { SecondaryButton } from '@/src/components';
+import {
+  useTheme,
+  useThemeController,
+  useJournalFont,
+  ThemeMode,
+} from '@/src/theme';
+import {
+  SecondaryButton,
+  NotebookBackground,
+  PaperSurface,
+  PaperDivider,
+} from '@/src/components';
 import {
   useAuthStore,
   useAppLockStore,
@@ -46,6 +56,7 @@ const REMINDER_PRESETS: ReminderPreset[] = [
 export default function SettingsScreen() {
   const theme = useTheme();
   const { mode: themeMode, setMode: setThemeMode } = useThemeController();
+  const journalFont = useJournalFont();
   const router = useRouter();
   const { user, signOut } = useAuthStore();
   const {
@@ -61,12 +72,10 @@ export default function SettingsScreen() {
   const [tempName, setTempName] = useState('');
   const [appLockEnabled, setAppLockEnabled] = useState(false);
 
-  // Delete account confirmation modal
   const [isDeleteModalVisible, setIsDeleteModalVisible] = useState(false);
   const [deleteConfirmationText, setDeleteConfirmationText] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Load profile and notification preferences
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
@@ -182,285 +191,175 @@ export default function SettingsScreen() {
   };
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Title */}
-        <Text
-          style={[
-            styles.screenTitle,
-            { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-          ]}
+    <NotebookBackground variant="plainPaper">
+      <SafeAreaView style={styles.safeArea}>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
         >
-          Settings
-        </Text>
+          {/* Screen Header */}
+          <Text
+            style={[
+              styles.screenTitle,
+              {
+                color: theme.colors.onSurface,
+                fontFamily: theme.fonts.handwrittenNeat,
+              },
+            ]}
+          >
+            Settings
+          </Text>
+          <PaperDivider />
 
-        {/* Profile Card */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <View style={styles.profileRow}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change profile avatar"
-              onPress={handlePickAvatar}
-              style={[
-                styles.avatarCircle,
-                { backgroundColor: theme.colors.surfaceVariant, overflow: 'hidden' },
-              ]}
-            >
-              {avatarUrl ? (
-                <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
-              ) : (
-                <Ionicons
-                  name="person"
-                  size={26}
-                  color={theme.colors.primary}
-                />
-              )}
-              <View
+          {/* Paper-framed Profile Card */}
+          <PaperSurface style={styles.sectionCard}>
+            <View style={styles.profileRow}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Change profile avatar"
+                onPress={handlePickAvatar}
                 style={[
-                  styles.avatarBadge,
-                  { backgroundColor: theme.colors.primary },
-                ]}
-              >
-                <Ionicons name="camera" size={10} color={theme.colors.onPrimary} />
-              </View>
-            </Pressable>
-            <View style={styles.profileInfo}>
-              <Text
-                style={[
-                  styles.profileName,
+                  styles.avatarFrame,
+                  theme.shadows.paper,
                   {
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Inter_600SemiBold',
+                    backgroundColor: theme.colors.notebook.polaroidFrame,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.sm,
                   },
                 ]}
               >
-                {displayName}
-              </Text>
-              <Text
-                style={[
-                  styles.profileEmail,
-                  { color: theme.colors.onSurfaceMuted },
-                ]}
-              >
-                {user?.email || 'Signed in privately'}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Edit display name"
-              onPress={() => {
-                setTempName(displayName);
-                setIsEditingName(true);
-              }}
-              style={({ pressed }) => [
-                styles.editButton,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.full,
-                  opacity: pressed ? 0.7 : 1,
-                },
-              ]}
-            >
-              <Ionicons
-                name="pencil-outline"
-                size={16}
-                color={theme.colors.primary}
-              />
-            </Pressable>
-          </View>
-        </View>
-
-        {/* Section: Appearance (Light / Dark Mode) */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <View style={styles.sectionTitleRow}>
-            <Ionicons
-              name="color-palette-outline"
-              size={20}
-              color={theme.colors.primary}
-              style={styles.sectionIcon}
-            />
-            <Text
-              style={[
-                styles.sectionTitle,
-                {
-                  color: theme.colors.onSurface,
-                  fontFamily: 'Inter_600SemiBold',
-                },
-              ]}
-            >
-              Appearance
-            </Text>
-          </View>
-          <Text
-            style={[
-              styles.sectionDescription,
-              { color: theme.colors.onSurfaceMuted },
-            ]}
-          >
-            Choose your preferred theme or follow system settings.
-          </Text>
-
-          <View style={styles.presetsRow}>
-            {(
-              [
-                { id: 'light', label: 'Light', icon: 'sunny-outline' },
-                { id: 'dark', label: 'Dark', icon: 'moon-outline' },
-                { id: 'system', label: 'System', icon: 'phone-portrait-outline' },
-              ] as const
-            ).map((item) => {
-              const isSelected = themeMode === item.id;
-              return (
-                <Pressable
-                  key={item.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Switch theme to ${item.label}`}
-                  onPress={() => void handleSelectTheme(item.id)}
+                {avatarUrl ? (
+                  <Image source={{ uri: avatarUrl }} style={styles.avatarImage} />
+                ) : (
+                  <Ionicons
+                    name="person-outline"
+                    size={26}
+                    color={theme.colors.notebook.violet}
+                  />
+                )}
+                <View
                   style={[
-                    styles.presetChip,
+                    styles.avatarBadge,
                     {
-                      backgroundColor: isSelected
-                        ? theme.colors.primary
-                        : theme.colors.surfaceVariant,
-                      borderColor: isSelected
-                        ? theme.colors.primary
-                        : theme.colors.outline,
+                      backgroundColor: theme.colors.primary,
+                      borderColor: theme.colors.surface,
                       borderRadius: theme.radii.full,
-                      flexDirection: 'row',
-                      gap: 6,
                     },
                   ]}
                 >
-                  <Ionicons
-                    name={item.icon}
-                    size={15}
-                    color={
-                      isSelected
-                        ? theme.colors.onPrimary
-                        : theme.colors.onSurface
-                    }
-                  />
-                  <Text
-                    style={[
-                      styles.presetChipText,
-                      {
-                        color: isSelected
-                          ? theme.colors.onPrimary
-                          : theme.colors.onSurface,
-                        fontFamily: isSelected
-                          ? 'Inter_600SemiBold'
-                          : 'Inter_400Regular',
-                      },
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+                  <Ionicons name="camera" size={10} color={theme.colors.onPrimary} />
+                </View>
+              </Pressable>
 
-        {/* Section: Reminders & Daily Prompt */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <View style={styles.sectionHeaderRow}>
+              <View style={styles.profileInfo}>
+                <Text
+                  style={[
+                    styles.profileName,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  {displayName}
+                </Text>
+                <Text
+                  style={[
+                    styles.profileEmail,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  {user?.email || 'Signed in privately'}
+                </Text>
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit display name"
+                onPress={() => {
+                  setTempName(displayName);
+                  setIsEditingName(true);
+                }}
+                style={({ pressed }) => [
+                  styles.editButton,
+                  {
+                    backgroundColor: theme.colors.background,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="pencil-outline"
+                  size={16}
+                  color={theme.colors.primary}
+                />
+              </Pressable>
+            </View>
+          </PaperSurface>
+
+          {/* Section: Appearance (Theme + Handwriting Font) */}
+          <PaperSurface style={styles.sectionCard}>
             <View style={styles.sectionTitleRow}>
               <Ionicons
-                name="notifications-outline"
-                size={20}
+                name="color-palette-outline"
+                size={18}
                 color={theme.colors.primary}
                 style={styles.sectionIcon}
               />
               <Text
                 style={[
                   styles.sectionTitle,
-                  {
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Inter_600SemiBold',
-                  },
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                 ]}
               >
-                Daily Gentle Reminder
+                Appearance
               </Text>
             </View>
-            <Switch
-              accessibilityLabel="Toggle daily gentle reminder"
-              value={dailyPromptEnabled}
-              onValueChange={handleToggleReminder}
-              trackColor={{
-                false: theme.colors.surfaceVariant,
-                true: theme.colors.primary,
-              }}
-              thumbColor={theme.colors.surface}
-            />
-          </View>
+            <Text
+              style={[
+                styles.sectionDescription,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              Choose light paper, night notebook, or follow system settings.
+            </Text>
 
-          <Text
-            style={[
-              styles.sectionDescription,
-              { color: theme.colors.onSurfaceMuted },
-            ]}
-          >
-            At most one gentle nudge a day. Reminders encourage, they never guilt
-            or pressure.
-          </Text>
-
-          {dailyPromptEnabled ? (
             <View style={styles.presetsRow}>
-              {REMINDER_PRESETS.map((preset) => {
-                const hourStr = preset.hour.toString().padStart(2, '0');
-                const isSelected = preferredTime.startsWith(hourStr);
+              {(
+                [
+                  { id: 'light', label: 'Light', icon: 'sunny-outline' },
+                  { id: 'dark', label: 'Dark', icon: 'moon-outline' },
+                  { id: 'system', label: 'System', icon: 'phone-portrait-outline' },
+                ] as const
+              ).map((item) => {
+                const isSelected = themeMode === item.id;
                 return (
                   <Pressable
-                    key={preset.id}
+                    key={item.id}
                     accessibilityRole="button"
-                    accessibilityLabel={`Set reminder to ${preset.label} at ${preset.timeStr}`}
-                    onPress={() => handleSelectReminderPreset(preset)}
+                    accessibilityLabel={`Switch theme to ${item.label}`}
+                    onPress={() => void handleSelectTheme(item.id)}
                     style={[
                       styles.presetChip,
                       {
                         backgroundColor: isSelected
                           ? theme.colors.primary
-                          : theme.colors.surfaceVariant,
+                          : theme.colors.background,
                         borderColor: isSelected
-                          ? theme.colors.primary
+                          ? theme.colors.inkOutline
                           : theme.colors.outline,
-                        borderRadius: theme.radii.full,
+                        borderRadius: theme.radii.sm,
+                        flexDirection: 'row',
+                        gap: 6,
                       },
                     ]}
                   >
+                    <Ionicons
+                      name={item.icon}
+                      size={15}
+                      color={
+                        isSelected ? theme.colors.onPrimary : theme.colors.onSurface
+                      }
+                    />
                     <Text
                       style={[
                         styles.presetChipText,
@@ -468,535 +367,608 @@ export default function SettingsScreen() {
                           color: isSelected
                             ? theme.colors.onPrimary
                             : theme.colors.onSurface,
-                          fontFamily: isSelected
-                            ? 'Inter_600SemiBold'
-                            : 'Inter_400Regular',
+                          fontFamily: theme.fonts.uiSemiBold,
                         },
                       ]}
                     >
-                      {preset.label}
+                      {item.label}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-          ) : null}
-        </View>
 
-        {/* Section: Privacy and App Lock */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionTitleRow}>
-              <Ionicons
-                name="lock-closed-outline"
-                size={20}
-                color={theme.colors.primary}
-                style={styles.sectionIcon}
-              />
-              <Text
-                style={[
-                  styles.sectionTitle,
-                  {
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Inter_600SemiBold',
-                  },
-                ]}
-              >
-                App Lock (PIN)
-              </Text>
-            </View>
-            <Switch
-              accessibilityLabel="Toggle app lock"
-              value={appLockEnabled}
-              onValueChange={handleToggleLock}
-              trackColor={{
-                false: theme.colors.surfaceVariant,
-                true: theme.colors.primary,
-              }}
-              thumbColor={theme.colors.surface}
-            />
-          </View>
-
-          <Text
-            style={[
-              styles.sectionDescription,
-              { color: theme.colors.onSurfaceMuted },
-            ]}
-          >
-            Require PIN or biometrics whenever Tap a Day opens or returns from
-            the background.
-          </Text>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Change security PIN"
-            onPress={() => {
-              router.push('/(auth)/set-pin' as any);
-            }}
-            style={({ pressed }) => [
-              styles.navLinkRow,
-              {
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
+            {/* Default Journal Font Picker */}
+            <PaperDivider />
             <Text
               style={[
-                styles.navLinkText,
-                { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
+                styles.subLabel,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
               ]}
             >
-              Set or Change PIN
+              Default Journal Handwriting
             </Text>
-            <Ionicons
-              name="chevron-forward"
-              size={18}
-              color={theme.colors.onSurfaceMuted}
-            />
-          </Pressable>
-        </View>
-
-        {/* Section: Backup and Export (T12.1 Link to Screen 36) */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open Backup and Export screen"
-            onPress={() => router.push('/backup' as any)}
-            style={({ pressed }) => [
-              styles.navLinkRowStandalone,
-              { opacity: pressed ? 0.7 : 1 },
-            ]}
-          >
-            <View style={styles.sectionTitleRow}>
-              <Ionicons
-                name="cloud-outline"
-                size={22}
-                color={theme.colors.primary}
-                style={styles.sectionIcon}
-              />
-              <View>
-                <Text
-                  style={[
-                    styles.sectionTitle,
-                    {
-                      color: theme.colors.onSurface,
-                      fontFamily: 'Inter_600SemiBold',
-                    },
-                  ]}
-                >
-                  Backup & Export
-                </Text>
-                <Text
-                  style={[
-                    styles.sectionSubtitle,
-                    { color: theme.colors.onSurfaceMuted },
-                  ]}
-                >
-                  Cloud sync status, storage usage, and ZIP export
-                </Text>
-              </View>
+            <View style={styles.presetsRow}>
+              {journalFont.options.map((opt) => {
+                const isSelected = journalFont.id === opt.id;
+                return (
+                  <Pressable
+                    key={opt.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Set default journal font to ${opt.label}`}
+                    onPress={() => void journalFont.setJournalFont(opt.id)}
+                    style={[
+                      styles.presetChip,
+                      {
+                        backgroundColor: isSelected
+                          ? theme.colors.notebook.violet
+                          : theme.colors.background,
+                        borderColor: isSelected
+                          ? theme.colors.inkOutline
+                          : theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.fontPreviewChipText,
+                        {
+                          color: isSelected
+                            ? theme.colors.onPrimary
+                            : theme.colors.onSurface,
+                          fontFamily: opt.fontFamily,
+                        },
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
             </View>
-            <Ionicons
-              name="chevron-forward"
-              size={20}
-              color={theme.colors.onSurfaceMuted}
-            />
-          </Pressable>
-        </View>
+          </PaperSurface>
 
-        {/* Section: My Plan Summary */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <View style={styles.planHeaderRow}>
-            <Text
-              style={[
-                styles.sectionTitle,
-                { color: theme.colors.onSurface, fontFamily: 'Inter_600SemiBold' },
-              ]}
-            >
-              My Plan: Free Tier
-            </Text>
-            <View
-              style={[
-                styles.planBadge,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderRadius: theme.radii.full,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.planBadgeText,
-                  { color: theme.colors.primary, fontFamily: 'Inter_600SemiBold' },
-                ]}
-              >
-                Active
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.planItemsList}>
-            <View style={styles.planItem}>
-              <Ionicons
-                name="checkmark-circle"
-                size={16}
-                color={theme.colors.primary}
-                style={styles.planIcon}
-              />
-              <Text
-                style={[styles.planItemText, { color: theme.colors.onSurface }]}
-              >
-                1 GB photo storage limit
-              </Text>
-            </View>
-            <View style={styles.planItem}>
-              <Ionicons
-                name="checkmark-circle"
-                size={16}
-                color={theme.colors.primary}
-                style={styles.planIcon}
-              />
-              <Text
-                style={[styles.planItemText, { color: theme.colors.onSurface }]}
-              >
-                Up to 3 minutes per voice note
-              </Text>
-            </View>
-            <View style={styles.planItem}>
-              <Ionicons
-                name="checkmark-circle"
-                size={16}
-                color={theme.colors.primary}
-                style={styles.planIcon}
-              />
-              <Text
-                style={[styles.planItemText, { color: theme.colors.onSurface }]}
-              >
-                Unlimited written entries & memories
-              </Text>
-            </View>
-            <View style={styles.planItem}>
-              <Ionicons
-                name="checkmark-circle"
-                size={16}
-                color={theme.colors.primary}
-                style={styles.planIcon}
-              />
-              <Text
-                style={[styles.planItemText, { color: theme.colors.onSurface }]}
-              >
-                Always-free full data export (ZIP / JSON)
-              </Text>
-            </View>
-          </View>
-        </View>
-
-        {/* Section: About */}
-        <View
-          style={[
-            styles.sectionCard,
-            {
-              backgroundColor: theme.colors.surface,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.lg,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sectionTitle,
-              {
-                color: theme.colors.onSurface,
-                fontFamily: 'Inter_600SemiBold',
-                marginBottom: 8,
-              },
-            ]}
-          >
-            About
-          </Text>
-
-          <Text
-            style={[
-              styles.aboutText,
-              { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
-            ]}
-          >
-            Tap a Day • Version 1.0.0
-          </Text>
-
-          <Text
-            style={[
-              styles.aboutSubText,
-              { color: theme.colors.onSurfaceMuted, marginTop: 4, lineHeight: 20 },
-            ]}
-          >
-            A calm, private memory journal. Capture each day in under a minute with words, photos, and voice notes.
-          </Text>
-        </View>
-
-        {/* Sign Out and Danger Zone */}
-        <View style={styles.actionButtonsContainer}>
-          <SecondaryButton title="Sign Out" onPress={handleSignOut} />
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Delete Account"
-            onPress={() => {
-              setDeleteConfirmationText('');
-              setIsDeleteModalVisible(true);
-            }}
-            style={({ pressed }) => [
-              styles.deleteButton,
-              {
-                borderColor: theme.colors.danger,
-                borderRadius: theme.radii.md,
-                opacity: pressed ? 0.7 : 1,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.deleteButtonText,
-                { color: theme.colors.danger, fontFamily: 'Inter_600SemiBold' },
-              ]}
-            >
-              Delete Account & All Data
-            </Text>
-          </Pressable>
-        </View>
-
-        {/* Edit Display Name Modal */}
-        <Modal
-          visible={isEditingName}
-          transparent
-          animationType="fade"
-          onRequestClose={() => setIsEditingName(false)}
-        >
-          <View style={styles.modalOverlay}>
-            <View
-              style={[
-                styles.modalContent,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.lg,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.modalTitle,
-                  {
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Inter_600SemiBold',
-                  },
-                ]}
-              >
-                Change Display Name
-              </Text>
-              <TextInput
-                accessibilityLabel="Enter display name"
-                value={tempName}
-                onChangeText={setTempName}
-                placeholder="Your name"
-                placeholderTextColor={theme.colors.onSurfaceMuted}
-                style={[
-                  styles.textInput,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    color: theme.colors.onSurface,
-                    borderRadius: theme.radii.md,
-                  },
-                ]}
-              />
-              <View style={styles.modalButtonsRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cancel editing name"
-                  onPress={() => setIsEditingName(false)}
-                  style={[styles.modalButton, { borderColor: theme.colors.outline }]}
-                >
-                  <Text style={{ color: theme.colors.onSurfaceMuted }}>Cancel</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Save display name"
-                  onPress={handleSaveName}
-                  style={[
-                    styles.modalButton,
-                    { backgroundColor: theme.colors.primary },
-                  ]}
-                >
-                  <Text style={{ color: theme.colors.onPrimary, fontWeight: '600' }}>
-                    Save
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          </View>
-        </Modal>
-
-        {/* Delete Account Double-Confirmation Modal (T12.4) */}
-        <Modal
-          visible={isDeleteModalVisible}
-          transparent
-          animationType="fade"
-          onRequestClose={() => {
-            if (!isDeleting) setIsDeleteModalVisible(false);
-          }}
-        >
-          <View style={styles.modalOverlay}>
-            <View
-              style={[
-                styles.modalContent,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.danger,
-                  borderRadius: theme.radii.lg,
-                },
-              ]}
-            >
-              <View style={styles.deleteModalHeader}>
+          {/* Section: Reminders */}
+          <PaperSurface style={styles.sectionCard}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.sectionTitleRow}>
                 <Ionicons
-                  name="warning-outline"
-                  size={28}
-                  color={theme.colors.danger}
+                  name="notifications-outline"
+                  size={18}
+                  color={theme.colors.primary}
+                  style={styles.sectionIcon}
                 />
                 <Text
                   style={[
-                    styles.deleteModalTitle,
-                    {
-                      color: theme.colors.danger,
-                      fontFamily: 'Inter_600SemiBold',
-                    },
+                    styles.sectionTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                   ]}
                 >
-                  Delete Account Permanently
+                  Daily Gentle Reminder
                 </Text>
               </View>
+              <Switch
+                accessibilityLabel="Toggle daily gentle reminder"
+                value={dailyPromptEnabled}
+                onValueChange={handleToggleReminder}
+                trackColor={{
+                  false: theme.colors.surfaceVariant,
+                  true: theme.colors.primary,
+                }}
+                thumbColor={theme.colors.surface}
+              />
+            </View>
 
+            <Text
+              style={[
+                styles.sectionDescription,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              At most one gentle nudge a day. Reminders encourage, they never guilt
+              or pressure.
+            </Text>
+
+            {dailyPromptEnabled ? (
+              <View style={styles.presetsRow}>
+                {REMINDER_PRESETS.map((preset) => {
+                  const hourStr = preset.hour.toString().padStart(2, '0');
+                  const isSelected = preferredTime.startsWith(hourStr);
+                  return (
+                    <Pressable
+                      key={preset.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Set reminder to ${preset.label} at ${preset.timeStr}`}
+                      onPress={() => handleSelectReminderPreset(preset)}
+                      style={[
+                        styles.presetChip,
+                        {
+                          backgroundColor: isSelected
+                            ? theme.colors.primary
+                            : theme.colors.background,
+                          borderColor: isSelected
+                            ? theme.colors.inkOutline
+                            : theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.presetChipText,
+                          {
+                            color: isSelected
+                              ? theme.colors.onPrimary
+                              : theme.colors.onSurface,
+                            fontFamily: theme.fonts.uiSemiBold,
+                          },
+                        ]}
+                      >
+                        {preset.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+          </PaperSurface>
+
+          {/* Section: Privacy and App Lock */}
+          <PaperSurface style={styles.sectionCard}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.sectionTitleRow}>
+                <Ionicons
+                  name="lock-closed-outline"
+                  size={18}
+                  color={theme.colors.notebook.violet}
+                  style={styles.sectionIcon}
+                />
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  App Lock (PIN)
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Toggle app lock"
+                value={appLockEnabled}
+                onValueChange={handleToggleLock}
+                trackColor={{
+                  false: theme.colors.surfaceVariant,
+                  true: theme.colors.primary,
+                }}
+                thumbColor={theme.colors.surface}
+              />
+            </View>
+
+            <Text
+              style={[
+                styles.sectionDescription,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              Require PIN or biometrics whenever Tap a Day opens or returns from
+              the background.
+            </Text>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Change security PIN"
+              onPress={() => {
+                router.push('/(auth)/set-pin' as any);
+              }}
+              style={({ pressed }) => [
+                styles.navLinkRow,
+                {
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.sm,
+                  opacity: pressed ? 0.7 : 1,
+                },
+              ]}
+            >
               <Text
                 style={[
-                  styles.deleteModalBody,
-                  { color: theme.colors.onSurface },
+                  styles.navLinkText,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
                 ]}
               >
-                This action is irreversible. All your journal memories, photos,
-                voice notes, and account data will be permanently destroyed.
+                Set or Change PIN
               </Text>
+              <Ionicons name="chevron-forward" size={18} color={theme.colors.primary} />
+            </Pressable>
+          </PaperSurface>
 
+          {/* Section: Backup and Export */}
+          <PaperSurface style={styles.sectionCard}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Backup and Export screen"
+              onPress={() => router.push('/backup' as any)}
+              style={({ pressed }) => [
+                styles.navLinkRowStandalone,
+                { opacity: pressed ? 0.7 : 1 },
+              ]}
+            >
+              <View style={styles.sectionTitleRow}>
+                <Ionicons
+                  name="cloud-outline"
+                  size={20}
+                  color={theme.colors.primary}
+                  style={styles.sectionIcon}
+                />
+                <View>
+                  <Text
+                    style={[
+                      styles.sectionTitle,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                    ]}
+                  >
+                    Backup & Export
+                  </Text>
+                  <Text
+                    style={[
+                      styles.sectionSubtitle,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    Cloud sync status, storage usage, and ZIP export
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={theme.colors.primary} />
+            </Pressable>
+          </PaperSurface>
+
+          {/* Section: My Plan Summary */}
+          <PaperSurface style={styles.sectionCard}>
+            <View style={styles.planHeaderRow}>
               <Text
                 style={[
-                  styles.deleteModalInstruction,
-                  { color: theme.colors.onSurfaceMuted },
+                  styles.sectionTitle,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                 ]}
               >
-                To confirm, please type <Text style={{ fontWeight: 'bold' }}>DELETE</Text> below:
+                My Plan: Free Tier
               </Text>
-
-              <TextInput
-                accessibilityLabel="Type DELETE to confirm account deletion"
-                value={deleteConfirmationText}
-                onChangeText={setDeleteConfirmationText}
-                autoCapitalize="characters"
-                placeholder="DELETE"
-                placeholderTextColor={theme.colors.onSurfaceMuted}
+              <View
                 style={[
-                  styles.textInput,
+                  styles.planBadge,
                   {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.danger,
-                    color: theme.colors.onSurface,
-                    borderRadius: theme.radii.md,
-                    marginBottom: 16,
+                    backgroundColor: theme.colors.notebook.softGreen,
+                    borderColor: theme.colors.inkOutline,
+                    borderRadius: theme.radii.full,
                   },
                 ]}
-              />
-
-              <View style={styles.modalButtonsRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Cancel delete account"
-                  disabled={isDeleting}
-                  onPress={() => setIsDeleteModalVisible(false)}
+              >
+                <Text
                   style={[
-                    styles.modalButton,
-                    { borderColor: theme.colors.outline },
+                    styles.planBadgeText,
+                    { color: theme.colors.notebook.ink, fontFamily: theme.fonts.uiSemiBold },
                   ]}
                 >
-                  <Text style={{ color: theme.colors.onSurfaceMuted }}>Cancel</Text>
-                </Pressable>
-
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Confirm permanent deletion"
-                  disabled={
-                    isDeleting ||
-                    deleteConfirmationText.trim().toUpperCase() !== 'DELETE'
-                  }
-                  onPress={handleDeleteAccount}
-                  style={[
-                    styles.modalButton,
-                    {
-                      backgroundColor:
-                        deleteConfirmationText.trim().toUpperCase() === 'DELETE'
-                          ? theme.colors.danger
-                          : theme.colors.surfaceVariant,
-                    },
-                  ]}
-                >
-                  {isDeleting ? (
-                    <ActivityIndicator size="small" color={theme.colors.surface} />
-                  ) : (
-                    <Text
-                      style={{
-                        color:
-                          deleteConfirmationText.trim().toUpperCase() === 'DELETE'
-                            ? theme.colors.surface
-                            : theme.colors.onSurfaceMuted,
-                        fontWeight: '600',
-                      }}
-                    >
-                      Delete Forever
-                    </Text>
-                  )}
-                </Pressable>
+                  Active
+                </Text>
               </View>
             </View>
+
+            <View style={styles.planItemsList}>
+              {[
+                '1 GB photo storage limit',
+                'Up to 3 minutes per voice note',
+                'Unlimited written entries & memories',
+                'Always-free full data export (ZIP / JSON)',
+              ].map((line) => (
+                <View key={line} style={styles.planItem}>
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={16}
+                    color={theme.colors.primary}
+                    style={styles.planIcon}
+                  />
+                  <Text
+                    style={[
+                      styles.planItemText,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    {line}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </PaperSurface>
+
+          {/* Section: About */}
+          <PaperSurface style={styles.sectionCard}>
+            <Text
+              style={[
+                styles.sectionTitle,
+                {
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.uiBold,
+                  marginBottom: 6,
+                },
+              ]}
+            >
+              About
+            </Text>
+
+            <Text
+              style={[
+                styles.aboutText,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+              ]}
+            >
+              Tap a Day • Version 1.0.0
+            </Text>
+
+            <Text
+              style={[
+                styles.aboutSubText,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              A calm, private memory journal. Capture each day in under a minute with words, photos, and voice notes.
+            </Text>
+          </PaperSurface>
+
+          {/* Sign Out and Danger Zone */}
+          <View style={styles.actionButtonsContainer}>
+            <SecondaryButton title="Sign Out" onPress={handleSignOut} />
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Delete Account"
+              onPress={() => {
+                setDeleteConfirmationText('');
+                setIsDeleteModalVisible(true);
+              }}
+              style={({ pressed }) => [
+                styles.deleteButton,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.danger,
+                  borderRadius: theme.radii.sm,
+                  opacity: pressed ? 0.75 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.deleteButtonText,
+                  { color: theme.colors.danger, fontFamily: theme.fonts.uiBold },
+                ]}
+              >
+                Delete Account & All Data
+              </Text>
+            </Pressable>
           </View>
-        </Modal>
-      </ScrollView>
-    </SafeAreaView>
+
+          {/* Edit Display Name Modal */}
+          <Modal
+            visible={isEditingName}
+            transparent
+            animationType="fade"
+            onRequestClose={() => setIsEditingName(false)}
+          >
+            <View style={[styles.modalOverlay, { backgroundColor: theme.colors.backdrop }]}>
+              <View
+                style={[
+                  styles.modalContent,
+                  theme.shadows.sheet,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.md,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.modalTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                  ]}
+                >
+                  Change Display Name
+                </Text>
+                <TextInput
+                  accessibilityLabel="Enter display name"
+                  value={tempName}
+                  onChangeText={setTempName}
+                  placeholder="Your name"
+                  placeholderTextColor={theme.colors.onSurfaceMuted}
+                  style={[
+                    styles.textInput,
+                    {
+                      backgroundColor: theme.colors.background,
+                      borderColor: theme.colors.outline,
+                      color: theme.colors.onSurface,
+                      borderRadius: theme.radii.sm,
+                      fontFamily: theme.fonts.ui,
+                    },
+                  ]}
+                />
+                <View style={styles.modalButtonsRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel editing name"
+                    onPress={() => setIsEditingName(false)}
+                    style={[
+                      styles.modalButton,
+                      {
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                        backgroundColor: theme.colors.background,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }}
+                    >
+                      Cancel
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save display name"
+                    onPress={handleSaveName}
+                    style={[
+                      styles.modalButton,
+                      {
+                        backgroundColor: theme.colors.primary,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold }}
+                    >
+                      Save
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </Modal>
+
+          {/* Delete Account Double-Confirmation Modal */}
+          <Modal
+            visible={isDeleteModalVisible}
+            transparent
+            animationType="fade"
+            onRequestClose={() => {
+              if (!isDeleting) setIsDeleteModalVisible(false);
+            }}
+          >
+            <View style={[styles.modalOverlay, { backgroundColor: theme.colors.backdrop }]}>
+              <View
+                style={[
+                  styles.modalContent,
+                  theme.shadows.sheet,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.danger,
+                    borderRadius: theme.radii.md,
+                  },
+                ]}
+              >
+                <View style={styles.deleteModalHeader}>
+                  <Ionicons name="warning-outline" size={24} color={theme.colors.danger} />
+                  <Text
+                    style={[
+                      styles.deleteModalTitle,
+                      { color: theme.colors.danger, fontFamily: theme.fonts.uiBold },
+                    ]}
+                  >
+                    Delete Account Permanently
+                  </Text>
+                </View>
+
+                <Text
+                  style={[
+                    styles.deleteModalBody,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  This action is irreversible. All your journal memories, photos,
+                  voice notes, and account data will be permanently destroyed.
+                </Text>
+
+                <Text
+                  style={[
+                    styles.deleteModalInstruction,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+                  ]}
+                >
+                  To confirm, please type <Text style={{ fontFamily: theme.fonts.uiBold }}>DELETE</Text> below:
+                </Text>
+
+                <TextInput
+                  accessibilityLabel="Type DELETE to confirm account deletion"
+                  value={deleteConfirmationText}
+                  onChangeText={setDeleteConfirmationText}
+                  autoCapitalize="characters"
+                  placeholder="DELETE"
+                  placeholderTextColor={theme.colors.onSurfaceMuted}
+                  style={[
+                    styles.textInput,
+                    {
+                      backgroundColor: theme.colors.background,
+                      borderColor: theme.colors.danger,
+                      color: theme.colors.onSurface,
+                      borderRadius: theme.radii.sm,
+                      marginBottom: 16,
+                      fontFamily: theme.fonts.uiBold,
+                    },
+                  ]}
+                />
+
+                <View style={styles.modalButtonsRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Cancel delete account"
+                    disabled={isDeleting}
+                    onPress={() => setIsDeleteModalVisible(false)}
+                    style={[
+                      styles.modalButton,
+                      {
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                        backgroundColor: theme.colors.background,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }}
+                    >
+                      Cancel
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Confirm permanent deletion"
+                    disabled={
+                      isDeleting ||
+                      deleteConfirmationText.trim().toUpperCase() !== 'DELETE'
+                    }
+                    onPress={handleDeleteAccount}
+                    style={[
+                      styles.modalButton,
+                      {
+                        backgroundColor: theme.colors.danger,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                        opacity:
+                          isDeleting ||
+                          deleteConfirmationText.trim().toUpperCase() !== 'DELETE'
+                            ? 0.45
+                            : 1,
+                      },
+                    ]}
+                  >
+                    {isDeleting ? (
+                      <ActivityIndicator size="small" color={theme.colors.onPrimary} />
+                    ) : (
+                      <Text
+                        style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold }}
+                      >
+                        Delete Everything
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+              </View>
+            </View>
+          </Modal>
+        </ScrollView>
+      </SafeAreaView>
+    </NotebookBackground>
   );
 }
 
@@ -1005,43 +977,44 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 40,
+    paddingHorizontal: 18,
+    paddingTop: 14,
+    paddingBottom: 48,
   },
   screenTitle: {
-    fontSize: 26,
-    marginBottom: 20,
+    fontSize: 32,
+    lineHeight: 38,
+    marginBottom: 4,
   },
   sectionCard: {
-    borderWidth: 1,
     padding: 16,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   profileRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
-  avatarCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  avatarFrame: {
+    width: 60,
+    height: 60,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
+    padding: 3,
+    position: 'relative',
   },
   avatarImage: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: '100%',
+    height: '100%',
   },
   avatarBadge: {
     position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
+    bottom: -4,
+    right: -4,
+    width: 22,
+    height: 22,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1049,61 +1022,67 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   profileName: {
-    fontSize: 17,
-    marginBottom: 2,
+    fontSize: 18,
   },
   profileEmail: {
     fontSize: 13,
+    marginTop: 2,
   },
   editButton: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    alignItems: 'center',
+    marginBottom: 6,
   },
   sectionTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    flex: 1,
   },
   sectionIcon: {
-    marginRight: 10,
+    marginRight: 8,
   },
   sectionTitle: {
     fontSize: 16,
   },
   sectionSubtitle: {
-    fontSize: 12,
+    fontSize: 13,
     marginTop: 2,
   },
   sectionDescription: {
     fontSize: 13,
-    lineHeight: 18,
+    lineHeight: 19,
     marginBottom: 12,
+  },
+  subLabel: {
+    fontSize: 13,
+    marginBottom: 8,
   },
   presetsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    marginTop: 4,
   },
   presetChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderWidth: 1,
-    minHeight: 34,
-    justifyContent: 'center',
     alignItems: 'center',
+    minHeight: 38,
+    justifyContent: 'center',
   },
   presetChipText: {
-    fontSize: 12,
+    fontSize: 13,
+  },
+  fontPreviewChipText: {
+    fontSize: 16,
+    lineHeight: 20,
   },
   navLinkRow: {
     flexDirection: 'row',
@@ -1111,27 +1090,26 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     padding: 12,
     borderWidth: 1,
-    marginTop: 6,
-    minHeight: 48,
+    minHeight: 46,
   },
   navLinkRowStandalone: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 48,
   },
   navLinkText: {
     fontSize: 14,
   },
   planHeaderRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 12,
   },
   planBadge: {
     paddingHorizontal: 10,
     paddingVertical: 3,
+    borderWidth: 1,
   },
   planBadgeText: {
     fontSize: 12,
@@ -1147,33 +1125,32 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   planItemText: {
-    fontSize: 13,
+    fontSize: 14,
   },
   aboutText: {
-    fontSize: 14,
-    lineHeight: 18,
+    fontSize: 15,
   },
   aboutSubText: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
+    marginTop: 4,
+    lineHeight: 20,
   },
   actionButtonsContainer: {
-    marginTop: 8,
     gap: 12,
+    marginTop: 8,
   },
   deleteButton: {
-    borderWidth: 1,
-    paddingVertical: 14,
+    minHeight: 48,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
+    paddingVertical: 12,
   },
   deleteButtonText: {
     fontSize: 14,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
@@ -1181,32 +1158,29 @@ const styles = StyleSheet.create({
   modalContent: {
     width: '100%',
     maxWidth: 360,
-    borderWidth: 1,
-    padding: 20,
+    padding: 22,
+    borderWidth: 1.5,
   },
   modalTitle: {
-    fontSize: 18,
-    marginBottom: 16,
+    fontSize: 22,
+    lineHeight: 28,
+    marginBottom: 14,
   },
   textInput: {
     borderWidth: 1,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 15,
-    minHeight: 44,
-    marginBottom: 20,
+    marginBottom: 14,
   },
   modalButtonsRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
     gap: 10,
   },
   modalButton: {
-    paddingHorizontal: 18,
-    paddingVertical: 10,
+    flex: 1,
+    minHeight: 44,
     borderWidth: 1,
-    borderRadius: 8,
-    minHeight: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1214,10 +1188,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   deleteModalTitle: {
     fontSize: 17,
+    flex: 1,
   },
   deleteModalBody: {
     fontSize: 14,

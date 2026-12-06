@@ -8,7 +8,11 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
-import { PrimaryButton } from '@/src/components';
+import {
+  PrimaryButton,
+  NotebookBackground,
+  PaperSurface,
+} from '@/src/components';
 import { useAuth } from '@/src/features/auth';
 import { useProfileStore } from '@/src/features/profile';
 import { CANONICAL_INTERESTS, InterestItem } from '@/src/config/interests';
@@ -42,7 +46,6 @@ export default function InterestsScreen() {
     const success = await saveInterests(userId, selected);
 
     if (success || !user) {
-      // In dev or successful save, advance to App Lock setup
       router.push('/(onboarding)/lock-setup' as any);
     } else {
       setLocalError(storeError || 'Failed to save interests. Please try again.');
@@ -50,128 +53,147 @@ export default function InterestsScreen() {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={[
-        styles.scrollContainer,
-        { backgroundColor: theme.colors.background },
-      ]}
-    >
-      <View style={styles.content}>
-        {/* Step indicator */}
-        <Text style={[styles.stepIndicator, { color: theme.colors.primary }]}>
-          Step 1 of 3
-        </Text>
-
-        {/* Heading */}
-        <Text style={[styles.title, { color: theme.colors.onSurface }]}>
-          What would you like to remember?
-        </Text>
-        <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
-          Choose the moments that matter most to you. We will tailor your daily prompts to inspire
-          your journal entries.
-        </Text>
-
-        {/* Error notification */}
-        {(localError || storeError) && (
-          <View
+    <NotebookBackground variant="subtlePaper">
+      <ScrollView contentContainerStyle={styles.scrollContainer}>
+        <View style={styles.content}>
+          <Text
             style={[
-              styles.errorBox,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.danger,
-                borderRadius: theme.radii.sm,
-                padding: theme.spacing.md,
-                marginTop: theme.spacing.md,
-              },
+              styles.stepIndicator,
+              { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
-            <Text style={[styles.errorText, { color: theme.colors.danger }]}>
-              {localError || storeError}
-            </Text>
-          </View>
-        )}
+            Step 1 of 3
+          </Text>
 
-        {/* Interests Grid / List */}
-        <View style={styles.grid}>
-          {CANONICAL_INTERESTS.map((interest: InterestItem) => {
-            const isSelected = selected.includes(interest.id);
-            return (
-              <Pressable
-                key={interest.id}
-                onPress={() => toggleInterest(interest.id)}
+          <Text
+            style={[
+              styles.title,
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+            ]}
+          >
+            What would you like to remember?
+          </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+            ]}
+          >
+            Choose the moments that matter most to you. We will tailor your daily prompts to inspire
+            your journal entries.
+          </Text>
+
+          {(localError || storeError) && (
+            <PaperSurface
+              style={{
+                borderColor: theme.colors.danger,
+                padding: theme.spacing.md,
+                marginBottom: theme.spacing.md,
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <Ionicons name="alert-circle" size={18} color={theme.colors.danger} />
+              <Text
                 style={[
-                  styles.interestCard,
-                  {
-                    backgroundColor: isSelected
-                      ? theme.colors.surfaceVariant
-                      : theme.colors.surface,
-                    borderColor: isSelected
-                      ? theme.colors.primary
-                      : theme.colors.outline,
-                    borderRadius: theme.radii.md,
-                    padding: theme.spacing.lg,
-                  },
+                  styles.errorText,
+                  { color: theme.colors.danger, fontFamily: theme.fonts.ui },
                 ]}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: isSelected }}
-                accessibilityLabel={`${interest.label}: ${interest.description}`}
               >
-                <View style={styles.interestHeader}>
-                  <View style={styles.labelRow}>
-                    <Ionicons
-                      name={interest.iconName as any}
-                      size={20}
-                      color={isSelected ? theme.colors.primary : theme.colors.onSurfaceMuted}
-                    />
-                    <Text
-                      style={[
-                        styles.interestLabel,
-                        {
-                          color: isSelected
-                            ? theme.colors.primary
-                            : theme.colors.onSurface,
-                        },
-                      ]}
-                    >
-                      {interest.label}
-                    </Text>
-                  </View>
-                  <Ionicons
-                    name={isSelected ? 'checkbox' : 'square-outline'}
-                    size={22}
-                    color={isSelected ? theme.colors.primary : theme.colors.outline}
-                  />
-                </View>
-                <Text
-                  style={[
-                    styles.interestDesc,
+                {localError || storeError}
+              </Text>
+            </PaperSurface>
+          )}
+
+          <View style={styles.grid}>
+            {CANONICAL_INTERESTS.map((interest: InterestItem) => {
+              const isSelected = selected.includes(interest.id);
+              return (
+                <Pressable
+                  key={interest.id}
+                  onPress={() => toggleInterest(interest.id)}
+                  style={({ pressed }) => [
+                    styles.interestCard,
+                    isSelected ? theme.shadows.paper : undefined,
                     {
-                      color: isSelected
-                        ? theme.colors.onSurface
-                        : theme.colors.onSurfaceMuted,
-                      marginTop: theme.spacing.xs,
+                      backgroundColor: isSelected
+                        ? theme.colors.surface
+                        : theme.colors.surfaceVariant,
+                      borderColor: isSelected
+                        ? theme.colors.primary
+                        : theme.colors.outline,
+                      borderWidth: isSelected ? 1.5 : 1,
+                      borderRadius: theme.radii.sm,
+                      padding: theme.spacing.lg,
+                      opacity: pressed ? 0.85 : 1,
                     },
                   ]}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: isSelected }}
+                  accessibilityLabel={`${interest.label}: ${interest.description}`}
                 >
-                  {interest.description}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+                  <View style={styles.interestHeader}>
+                    <View style={styles.labelRow}>
+                      <Ionicons
+                        name={interest.iconName as any}
+                        size={20}
+                        color={
+                          isSelected
+                            ? theme.colors.primary
+                            : theme.colors.notebook.violet
+                        }
+                      />
+                      <Text
+                        style={[
+                          styles.interestLabel,
+                          {
+                            color: theme.colors.onSurface,
+                            fontFamily: theme.fonts.uiSemiBold,
+                          },
+                        ]}
+                      >
+                        {interest.label}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name={isSelected ? 'checkbox' : 'square-outline'}
+                      size={22}
+                      color={
+                        isSelected
+                          ? theme.colors.primary
+                          : theme.colors.onSurfaceMuted
+                      }
+                    />
+                  </View>
+                  <Text
+                    style={[
+                      styles.interestDesc,
+                      {
+                        color: theme.colors.onSurfaceMuted,
+                        marginTop: theme.spacing.xs,
+                        fontFamily: theme.fonts.ui,
+                      },
+                    ]}
+                  >
+                    {interest.description}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
 
-        {/* Action Button */}
-        <View style={styles.actions}>
-          <PrimaryButton
-            title="Continue to App Lock"
-            loading={isLoading}
-            onPress={handleContinue}
-            accessibilityLabel="Save interests and continue to app lock setup"
-          />
+          <View style={styles.actions}>
+            <PrimaryButton
+              title="Continue to App Lock"
+              loading={isLoading}
+              onPress={handleContinue}
+              accessibilityLabel="Save interests and continue to app lock setup"
+            />
+          </View>
         </View>
-      </View>
-    </ScrollView>
+      </ScrollView>
+    </NotebookBackground>
   );
 }
 
@@ -179,7 +201,7 @@ const styles = StyleSheet.create({
   scrollContainer: {
     flexGrow: 1,
     paddingHorizontal: 24,
-    paddingTop: 56,
+    paddingTop: 52,
     paddingBottom: 40,
   },
   content: {
@@ -188,42 +210,30 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   stepIndicator: {
-    fontSize: 13,
-    fontFamily: 'Inter_600SemiBold',
+    fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 1,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   title: {
-    fontSize: 26,
-    fontFamily: 'Lora_700Bold',
+    fontSize: 30,
+    lineHeight: 36,
   },
   subtitle: {
     fontSize: 15,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 8,
+    marginTop: 6,
     lineHeight: 22,
-    marginBottom: 24,
-  },
-  errorBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    borderWidth: 1,
-    marginBottom: 16,
+    marginBottom: 22,
   },
   errorText: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
     flex: 1,
   },
   grid: {
     gap: 12,
-    marginBottom: 32,
+    marginBottom: 28,
   },
-  interestCard: {
-    borderWidth: 1.5,
-  },
+  interestCard: {},
   interestHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -236,11 +246,9 @@ const styles = StyleSheet.create({
   },
   interestLabel: {
     fontSize: 16,
-    fontFamily: 'Inter_600SemiBold',
   },
   interestDesc: {
     fontSize: 13,
-    fontFamily: 'Inter_400Regular',
     lineHeight: 18,
     marginLeft: 30,
   },

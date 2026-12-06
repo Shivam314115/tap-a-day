@@ -28,10 +28,14 @@ export const StreakPill: React.FC<StreakPillProps> = ({
     <View
       style={[
         styles.container,
+        theme.shadows.paper,
         {
           backgroundColor: isZeroOrWelcome
-            ? theme.colors.surfaceVariant
-            : theme.colors.primary,
+            ? theme.colors.surface
+            : theme.colors.notebook.softGreen,
+          borderColor: theme.colors.inkOutline,
+          borderWidth: 1,
+          borderRadius: theme.radii.full,
         },
         style,
       ]}
@@ -41,21 +45,16 @@ export const StreakPill: React.FC<StreakPillProps> = ({
       }
     >
       <Ionicons
-        name={isZeroOrWelcome ? 'sparkles-outline' : 'flame'}
+        name={isZeroOrWelcome ? 'sparkles-outline' : 'flame-outline'}
         size={14}
-        color={
-          isZeroOrWelcome
-            ? theme.colors.onSurfaceMuted
-            : theme.colors.onPrimary
-        }
+        color={theme.colors.notebook.ink}
       />
       <Text
         style={[
           styles.text,
           {
-            color: isZeroOrWelcome
-              ? theme.colors.onSurfaceMuted
-              : theme.colors.onPrimary,
+            color: theme.colors.notebook.ink,
+            fontFamily: theme.fonts.uiSemiBold,
           },
         ]}
       >
@@ -71,15 +70,12 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 5,
-    borderRadius: 16,
     gap: 6,
     alignSelf: 'flex-start',
   },
   text: {
-    fontSize: 13,
-    fontFamily: 'Inter_600SemiBold',
-    fontWeight: '600',
+    fontSize: 12,
   },
 });

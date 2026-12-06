@@ -21,11 +21,9 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
 }) => {
   const theme = useTheme();
 
-  // Pre-calculated static heights for aesthetic sound wave pattern
   const staticHeights = React.useMemo(() => {
     return Array.from({ length: barCount }, (_, i) => {
       const x = i / (barCount - 1);
-      // Bell curve + harmonic wave modulation
       const bell = Math.sin(x * Math.PI);
       const harmonic = 0.5 + 0.5 * Math.sin(x * Math.PI * 4);
       const minHeight = 0.15;
@@ -54,7 +52,6 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
         const barProgress = index / (barCount - 1);
         const isPast = mode === 'playback' && barProgress <= progress;
 
-        // In live mode, modulate height dynamically with metering
         const liveScale =
           mode === 'live'
             ? Math.max(0.2, normHeight * (0.4 + metering * 0.8))
@@ -74,9 +71,10 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
                 styles.bar,
                 {
                   height: barHeight,
-                  backgroundColor: isPast || mode === 'live'
-                    ? theme.colors.primary
-                    : theme.colors.outline,
+                  backgroundColor:
+                    isPast || mode === 'live'
+                      ? theme.colors.notebook.violet
+                      : theme.colors.outline,
                   borderRadius: theme.radii.full,
                 },
               ]}

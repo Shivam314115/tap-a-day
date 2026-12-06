@@ -1,12 +1,14 @@
 export const fonts = {
-  ui: 'Inter',
-  uiMedium: 'Inter-Medium',
-  uiSemiBold: 'Inter-SemiBold',
-  uiBold: 'Inter-Bold',
-  reading: 'Lora',
-  readingItalic: 'Lora-Italic',
-  readingBold: 'Lora-Bold',
+  ui: 'DMSans_400Regular',
+  uiMedium: 'DMSans_500Medium',
+  uiSemiBold: 'DMSans_600SemiBold',
+  uiBold: 'DMSans_700Bold',
+  handwritten: 'IndieFlower_400Regular',
+  handwrittenNeat: 'ShadowsIntoLight_400Regular',
+  handwrittenCursive: 'DawningofaNewDay_400Regular',
 } as const;
+
+export const NOTEBOOK_LINE_HEIGHT = 28;
 
 export const typography = {
   displayL: {
@@ -39,15 +41,30 @@ export const typography = {
     fontSize: 13,
     lineHeight: 18,
   },
-  storyBody: {
-    fontFamily: fonts.reading,
+  handwritten: {
+    fontFamily: fonts.handwritten,
+    fontSize: 18,
+    lineHeight: NOTEBOOK_LINE_HEIGHT,
+  },
+  handwrittenNeat: {
+    fontFamily: fonts.handwrittenNeat,
     fontSize: 17,
-    lineHeight: 27,
+    lineHeight: 24,
+  },
+  handwrittenTitle: {
+    fontFamily: fonts.handwrittenCursive,
+    fontSize: 28,
+    lineHeight: 36,
+  },
+  storyBody: {
+    fontFamily: fonts.handwritten,
+    fontSize: 17,
+    lineHeight: NOTEBOOK_LINE_HEIGHT,
   },
   storyTitle: {
-    fontFamily: fonts.readingBold,
-    fontSize: 22,
-    lineHeight: 30,
+    fontFamily: fonts.handwrittenCursive,
+    fontSize: 28,
+    lineHeight: 36,
   },
 } as const;
 

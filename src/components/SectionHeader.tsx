@@ -19,15 +19,18 @@ export function SectionHeader({ title, actionText, onAction, style }: SectionHea
         {
           paddingVertical: theme.spacing.sm,
           marginBottom: theme.spacing.sm,
+          borderBottomWidth: 1,
+          borderBottomColor: theme.colors.notebook.notebookBlue,
         },
         style,
       ]}
     >
       <Text
         style={[
-          theme.typography.title,
+          styles.title,
           {
             color: theme.colors.onSurface,
+            fontFamily: theme.fonts.handwrittenNeat,
           },
         ]}
       >
@@ -41,7 +44,7 @@ export function SectionHeader({ title, actionText, onAction, style }: SectionHea
           accessibilityLabel={actionText}
           onPress={onAction}
           style={({ pressed }) => ({
-            opacity: pressed ? 0.6 : 1,
+            opacity: pressed ? 0.65 : 1,
             paddingVertical: theme.spacing.xs,
             paddingHorizontal: theme.spacing.sm,
           })}
@@ -52,6 +55,7 @@ export function SectionHeader({ title, actionText, onAction, style }: SectionHea
               {
                 color: theme.colors.primary,
                 fontFamily: theme.fonts.uiSemiBold,
+                textDecorationLine: 'underline',
               },
             ]}
           >
@@ -69,5 +73,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     width: '100%',
+  },
+  title: {
+    fontSize: 22,
+    lineHeight: 28,
   },
 });

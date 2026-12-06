@@ -12,8 +12,13 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { useTheme } from '@/src/theme';
-import { WaveformVisualizer, VoiceNoteCard } from '@/src/components';
+import { useTheme, useJournalFont } from '@/src/theme';
+import {
+  WaveformVisualizer,
+  VoiceNoteCard,
+  NotebookBackground,
+  PaperSurface,
+} from '@/src/components';
 import { audio, IAudioRecordingStatus } from '@/src/platform/audio';
 import { photoUploadQueue } from '@/src/features/photos/photoUploadQueue';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
@@ -30,6 +35,7 @@ function formatTimer(seconds: number): string {
 
 export default function VoiceScreen() {
   const theme = useTheme();
+  const journalFont = useJournalFont();
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string }>();
   const { user } = useAuthStore();
@@ -128,7 +134,6 @@ export default function VoiceScreen() {
     try {
       const ownerId = user?.id || 'offline_user';
 
-      // 1. Ensure Memory exists for date
       let memory = await localMemoryRepository.getMemoryByDate(selectedDate);
       if (!memory) {
         const memId = `mem_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -153,7 +158,6 @@ export default function VoiceScreen() {
         });
       }
 
-      // 2. Queue voice note upload
       const result = await photoUploadQueue.queueVoiceNote({
         ownerId,
         memoryId: memory.id,
@@ -169,7 +173,6 @@ export default function VoiceScreen() {
         return;
       }
 
-      // 3. Navigate to Day page
       router.replace({
         pathname: '/day/[date]' as any,
         params: { date: selectedDate },
@@ -183,346 +186,364 @@ export default function VoiceScreen() {
   const formattedDate = format(parseISO(selectedDate), 'EEEE, MMMM d, yyyy');
 
   return (
-    <SafeAreaView
-      style={[styles.safeArea, { backgroundColor: theme.colors.background }]}
-    >
-      {/* Top Header */}
-      <View
-        style={[styles.header, { borderBottomColor: theme.colors.outline }]}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close"
-          style={({ pressed }) => [
-            styles.iconButton,
-            { opacity: pressed ? 0.6 : 1 },
+    <NotebookBackground variant="subtlePaper">
+      <SafeAreaView style={styles.safeArea}>
+        {/* Top Header */}
+        <View
+          style={[
+            styles.header,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.outline,
+            },
           ]}
-          onPress={() => router.back()}
         >
-          <Ionicons name="close" size={24} color={theme.colors.onSurface} />
-        </Pressable>
-
-        <View style={styles.headerTitleContainer}>
-          <Text
-            style={[
-              styles.headerTitle,
-              { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            style={({ pressed }) => [
+              styles.iconButton,
+              { opacity: pressed ? 0.6 : 1 },
             ]}
+            onPress={() => router.back()}
           >
-            Voice Note
-          </Text>
-          <Text
-            style={[
-              styles.headerDate,
-              { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-            ]}
-          >
-            {formattedDate}
-          </Text>
-        </View>
+            <Ionicons name="close" size={24} color={theme.colors.onSurface} />
+          </Pressable>
 
-        <View style={styles.iconButton} />
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Cap Warning Banner (T6.1) */}
-        {limitWarning && (
-          <View
-            style={[
-              styles.warningBanner,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            <Ionicons
-              name="time-outline"
-              size={20}
-              color={theme.colors.onSurface}
-              style={styles.bannerIcon}
-            />
+          <View style={styles.headerTitleContainer}>
             <Text
               style={[
-                styles.warningText,
-                { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
-              ]}
-            >
-              {limitWarning}
-            </Text>
-          </View>
-        )}
-
-        {/* Locked Banner */}
-        {isLocked && (
-          <View
-            style={[
-              styles.lockedBanner,
-              {
-                backgroundColor: theme.colors.surfaceVariant,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
-            <Text
-              style={[
-                styles.lockedText,
-                { color: theme.colors.onSurfaceMuted, fontFamily: 'Inter_400Regular' },
-              ]}
-            >
-              Memories older than 30 days are locked and cannot be edited.
-            </Text>
-          </View>
-        )}
-
-        {/* Error Banner */}
-        {errorMessage && (
-          <View
-            style={[
-              styles.errorBanner,
-              {
-                backgroundColor: theme.colors.danger,
-                borderRadius: theme.radii.md,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.errorText,
-                { color: theme.colors.onPrimary, fontFamily: 'Inter_500Medium' },
-              ]}
-            >
-              {errorMessage}
-            </Text>
-          </View>
-        )}
-
-        {!recordedUri ? (
-          /* Live Recording Screen */
-          <View style={styles.recordSection}>
-            <Text
-              style={[
-                styles.instructionText,
+                styles.headerTitle,
                 {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.handwrittenNeat,
                 },
               ]}
             >
-              {isRecording
-                ? 'Listening... Speak your thoughts freely.'
-                : 'Tap the button below to start recording your voice memory.'}
+              Voice Note
             </Text>
+            <Text
+              style={[
+                styles.headerDate,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              {formattedDate}
+            </Text>
+          </View>
 
-            {/* Live Waveform Visualizer */}
+          <View style={styles.iconButton} />
+        </View>
+
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Cap Warning Banner */}
+          {limitWarning && (
+            <PaperSurface
+              style={{
+                backgroundColor: theme.colors.notebook.highlight,
+                borderColor: theme.colors.inkOutline,
+                padding: 12,
+                marginBottom: 16,
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}
+            >
+              <Ionicons
+                name="time-outline"
+                size={20}
+                color={theme.colors.notebook.highlightInk}
+                style={styles.bannerIcon}
+              />
+              <Text
+                style={[
+                  styles.warningText,
+                  {
+                    color: theme.colors.notebook.highlightInk,
+                    fontFamily: theme.fonts.uiMedium,
+                  },
+                ]}
+              >
+                {limitWarning}
+              </Text>
+            </PaperSurface>
+          )}
+
+          {/* Locked Banner */}
+          {isLocked && (
             <View
               style={[
-                styles.waveformWrapper,
+                styles.lockedBanner,
                 {
                   backgroundColor: theme.colors.surfaceVariant,
                   borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.lg,
+                  borderRadius: theme.radii.sm,
                 },
               ]}
             >
-              <WaveformVisualizer
-                mode="live"
-                metering={isRecording ? metering : 0.2}
-                height={64}
-                barCount={30}
-              />
+              <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
+              <Text
+                style={[
+                  styles.lockedText,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                Memories older than 30 days are locked and cannot be edited.
+              </Text>
             </View>
+          )}
 
-            {/* Timer Display */}
-            <View style={styles.timerContainer}>
-              <Text
-                style={[
-                  styles.timerText,
-                  {
-                    color: isRecording ? theme.colors.primary : theme.colors.onSurface,
-                    fontFamily: 'Lora_600SemiBold',
-                  },
-                ]}
-              >
-                {formatTimer(durationSec)}
-              </Text>
-              <Text
-                style={[
-                  styles.limitCapText,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_400Regular',
-                  },
-                ]}
-              >
-                Max {formatTimer(maxDurationSec)}
-              </Text>
-            </View>
-
-            {/* Big Record Button */}
-            <View style={styles.recordButtonWrapper}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isRecording ? 'Stop Recording' : 'Start Recording'
-                }
-                disabled={isLocked}
-                style={({ pressed }) => [
-                  styles.recordButton,
-                  {
-                    backgroundColor: isRecording
-                      ? theme.colors.danger
-                      : theme.colors.primary,
-                    borderRadius: theme.radii.full,
-                    opacity: isLocked ? 0.4 : pressed ? 0.85 : 1,
-                  },
-                ]}
-                onPress={isRecording ? handleStopRecording : handleStartRecording}
-              >
-                <Ionicons
-                  name={isRecording ? 'square' : 'mic'}
-                  size={36}
-                  color={theme.colors.onPrimary}
-                />
-              </Pressable>
-              <Text
-                style={[
-                  styles.recordButtonLabel,
-                  {
-                    color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_500Medium',
-                  },
-                ]}
-              >
-                {isRecording ? 'Tap to Stop' : 'Tap to Record'}
-              </Text>
-            </View>
-          </View>
-        ) : (
-          /* Preview & Save Screen */
-          <View style={styles.previewSection}>
-            <Text
+          {/* Error Banner */}
+          {errorMessage && (
+            <View
               style={[
-                styles.previewHeading,
-                { color: theme.colors.onSurface, fontFamily: 'Lora_600SemiBold' },
-              ]}
-            >
-              Review Your Voice Note
-            </Text>
-
-            {/* Audio Preview Card */}
-            <VoiceNoteCard
-              uri={recordedUri}
-              durationSec={finalDuration}
-            />
-
-            {/* Rerecord Button */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Discard and Record Again"
-              style={({ pressed }) => [
-                styles.rerecordButton,
+                styles.errorBanner,
                 {
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.full,
-                  opacity: pressed ? 0.7 : 1,
+                  backgroundColor: theme.colors.danger,
+                  borderRadius: theme.radii.sm,
                 },
               ]}
-              onPress={handleRerecord}
             >
-              <Ionicons
-                name="refresh-outline"
-                size={16}
-                color={theme.colors.onSurface}
-                style={styles.buttonIcon}
-              />
               <Text
                 style={[
-                  styles.rerecordText,
-                  {
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Inter_500Medium',
-                  },
+                  styles.errorText,
+                  { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiMedium },
                 ]}
               >
-                Rerecord
+                {errorMessage}
               </Text>
-            </Pressable>
+            </View>
+          )}
 
-            {/* Caption Input */}
-            <View style={styles.captionContainer}>
+          {!recordedUri ? (
+            /* Live Cassette Recording Deck */
+            <View style={styles.recordSection}>
               <Text
                 style={[
-                  styles.captionLabel,
+                  styles.instructionText,
                   {
                     color: theme.colors.onSurfaceMuted,
-                    fontFamily: 'Inter_500Medium',
+                    fontFamily: theme.fonts.handwritten,
                   },
                 ]}
               >
-                Caption (optional)
+                {isRecording
+                  ? 'Listening... Speak your thoughts freely.'
+                  : 'Tap the button below to record an audio keepsake for today.'}
               </Text>
-              <TextInput
-                value={caption}
-                onChangeText={setCaption}
-                placeholder="What did you talk about?"
-                placeholderTextColor={theme.colors.onSurfaceMuted}
-                multiline
-                numberOfLines={3}
-                style={[
-                  styles.captionInput,
-                  {
-                    backgroundColor: theme.colors.surfaceVariant,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.md,
-                    color: theme.colors.onSurface,
-                    fontFamily: 'Inter_400Regular',
-                  },
-                ]}
-              />
-            </View>
 
-            {/* Save Button */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save Voice Note"
-              disabled={isSaving}
-              style={({ pressed }) => [
-                styles.saveButton,
-                {
-                  backgroundColor: theme.colors.primary,
-                  borderRadius: theme.radii.full,
-                  opacity: isSaving ? 0.6 : pressed ? 0.85 : 1,
-                },
-              ]}
-              onPress={handleSave}
-            >
-              {isSaving ? (
-                <ActivityIndicator color={theme.colors.onPrimary} size="small" />
-              ) : (
+              {/* Analog Cassette Waveform Box */}
+              <PaperSurface
+                shadowLevel="raised"
+                style={{
+                  padding: 20,
+                  width: '100%',
+                  gap: 16,
+                }}
+              >
+                <View
+                  style={[
+                    styles.cassetteTopRow,
+                    { borderBottomColor: theme.colors.notebook.notebookBlue },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.cassetteLabel,
+                      {
+                        color: theme.colors.notebook.violet,
+                        fontFamily: theme.fonts.uiBold,
+                      },
+                    ]}
+                  >
+                    SIDE A • AUDIO TAPE
+                  </Text>
+                  <Text
+                    style={[
+                      styles.limitCapText,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium },
+                    ]}
+                  >
+                    Max {formatTimer(maxDurationSec)}
+                  </Text>
+                </View>
+
+                <View style={styles.waveformWrapper}>
+                  <WaveformVisualizer
+                    mode="live"
+                    metering={isRecording ? metering : 0.2}
+                    height={64}
+                    barCount={30}
+                  />
+                </View>
+
+                <View style={styles.timerContainer}>
+                  <Text
+                    style={[
+                      styles.timerText,
+                      {
+                        color: isRecording
+                          ? theme.colors.primary
+                          : theme.colors.onSurface,
+                        fontFamily: theme.fonts.uiBold,
+                      },
+                    ]}
+                  >
+                    {formatTimer(durationSec)}
+                  </Text>
+                </View>
+              </PaperSurface>
+
+              {/* Circular Record Button */}
+              <View style={styles.recordButtonWrapper}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isRecording ? 'Stop Recording' : 'Start Recording'
+                  }
+                  disabled={isLocked}
+                  style={({ pressed }) => [
+                    styles.recordButton,
+                    theme.shadows.raised,
+                    {
+                      backgroundColor: isRecording
+                        ? theme.colors.danger
+                        : theme.colors.primary,
+                      borderColor: theme.colors.inkOutline,
+                      borderRadius: theme.radii.full,
+                      opacity: isLocked ? 0.4 : pressed ? 0.85 : 1,
+                    },
+                  ]}
+                  onPress={isRecording ? handleStopRecording : handleStartRecording}
+                >
+                  <Ionicons
+                    name={isRecording ? 'square' : 'mic'}
+                    size={30}
+                    color={theme.colors.onPrimary}
+                  />
+                </Pressable>
                 <Text
                   style={[
-                    styles.saveButtonText,
+                    styles.recordButtonLabel,
                     {
-                      color: theme.colors.onPrimary,
-                      fontFamily: 'Inter_600SemiBold',
+                      color: theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiBold,
                     },
                   ]}
                 >
-                  Save Voice Note
+                  {isRecording ? 'Tap to Stop' : 'Tap to Record'}
                 </Text>
-              )}
-            </Pressable>
-          </View>
-        )}
-      </ScrollView>
-    </SafeAreaView>
+              </View>
+            </View>
+          ) : (
+            /* Preview & Save Screen */
+            <View style={styles.previewSection}>
+              <Text
+                style={[
+                  styles.previewHeading,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                ]}
+              >
+                Review Your Voice Note
+              </Text>
+
+              <VoiceNoteCard uri={recordedUri} durationSec={finalDuration} />
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Discard and Record Again"
+                style={({ pressed }) => [
+                  styles.rerecordButton,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.inkOutline,
+                    borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+                onPress={handleRerecord}
+              >
+                <Ionicons
+                  name="refresh-outline"
+                  size={16}
+                  color={theme.colors.onSurface}
+                  style={styles.buttonIcon}
+                />
+                <Text
+                  style={[
+                    styles.rerecordText,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                  ]}
+                >
+                  Rerecord
+                </Text>
+              </Pressable>
+
+              <View style={styles.captionContainer}>
+                <Text
+                  style={[
+                    styles.captionLabel,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  CAPTION (OPTIONAL)
+                </Text>
+                <TextInput
+                  value={caption}
+                  onChangeText={setCaption}
+                  placeholder="What did you talk about?"
+                  placeholderTextColor={theme.colors.onSurfaceMuted}
+                  multiline
+                  numberOfLines={3}
+                  style={[
+                    styles.captionInput,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.sm,
+                      color: theme.colors.onSurface,
+                      fontFamily: journalFont.fontFamily,
+                    },
+                  ]}
+                />
+              </View>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Save Voice Note"
+                disabled={isSaving}
+                style={({ pressed }) => [
+                  styles.saveButton,
+                  theme.shadows.paper,
+                  {
+                    backgroundColor: theme.colors.primary,
+                    borderColor: theme.colors.inkOutline,
+                    borderRadius: theme.radii.sm,
+                    opacity: isSaving ? 0.5 : pressed ? 0.85 : 1,
+                  },
+                ]}
+                onPress={handleSave}
+              >
+                {isSaving ? (
+                  <ActivityIndicator color={theme.colors.onPrimary} size="small" />
+                ) : (
+                  <Text
+                    style={[
+                      styles.saveButtonText,
+                      { color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold },
+                    ]}
+                  >
+                    Save Voice Note
+                  </Text>
+                )}
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </NotebookBackground>
   );
 }
 
@@ -534,151 +555,153 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
   },
   iconButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitleContainer: {
+    flex: 1,
     alignItems: 'center',
   },
   headerTitle: {
-    fontSize: 18,
+    fontSize: 22,
+    lineHeight: 28,
   },
   headerDate: {
     fontSize: 12,
-    marginTop: 2,
+    marginTop: 1,
   },
   scrollContent: {
     padding: 20,
-    paddingBottom: 40,
-  },
-  warningBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 14,
-    borderWidth: 1,
-    marginBottom: 20,
+    paddingBottom: 48,
   },
   bannerIcon: {
     marginRight: 10,
   },
   warningText: {
     flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
   },
   lockedBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    padding: 14,
+    gap: 8,
+    padding: 12,
     borderWidth: 1,
-    marginBottom: 20,
-    gap: 10,
+    marginBottom: 16,
   },
   lockedText: {
+    fontSize: 13,
     flex: 1,
-    fontSize: 14,
-    lineHeight: 20,
   },
   errorBanner: {
     padding: 12,
     marginBottom: 16,
   },
   errorText: {
-    fontSize: 14,
+    fontSize: 13,
+    textAlign: 'center',
   },
   recordSection: {
     alignItems: 'center',
     gap: 24,
-    marginTop: 10,
+    marginTop: 8,
   },
   instructionText: {
-    fontSize: 15,
+    fontSize: 18,
+    lineHeight: 26,
     textAlign: 'center',
-    lineHeight: 22,
-    paddingHorizontal: 16,
+    paddingHorizontal: 8,
+  },
+  cassetteTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingBottom: 8,
+    borderBottomWidth: 1,
+  },
+  cassetteLabel: {
+    fontSize: 11,
+    letterSpacing: 0.8,
   },
   waveformWrapper: {
-    width: '100%',
-    paddingVertical: 24,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    alignItems: 'center',
+    paddingVertical: 10,
   },
   timerContainer: {
     alignItems: 'center',
-    gap: 4,
   },
   timerText: {
-    fontSize: 36,
+    fontSize: 34,
+    letterSpacing: 2,
   },
   limitCapText: {
-    fontSize: 13,
+    fontSize: 12,
   },
   recordButtonWrapper: {
     alignItems: 'center',
-    gap: 12,
-    marginTop: 20,
+    gap: 10,
+    marginTop: 6,
   },
   recordButton: {
-    width: 88,
-    height: 88,
+    width: 78,
+    height: 78,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 4,
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
   },
   recordButtonLabel: {
     fontSize: 14,
   },
   previewSection: {
-    gap: 20,
+    gap: 18,
+    marginTop: 8,
   },
   previewHeading: {
-    fontSize: 20,
-    marginBottom: 4,
+    fontSize: 24,
+    lineHeight: 30,
   },
   rerecordButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
+    paddingVertical: 11,
     borderWidth: 1,
-    alignSelf: 'center',
-    paddingHorizontal: 20,
+    minHeight: 46,
   },
   buttonIcon: {
     marginRight: 6,
   },
   rerecordText: {
-    fontSize: 13,
+    fontSize: 14,
   },
   captionContainer: {
     gap: 8,
   },
   captionLabel: {
-    fontSize: 13,
+    fontSize: 11,
+    letterSpacing: 0.8,
   },
   captionInput: {
-    borderWidth: 1,
     padding: 14,
-    fontSize: 15,
-    minHeight: 80,
+    borderWidth: 1,
+    fontSize: 17,
+    lineHeight: 24,
+    minHeight: 84,
     textAlignVertical: 'top',
   },
   saveButton: {
-    height: 52,
+    paddingVertical: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 10,
+    minHeight: 48,
   },
   saveButtonText: {
     fontSize: 16,

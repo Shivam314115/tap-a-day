@@ -23,6 +23,8 @@ export function MoodDot({ mood, size = 10, style }: MoodDotProps) {
           width: size,
           height: size,
           borderRadius: theme.radii.full,
+          borderWidth: 1,
+          borderColor: theme.colors.inkOutline,
           backgroundColor: moodToken.fill,
         },
         style,

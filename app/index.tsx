@@ -2,7 +2,12 @@ import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
-import { PrimaryButton } from '@/src/components';
+import {
+  PrimaryButton,
+  NotebookBackground,
+  PaperNote,
+  PaperDivider,
+} from '@/src/components';
 import { useAuthStore } from '@/src/features/auth';
 
 export default function IndexScreen() {
@@ -17,19 +22,52 @@ export default function IndexScreen() {
   }, [isInitialized, session, user, router]);
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
-      <Text style={[styles.title, { color: theme.colors.onSurface }]}>Tap a Day</Text>
-      <Text style={[styles.subtitle, { color: theme.colors.onSurfaceMuted }]}>
-        Tap a day. Relive it.
-      </Text>
-      <View style={styles.buttonWrapper}>
-        <PrimaryButton
-          title="Get Started"
-          onPress={() => router.push('/(auth)/welcome' as any)}
-          accessibilityLabel="Get Started with Tap a Day"
-        />
+    <NotebookBackground variant="fullNotebook" marginLeft={34}>
+      <View style={styles.container}>
+        <PaperNote withTape accentEdge="pink" style={styles.coverCard}>
+          <Text
+            style={[
+              styles.masthead,
+              { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
+            ]}
+          >
+            PERSONAL JOURNAL
+          </Text>
+          <Text
+            style={[
+              styles.title,
+              {
+                color: theme.colors.onSurface,
+                fontFamily: theme.fonts.handwrittenCursive,
+              },
+            ]}
+          >
+            Tap a Day
+          </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              {
+                color: theme.colors.onSurfaceMuted,
+                fontFamily: theme.fonts.handwritten,
+              },
+            ]}
+          >
+            Tap a day. Relive it.
+          </Text>
+
+          <PaperDivider ornamental />
+
+          <View style={styles.buttonWrapper}>
+            <PrimaryButton
+              title="Get Started"
+              onPress={() => router.push('/(auth)/welcome' as any)}
+              accessibilityLabel="Get Started with Tap a Day"
+            />
+          </View>
+        </PaperNote>
       </View>
-    </View>
+    </NotebookBackground>
   );
 }
 
@@ -40,22 +78,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 24,
   },
+  coverCard: {
+    width: '100%',
+    maxWidth: 340,
+  },
+  masthead: {
+    fontSize: 11,
+    letterSpacing: 1.5,
+    textAlign: 'center',
+    marginBottom: 8,
+  },
   title: {
-    fontSize: 28,
-    fontFamily: 'Inter_700Bold',
-    fontWeight: 'bold',
+    fontSize: 42,
+    lineHeight: 50,
+    textAlign: 'center',
   },
   subtitle: {
-    fontSize: 16,
-    fontFamily: 'Inter_400Regular',
-    marginTop: 8,
+    fontSize: 19,
+    lineHeight: 26,
+    textAlign: 'center',
+    marginTop: 4,
   },
   buttonWrapper: {
-    marginTop: 32,
+    marginTop: 8,
     width: '100%',
-    maxWidth: 280,
-  },
-  spacingBox: {
-    height: 12,
   },
 });

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, Text, View, Pressable, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useTheme } from '@/src/theme';
+import { useTheme, useJournalFont } from '@/src/theme';
 import { WaveformVisualizer } from './WaveformVisualizer';
 import { audio, IAudioPlaybackStatus } from '@/src/platform/audio';
 
@@ -29,6 +29,7 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
   onDelete,
 }) => {
   const theme = useTheme();
+  const journalFont = useJournalFont();
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentPosition, setCurrentPosition] = useState(0);
   const [totalDuration, setTotalDuration] = useState(durationSec);
@@ -81,70 +82,45 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
     <View
       style={[
         styles.card,
+        theme.shadows.paper,
         {
-          backgroundColor: theme.colors.surfaceVariant,
+          backgroundColor: theme.colors.surface,
           borderColor: theme.colors.outline,
-          borderRadius: theme.radii.lg,
+          borderRadius: theme.radii.sm,
+          borderWidth: 1,
         },
       ]}
     >
-      <View style={styles.audioRow}>
-        {/* Play/Pause Button */}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={isPlaying ? 'Pause Voice Note' : 'Play Voice Note'}
-          style={({ pressed }) => [
-            styles.playButton,
-            {
-              backgroundColor: theme.colors.primary,
-              borderRadius: theme.radii.full,
-              opacity: pressed ? 0.8 : 1,
-            },
-          ]}
-          onPress={handleTogglePlay}
-        >
-          <Ionicons
-            name={isPlaying ? 'pause' : 'play'}
-            size={20}
-            color={theme.colors.onPrimary}
-            style={isPlaying ? undefined : styles.playIconOffset}
+      {/* Cassette-inspired subtle top strip */}
+      <View
+        style={[
+          styles.cassetteHeader,
+          { borderBottomColor: theme.colors.notebook.notebookBlue },
+        ]}
+      >
+        <View style={styles.reelRow}>
+          <View
+            style={[
+              styles.reelDot,
+              {
+                borderColor: theme.colors.notebook.violet,
+                backgroundColor: isPlaying
+                  ? theme.colors.notebook.marginPink
+                  : 'transparent',
+              },
+            ]}
           />
-        </Pressable>
-
-        {/* Waveform & Time */}
-        <View style={styles.trackContainer}>
-          <WaveformVisualizer
-            mode="playback"
-            progress={progressRatio}
-            onSeek={handleSeek}
-            barCount={24}
-            height={36}
-          />
-
-          <View style={styles.timeRow}>
-            <Text
-              style={[
-                styles.timeText,
-                {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
-                },
-              ]}
-            >
-              {formatDuration(currentPosition)}
-            </Text>
-            <Text
-              style={[
-                styles.timeText,
-                {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: 'Inter_400Regular',
-                },
-              ]}
-            >
-              {formatDuration(totalDuration)}
-            </Text>
-          </View>
+          <Text
+            style={[
+              styles.tapeLabel,
+              {
+                color: theme.colors.onSurfaceMuted,
+                fontFamily: theme.fonts.uiMedium,
+              },
+            ]}
+          >
+            VOICE MEMO
+          </Text>
         </View>
 
         {onDelete && (
@@ -160,21 +136,84 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
           >
             <Ionicons
               name="trash-outline"
-              size={18}
-              color={theme.colors.onSurfaceMuted}
+              size={17}
+              color={theme.colors.danger}
             />
           </Pressable>
         )}
       </View>
 
-      {/* Caption if provided */}
+      <View style={styles.audioRow}>
+        {/* Circular Play/Pause Button */}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? 'Pause Voice Note' : 'Play Voice Note'}
+          style={({ pressed }) => [
+            styles.playButton,
+            theme.shadows.paper,
+            {
+              backgroundColor: theme.colors.primary,
+              borderColor: theme.colors.inkOutline,
+              borderRadius: theme.radii.full,
+              borderWidth: 1,
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}
+          onPress={handleTogglePlay}
+        >
+          <Ionicons
+            name={isPlaying ? 'pause' : 'play'}
+            size={20}
+            color={theme.colors.onPrimary}
+            style={isPlaying ? undefined : styles.playIconOffset}
+          />
+        </Pressable>
+
+        {/* Violet Waveform & Time */}
+        <View style={styles.trackContainer}>
+          <WaveformVisualizer
+            mode="playback"
+            progress={progressRatio}
+            onSeek={handleSeek}
+            barCount={24}
+            height={36}
+          />
+
+          <View style={styles.timeRow}>
+            <Text
+              style={[
+                styles.timeText,
+                {
+                  color: theme.colors.onSurfaceMuted,
+                  fontFamily: theme.fonts.uiMedium,
+                },
+              ]}
+            >
+              {formatDuration(currentPosition)}
+            </Text>
+            <Text
+              style={[
+                styles.timeText,
+                {
+                  color: theme.colors.onSurfaceMuted,
+                  fontFamily: theme.fonts.uiMedium,
+                },
+              ]}
+            >
+              {formatDuration(totalDuration)}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Handwritten Caption if provided */}
       {caption && (
         <Text
           style={[
             styles.captionText,
             {
               color: theme.colors.onSurface,
-              fontFamily: 'Inter_400Regular',
+              fontFamily: journalFont.fontFamily,
             },
           ]}
         >
@@ -187,14 +226,18 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
         <View
           style={[
             styles.statusRow,
-            { backgroundColor: theme.colors.surface, borderRadius: theme.radii.sm },
+            {
+              backgroundColor: theme.colors.surfaceVariant,
+              borderColor: theme.colors.outline,
+              borderRadius: theme.radii.sm,
+            },
           ]}
         >
           <ActivityIndicator size="small" color={theme.colors.primary} />
           <Text
             style={[
               styles.statusText,
-              { color: theme.colors.onSurface, fontFamily: 'Inter_500Medium' },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
             ]}
           >
             Uploading voice note...
@@ -207,7 +250,11 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
         <View
           style={[
             styles.failedRow,
-            { backgroundColor: theme.colors.surface, borderRadius: theme.radii.sm },
+            {
+              backgroundColor: theme.colors.surfaceVariant,
+              borderColor: theme.colors.danger,
+              borderRadius: theme.radii.sm,
+            },
           ]}
         >
           <View style={styles.failedLabelContainer}>
@@ -215,7 +262,7 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
             <Text
               style={[
                 styles.failedText,
-                { color: theme.colors.danger, fontFamily: 'Inter_500Medium' },
+                { color: theme.colors.danger, fontFamily: theme.fonts.uiMedium },
               ]}
             >
               Upload failed
@@ -229,7 +276,8 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
                 styles.retryButton,
                 {
                   backgroundColor: theme.colors.primary,
-                  borderRadius: theme.radii.full,
+                  borderColor: theme.colors.inkOutline,
+                  borderRadius: theme.radii.sm,
                   opacity: pressed ? 0.8 : 1,
                 },
               ]}
@@ -246,7 +294,7 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
                   styles.retryText,
                   {
                     color: theme.colors.onPrimary,
-                    fontFamily: 'Inter_600SemiBold',
+                    fontFamily: theme.fonts.uiSemiBold,
                   },
                 ]}
               >
@@ -260,11 +308,34 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
   );
 };
 
+export const VoiceNoteWidget = VoiceNoteCard;
+
 const styles = StyleSheet.create({
   card: {
-    padding: 16,
-    borderWidth: 1,
-    gap: 12,
+    padding: 14,
+    gap: 10,
+  },
+  cassetteHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+  },
+  reelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  reelDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 9999,
+    borderWidth: 1.5,
+  },
+  tapeLabel: {
+    fontSize: 10,
+    letterSpacing: 1,
   },
   audioRow: {
     flexDirection: 'row',
@@ -272,8 +343,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   playButton: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -281,10 +352,9 @@ const styles = StyleSheet.create({
     marginLeft: 2,
   },
   deleteButton: {
-    padding: 6,
+    padding: 4,
     justifyContent: 'center',
     alignItems: 'center',
-    marginLeft: 4,
   },
   trackContainer: {
     flex: 1,
@@ -299,8 +369,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   captionText: {
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 17,
+    lineHeight: 24,
     marginTop: 2,
   },
   statusRow: {
@@ -308,6 +378,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     padding: 8,
+    borderWidth: 1,
   },
   statusText: {
     fontSize: 12,
@@ -317,6 +388,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: 8,
+    borderWidth: 1,
   },
   failedLabelContainer: {
     flexDirection: 'row',
@@ -329,8 +401,9 @@ const styles = StyleSheet.create({
   retryButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
+    paddingVertical: 5,
     paddingHorizontal: 10,
+    borderWidth: 1,
   },
   retryIcon: {
     marginRight: 4,

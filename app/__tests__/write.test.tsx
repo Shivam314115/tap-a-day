@@ -5,6 +5,7 @@ import { draftRepository } from '@/src/features/drafts/draftRepository';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
+import { colors, useJournalFontStore } from '@/src/theme';
 
 const mockBack = jest.fn();
 const mockParams: Record<string, string> = { date: '2026-11-22' };
@@ -42,16 +43,25 @@ describe('WriteScreen (T4.5)', () => {
   });
 
   it('renders all key elements of write screen', async () => {
-    const { getByPlaceholderText, getByText, getByLabelText } = await render(
-      <WriteScreen />,
-    );
+    const { getByPlaceholderText, getByText, getByLabelText, queryByLabelText, queryByText } =
+      await render(<WriteScreen />);
 
     await waitFor(() => {
       expect(getByPlaceholderText('Title (optional)')).toBeTruthy();
       expect(getByPlaceholderText(/What happened today\?/i)).toBeTruthy();
-      expect(getByText('HOW DID TODAY FEEL?')).toBeTruthy();
+      const moodPrompt = getByText('How do you feel today?');
+      expect(moodPrompt).toBeTruthy();
+      const flatMoodStyle = Array.isArray(moodPrompt.props.style)
+        ? Object.assign({}, ...moodPrompt.props.style)
+        : moodPrompt.props.style;
+      expect(flatMoodStyle.fontFamily).toBe('ShadowsIntoLight_400Regular');
       expect(getByText('Save')).toBeTruthy();
       expect(getByLabelText('Mark as highlight')).toBeTruthy();
+      expect(getByLabelText('Toggle pen selection tool')).toBeTruthy();
+      expect(queryByLabelText('Format bold')).toBeNull();
+      expect(queryByLabelText('Format italic')).toBeNull();
+      expect(queryByLabelText('Format heading')).toBeNull();
+      expect(queryByText('Prompt')).toBeNull();
     });
   });
 
@@ -85,7 +95,7 @@ describe('WriteScreen (T4.5)', () => {
     });
   });
 
-  it('applies rich text formatting via toolbar buttons', async () => {
+  it('applies list formatting via toolbar button', async () => {
     const { getByPlaceholderText, getByLabelText } = await render(
       <WriteScreen />,
     );
@@ -96,12 +106,12 @@ describe('WriteScreen (T4.5)', () => {
       expect(bodyInput.props.value).toBe('Morning coffee');
     });
 
-    // Tap Bold formatting button
-    const boldButton = getByLabelText('Format bold');
-    fireEvent.press(boldButton);
+    // Tap Bullet List formatting button
+    const bulletButton = getByLabelText('Format bullet list');
+    fireEvent.press(bulletButton);
 
     await waitFor(() => {
-      expect(bodyInput.props.value).toContain('**');
+      expect(bodyInput.props.value).toContain('- ');
     });
   });
 
@@ -199,5 +209,43 @@ describe('WriteScreen (T4.5)', () => {
     await waitFor(() => {
       expect(getByText(/What surprised you today\?/i)).toBeTruthy();
     });
+  });
+
+  it('allows selecting pen tip and ink color and applies them to the journal editor', async () => {
+    const { getByLabelText, getByPlaceholderText, queryByLabelText } = await render(
+      <WriteScreen />,
+    );
+
+    await waitFor(() => {
+      expect(getByLabelText('Select Fine pen')).toBeTruthy();
+      expect(getByLabelText('Select ink color Rose Pink')).toBeTruthy();
+    });
+
+    // Can collapse and reopen pen tray via toggle pill
+    fireEvent.press(getByLabelText('Toggle pen selection tool'));
+    await waitFor(() => {
+      expect(queryByLabelText('Select Fine pen')).toBeNull();
+    });
+    fireEvent.press(getByLabelText('Toggle pen selection tool'));
+    await waitFor(() => {
+      expect(getByLabelText('Select Fine pen')).toBeTruthy();
+    });
+
+    fireEvent.press(getByLabelText('Select Fine pen'));
+    fireEvent.press(getByLabelText('Select ink color Rose Pink'));
+
+    await waitFor(() => {
+      const bodyInput = getByPlaceholderText(/What happened today\?/i);
+      const flatStyle = Array.isArray(bodyInput.props.style)
+        ? Object.assign({}, ...bodyInput.props.style)
+        : bodyInput.props.style;
+      // Default font is Indie Flower (18) + Fine pen delta (-1) = 17
+      expect(flatStyle.fontSize).toBe(17);
+      // Light mode Rose Pink ink hex from theme
+      expect(flatStyle.color).toBe(colors.light.notebook.inkColors.pink);
+    });
+
+    await useJournalFontStore.getState().setPenTip('gel');
+    await useJournalFontStore.getState().setInkColor('black');
   });
 });

@@ -32,7 +32,7 @@ export function MoodBadge({
   const iconName = GLYPH_MAP[mood] || 'happy-outline';
 
   const isSmall = size === 'sm';
-  const iconSize = isSmall ? 12 : 16;
+  const iconSize = isSmall ? 12 : 15;
 
   const content = (
     <View
@@ -41,6 +41,8 @@ export function MoodBadge({
         {
           backgroundColor: token.fill,
           borderRadius: theme.radii.full,
+          borderWidth: 1,
+          borderColor: theme.colors.inkOutline,
           paddingHorizontal: isSmall ? theme.spacing.sm : theme.spacing.md,
           paddingVertical: isSmall ? 3 : 5,
         },
@@ -94,6 +96,8 @@ export function MoodBadge({
     </View>
   );
 }
+
+export const MoodStamp = MoodBadge;
 
 const styles = StyleSheet.create({
   badge: {

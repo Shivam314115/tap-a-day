@@ -7,19 +7,25 @@ import {
   typography,
   spacing,
   radii,
+  shadows,
   motion,
   lightTheme,
   darkTheme,
 } from '../index';
 
-describe('Theme Design Tokens', () => {
-  it('colors match light and dark surface specifications', () => {
-    expect(colors.light.background).toBe('#FBF8F3');
-    expect(colors.light.surface).toBe('#FFFFFF');
-    expect(colors.light.primary).toBe('#3E7C74');
-    expect(colors.dark.background).toBe('#121110');
-    expect(colors.dark.surface).toBe('#1C1A18');
-    expect(colors.dark.primary).toBe('#6FD0C0');
+describe('Theme Design Tokens (Illustrated Notebook)', () => {
+  it('colors match warm paper light and charcoal night-notebook dark specifications', () => {
+    expect(colors.light.background).toBe('#F3F0E6');
+    expect(colors.light.notebook.paper).toBe('#F3F0E6');
+    expect(colors.light.notebook.paperRaised).toBe('#EAE7DC');
+    expect(colors.light.notebook.notebookBlue).toBe('#BCD6DA');
+    expect(colors.light.notebook.marginPink).toBe('#EE8BA9');
+    expect(colors.light.notebook.violet).toBe('#704CB0');
+    expect(colors.light.primary).toBe('#C81E64');
+
+    expect(colors.dark.background).toBe('#1C1B19');
+    expect(colors.dark.surface).toBe('#242220');
+    expect(colors.dark.primary).toBe('#F279A6');
   });
 
   it('moodPalette defines all 8 moods with valid glyphs, fills, and labels', () => {
@@ -46,24 +52,29 @@ describe('Theme Design Tokens', () => {
     expect(getHeatmapLevel(7)).toBe(4);
     expect(getHeatmapLevel(100)).toBe(4);
 
-    expect(heatmapPalette[0].light).toBe('#EEF0F2');
-    expect(heatmapPalette[4].light).toBe('#2E8B7E');
-    expect(heatmapPalette[0].dark).toBe('#1F2326');
-    expect(heatmapPalette[4].dark).toBe('#6FD0C0');
+    expect(heatmapPalette[0].light).toBe('#EAE7DC');
+    expect(heatmapPalette[4].light).toBe('#704CB0');
+    expect(heatmapPalette[0].dark).toBe('#2A2825');
+    expect(heatmapPalette[4].dark).toBe('#9A7FD1');
   });
 
-  it('typography and spacing match design token specifications', () => {
+  it('typography, spacing, radii, and shadows match notebook token specifications', () => {
     expect(typography.displayL.fontSize).toBe(32);
     expect(typography.body.fontSize).toBe(16);
     expect(typography.storyBody.fontSize).toBe(17);
+    expect(typography.handwritten.lineHeight).toBe(28);
 
     expect(spacing.minTouchTarget).toBe(48);
     expect(spacing.calendarCellSize).toBe(44);
     expect(spacing.screenPadding).toBe(20);
 
-    expect(radii.sm).toBe(8);
-    expect(radii.lg).toBe(24);
+    expect(radii.sm).toBe(4);
+    expect(radii.md).toBe(6);
     expect(radii.full).toBe(9999);
+
+    expect(shadows.paper.elevation).toBe(1);
+    expect(shadows.raised.elevation).toBe(3);
+    expect(shadows.sheet.elevation).toBe(8);
 
     expect(motion.duration.fast).toBe(180);
     expect(motion.duration.normal).toBe(240);
@@ -76,7 +87,7 @@ describe('Theme Design Tokens', () => {
     expect(lightTheme.moods.happy.fill).toBe('#F6C453');
     expect(darkTheme.moods.happy.fill).toBe('#E0AE3C');
 
-    expect(lightTheme.heatmap[0]).toBe('#EEF0F2');
-    expect(darkTheme.heatmap[0]).toBe('#1F2326');
+    expect(lightTheme.heatmap[0]).toBe('#EAE7DC');
+    expect(darkTheme.heatmap[0]).toBe('#2A2825');
   });
 });

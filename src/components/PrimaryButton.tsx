@@ -33,13 +33,16 @@ export function PrimaryButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
+        theme.shadows.paper,
         {
           backgroundColor: theme.colors.primary,
+          borderColor: theme.colors.inkOutline,
+          borderWidth: 1,
           borderRadius: theme.radii.sm,
           minHeight: theme.spacing.minTouchTarget,
           paddingHorizontal: theme.spacing.xl,
           paddingVertical: theme.spacing.md,
-          opacity: disabled ? 0.4 : pressed ? 0.8 : 1,
+          opacity: disabled ? 0.45 : pressed ? 0.85 : 1,
         },
         style,
       ]}
@@ -53,6 +56,8 @@ export function PrimaryButton({
             {
               color: theme.colors.onPrimary,
               textAlign: 'center',
+              fontFamily: theme.fonts.uiBold,
+              letterSpacing: 0.3,
             },
             textStyle,
           ]}
@@ -63,6 +68,8 @@ export function PrimaryButton({
     </Pressable>
   );
 }
+
+export const InkButton = PrimaryButton;
 
 const styles = StyleSheet.create({
   button: {

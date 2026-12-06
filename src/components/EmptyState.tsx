@@ -27,24 +27,40 @@ export function EmptyState({
       accessibilityRole="text"
       style={[
         styles.container,
+        theme.shadows.paper,
         {
           padding: theme.spacing.xl,
+          borderWidth: 1,
+          borderStyle: 'dashed',
+          borderColor: theme.colors.outline,
+          borderRadius: theme.radii.sm,
+          backgroundColor: theme.colors.surface,
         },
         style,
       ]}
     >
-      <Ionicons
-        name={icon}
-        size={36}
-        color={theme.colors.onSurfaceMuted}
-        style={{ marginBottom: theme.spacing.md }}
-      />
+      <View
+        style={[
+          styles.iconSeal,
+          {
+            backgroundColor: theme.colors.surfaceVariant,
+            borderColor: theme.colors.outline,
+            borderRadius: theme.radii.full,
+          },
+        ]}
+      >
+        <Ionicons
+          name={icon}
+          size={26}
+          color={theme.colors.notebook.violet}
+        />
+      </View>
       <Text
         style={[
-          theme.typography.body,
           styles.message,
           {
             color: theme.colors.onSurfaceMuted,
+            fontFamily: theme.fonts.handwritten,
             marginBottom: actionTitle ? theme.spacing.lg : 0,
           },
         ]}
@@ -58,14 +74,26 @@ export function EmptyState({
   );
 }
 
+export const HandwrittenEmptyState = EmptyState;
+
 const styles = StyleSheet.create({
   container: {
     justifyContent: 'center',
     alignItems: 'center',
     width: '100%',
   },
+  iconSeal: {
+    width: 56,
+    height: 56,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    marginBottom: 14,
+  },
   message: {
     textAlign: 'center',
+    fontSize: 18,
+    lineHeight: 26,
   },
   actionButton: {
     maxWidth: 240,

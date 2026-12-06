@@ -4,6 +4,7 @@ import { heatmapPalette, HeatmapLevel, HeatmapLevelToken } from './heatmapPalett
 import { typography, fonts } from './typography';
 import { spacing } from './spacing';
 import { radii } from './radii';
+import { shadows } from './shadows';
 import { motion } from './motion';
 
 export interface Theme {
@@ -15,6 +16,7 @@ export interface Theme {
   fonts: typeof fonts;
   spacing: typeof spacing;
   radii: typeof radii;
+  shadows: typeof shadows;
   motion: typeof motion;
 }
 
@@ -51,6 +53,7 @@ export const lightTheme: Theme = {
   fonts,
   spacing,
   radii,
+  shadows,
   motion,
 };
 
@@ -63,5 +66,6 @@ export const darkTheme: Theme = {
   fonts,
   spacing,
   radii,
+  shadows,
   motion,
 };

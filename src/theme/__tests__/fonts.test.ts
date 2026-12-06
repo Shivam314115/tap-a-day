@@ -1,13 +1,52 @@
-import { fontMap } from '../fonts';
+import { fontMap, JOURNAL_FONT_OPTIONS, useJournalFontStore } from '../index';
 
-describe('Font Bundling', () => {
-  it('bundles Inter and Lora font weights locally with zero network loading', () => {
-    expect(fontMap.Inter).toBeDefined();
-    expect(fontMap['Inter-Medium']).toBeDefined();
-    expect(fontMap['Inter-SemiBold']).toBeDefined();
-    expect(fontMap['Inter-Bold']).toBeDefined();
-    expect(fontMap.Lora).toBeDefined();
-    expect(fontMap['Lora-Italic']).toBeDefined();
-    expect(fontMap['Lora-Bold']).toBeDefined();
+describe('Font Bundling & Journal Font Preference', () => {
+  it('bundles DM Sans UI weights and all three handwriting fonts locally', () => {
+    expect(fontMap.DMSans_400Regular).toBeDefined();
+    expect(fontMap.DMSans_500Medium).toBeDefined();
+    expect(fontMap.DMSans_600SemiBold).toBeDefined();
+    expect(fontMap.DMSans_700Bold).toBeDefined();
+
+    expect(fontMap.IndieFlower_400Regular).toBeDefined();
+    expect(fontMap.ShadowsIntoLight_400Regular).toBeDefined();
+    expect(fontMap.DawningofaNewDay_400Regular).toBeDefined();
+  });
+
+  it('defaults to Indie Flower and persists selected journal font', async () => {
+    expect(JOURNAL_FONT_OPTIONS).toHaveLength(3);
+    expect(useJournalFontStore.getState().journalFontId).toBe('indie_flower');
+
+    await useJournalFontStore.getState().setJournalFont('shadows_into_light');
+    expect(useJournalFontStore.getState().journalFontId).toBe('shadows_into_light');
+
+    // Reset state and re-hydrate from AsyncStorage
+    useJournalFontStore.setState({ journalFontId: 'indie_flower', isHydrated: false });
+    await useJournalFontStore.getState().initializeJournalFont();
+    expect(useJournalFontStore.getState().journalFontId).toBe('shadows_into_light');
+
+    // Reset back to default for downstream tests
+    await useJournalFontStore.getState().setJournalFont('indie_flower');
+  });
+
+  it('defaults to gel pen and black ink and persists pen tip & ink color', async () => {
+    expect(useJournalFontStore.getState().penTipId).toBe('gel');
+    expect(useJournalFontStore.getState().inkColorId).toBe('black');
+
+    await useJournalFontStore.getState().setPenTip('fine');
+    await useJournalFontStore.getState().setInkColor('pink');
+    expect(useJournalFontStore.getState().penTipId).toBe('fine');
+    expect(useJournalFontStore.getState().inkColorId).toBe('pink');
+
+    useJournalFontStore.setState({
+      penTipId: 'gel',
+      inkColorId: 'black',
+      isHydrated: false,
+    });
+    await useJournalFontStore.getState().initializeJournalFont();
+    expect(useJournalFontStore.getState().penTipId).toBe('fine');
+    expect(useJournalFontStore.getState().inkColorId).toBe('pink');
+
+    await useJournalFontStore.getState().setPenTip('gel');
+    await useJournalFontStore.getState().setInkColor('black');
   });
 });
