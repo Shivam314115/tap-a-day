@@ -142,6 +142,8 @@ jest.mock('expo-image-picker', () => ({
     assets: [
       {
         uri: 'file:///mock/library_photo.jpg',
+        assetId: 'mock-gallery-asset-1',
+        type: 'image',
         width: 1920,
         height: 1080,
         fileSize: 200 * 1024,
@@ -155,6 +157,7 @@ jest.mock('expo-image-picker', () => ({
     assets: [
       {
         uri: 'file:///mock/camera_photo.jpg',
+        type: 'image',
         width: 1920,
         height: 1080,
         fileSize: 250 * 1024,
@@ -275,7 +278,11 @@ const mockFileSystem = {
   writeAsStringAsync: jest.fn(async () => {}),
   readAsStringAsync: jest.fn(async () => ''),
   deleteAsync: jest.fn(async () => {}),
-  getInfoAsync: jest.fn(async () => ({ exists: true, size: 1024 })),
+  makeDirectoryAsync: jest.fn(async () => {}),
+  copyAsync: jest.fn(async () => {}),
+  moveAsync: jest.fn(async () => {}),
+  readDirectoryAsync: jest.fn(async () => []),
+  getInfoAsync: jest.fn(async () => ({ exists: true, size: 120 * 1024 })),
   EncodingType: {
     UTF8: 'utf8',
     Base64: 'base64',
@@ -283,6 +290,61 @@ const mockFileSystem = {
 };
 jest.mock('expo-file-system', () => mockFileSystem);
 jest.mock('expo-file-system/legacy', () => mockFileSystem);
+
+// Mock expo-media-library
+const mockMediaLibrary = {
+  getPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true })),
+  requestPermissionsAsync: jest.fn(async () => ({ status: 'granted', granted: true })),
+  getAssetInfoAsync: jest.fn(async (id) => ({
+    id: typeof id === 'string' ? id : id?.id || 'mock-asset',
+    uri: 'file:///storage/emulated/0/DCIM/Camera/IMG_MOCK.jpg',
+    localUri: 'file:///storage/emulated/0/DCIM/Camera/IMG_MOCK.jpg',
+    mediaType: 'photo',
+    width: 1920,
+    height: 1080,
+    duration: 0,
+  })),
+  saveToLibraryAsync: jest.fn(async () => {}),
+};
+jest.mock('expo-media-library', () => mockMediaLibrary);
+jest.mock('expo-media-library/legacy', () => mockMediaLibrary);
+
+// Mock expo-video-thumbnails
+jest.mock('expo-video-thumbnails', () => ({
+  getThumbnailAsync: jest.fn(async (uri) => ({
+    uri: `file:///mock-cache-directory/thumb_${Date.now()}.jpg`,
+    width: 640,
+    height: 360,
+  })),
+}));
+
+// Mock expo-video
+jest.mock('expo-video', () => {
+  const React = require('react');
+  const { View } = require('react-native');
+  return {
+    useVideoPlayer: jest.fn((source, setup) => {
+      const player = {
+        source,
+        loop: false,
+        playing: false,
+        play: jest.fn(() => {
+          player.playing = true;
+        }),
+        pause: jest.fn(() => {
+          player.playing = false;
+        }),
+        replay: jest.fn(),
+        replace: jest.fn(),
+      };
+      if (typeof setup === 'function') {
+        setup(player);
+      }
+      return player;
+    }),
+    VideoView: (props) => React.createElement(View, { testID: props.testID || 'expo-video-view', ...props }),
+  };
+});
 
 // Mock expo-sharing
 jest.mock('expo-sharing', () => ({

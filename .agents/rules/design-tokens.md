@@ -1,10 +1,8 @@
-# Design tokens (enforcement)
+# Design Tokens (Enforcement)
 
-- The full token list is in docs/design/DESIGN_TOKENS.md; the rules are in docs/DESIGN_SYSTEM.md.
-- Colors, typography, spacing, radii, elevation and motion come only from `src/theme/` via `useTheme()`.
-- No hex strings, magic numbers for sizes, or font names outside `src/theme/`.
-- Mood colors are used only for: calendar day cells, mood chips and dots, weekly mood chart, Year in Review top mood.
-- The heat-map uses its own single-hue ramp and never mood colors.
-- Every mood is shown as color + glyph (+ label on Day Page, Story and Search filter).
-- Verify text contrast on every mood fill in light and dark themes; adjust the foreground, not the mood hue; record results in docs/DECISIONS.md.
-- Add a new token to the theme files first, then use it. Never inline a one-off value.
+- Full Paper Notebook token values live in `docs/design/DESIGN_TOKENS.md`; rules live in `docs/DESIGN_SYSTEM.md`.
+- Colors, typography, spacing, radii, shadows, and motion come strictly from `src/theme/` via `useTheme()` and `useJournalFont()`.
+- Zero raw hex color literals (`#...`) outside `src/theme/` (verified by `noHexOutsideTheme.test.ts`).
+- Handwriting fonts (`IndieFlower_400Regular`, `ShadowsIntoLight_400Regular`, `DawningofaNewDay_400Regular`) are 400-weight; never apply `fontWeight: 'bold'`.
+- Every mood pairs **color + glyph + label** (never color alone). Mood colors appear only on `MoodChip`, `MoodDot`, `MoodBadge`, calendar cells, and recaps; the Year Heatmap uses `heatmapPalette.ts`.
+- Verify >= 4.5:1 WCAG AA text contrast for all mood fills and ink colors (`contrast.test.ts`).

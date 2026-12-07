@@ -20,40 +20,75 @@ class ExpoLocalDb implements ILocalDb {
   private db: SQLite.SQLiteDatabase | null = null;
   private dbName = 'tapaday.db';
   private fallbackDb = new InMemoryDatabase();
+  private initPromise: Promise<void> | null = null;
 
-  private get isNative(): boolean {
-    return Platform.OS === 'ios' || Platform.OS === 'android';
+  private get isNativeRuntime(): boolean {
+    return (
+      (Platform.OS === 'ios' || Platform.OS === 'android') &&
+      process.env.NODE_ENV !== 'test'
+    );
   }
 
   async init(name = 'tapaday.db'): Promise<void> {
+    if (this.db && this.dbName === name) {
+      return;
+    }
+    if (this.initPromise && this.dbName === name) {
+      return this.initPromise;
+    }
+
     this.dbName = name;
-    if (this.isNative) {
-      try {
+    this.initPromise = (async () => {
+      if (this.isNativeRuntime) {
         this.db = await SQLite.openDatabaseAsync(this.dbName);
-      } catch {
-        this.db = null;
+        await this.db.execAsync('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+      } else if (Platform.OS === 'ios' || Platform.OS === 'android') {
+        try {
+          this.db = await SQLite.openDatabaseAsync(this.dbName);
+        } catch {
+          this.db = null;
+        }
       }
+    })();
+
+    try {
+      await this.initPromise;
+    } finally {
+      this.initPromise = null;
     }
   }
 
+  private async ensureNativeDb(): Promise<SQLite.SQLiteDatabase | null> {
+    if (!this.db && this.isNativeRuntime) {
+      await this.init(this.dbName);
+    }
+    return this.db;
+  }
+
   async execAsync(query: string): Promise<void> {
-    if (this.db) {
+    const nativeDb = await this.ensureNativeDb();
+    if (nativeDb) {
       try {
-        await this.db.execAsync(query);
+        await nativeDb.execAsync(query);
         return;
-      } catch {
-        // Fallback on native error or test mock failure
+      } catch (err) {
+        if (this.isNativeRuntime) {
+          throw err;
+        }
       }
     }
     await this.fallbackDb.execAsync(query);
   }
 
   async getAllAsync<T>(query: string, params: unknown[] = []): Promise<T[]> {
-    if (this.db) {
+    const nativeDb = await this.ensureNativeDb();
+    if (nativeDb) {
       try {
-        return await this.db.getAllAsync<T>(query, ...(params as any[]));
-      } catch {
-        // Fallback
+        return await nativeDb.getAllAsync<T>(query, ...(params as any[]));
+      } catch (err) {
+        if (this.isNativeRuntime) {
+          throw err;
+        }
       }
     }
     return await this.fallbackDb.getAllAsync<T>(query, params);
@@ -63,11 +98,14 @@ class ExpoLocalDb implements ILocalDb {
     query: string,
     params: unknown[] = [],
   ): Promise<T | null> {
-    if (this.db) {
+    const nativeDb = await this.ensureNativeDb();
+    if (nativeDb) {
       try {
-        return await this.db.getFirstAsync<T>(query, ...(params as any[]));
-      } catch {
-        // Fallback
+        return await nativeDb.getFirstAsync<T>(query, ...(params as any[]));
+      } catch (err) {
+        if (this.isNativeRuntime) {
+          throw err;
+        }
       }
     }
     return await this.fallbackDb.getFirstAsync<T>(query, params);
@@ -77,15 +115,18 @@ class ExpoLocalDb implements ILocalDb {
     query: string,
     params: unknown[] = [],
   ): Promise<IRunResult> {
-    if (this.db) {
+    const nativeDb = await this.ensureNativeDb();
+    if (nativeDb) {
       try {
-        const result = await this.db.runAsync(query, ...(params as any[]));
+        const result = await nativeDb.runAsync(query, ...(params as any[]));
         return {
           lastInsertRowId: result.lastInsertRowId,
           changes: result.changes,
         };
-      } catch {
-        // Fallback
+      } catch (err) {
+        if (this.isNativeRuntime) {
+          throw err;
+        }
       }
     }
     return await this.fallbackDb.runAsync(query, params);
@@ -100,6 +141,7 @@ class ExpoLocalDb implements ILocalDb {
       }
       this.db = null;
     }
+    this.initPromise = null;
     this.fallbackDb.reset();
   }
 }

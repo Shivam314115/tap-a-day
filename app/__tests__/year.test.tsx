@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
 import YearScreen from '../year';
 import { YearHeatmap } from '@/src/components/YearHeatmap';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 
+const mockUseEffect = useEffect;
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 
@@ -12,6 +13,9 @@ jest.mock('expo-router', () => ({
     push: mockPush,
     back: mockBack,
   }),
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    mockUseEffect(cb, [cb]);
+  },
 }));
 
 describe('YearScreen and YearHeatmap (T9.1)', () => {

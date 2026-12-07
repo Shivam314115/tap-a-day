@@ -79,3 +79,10 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] T13.2 Accessibility pass (labels, targets, 2.0x text, reduced motion, contrast). AC: minTouchTarget >= 48dp, 16 mood pairs meet WCAG AA 4.5:1, semantic roles.
 - [x] T13.3 Performance pass (long lists, image sizes, startup time). AC: SQLite performance indexes on memory/sync queries, compressed media uploads.
 - [x] T13.4 Internal test build via EAS; checklist for Play Store listing (privacy policy, data safety form). AC: EAS build profiles configured, PRIVACY_POLICY.md and DATA_SAFETY_FORM.md created; ready for store submission when requested.
+
+## Post-V1 Upgrades Completed: Paper Notebook UI, Local-First Persistence & Video
+- [x] **Notebook UI Redesign (`docs/notebookUI.md`)**: Paper texture & `28dp` ruled backgrounds (`NotebookBackground`), Polaroid photo framing (`PolaroidCard`), Washi-tape sticky notes (`PaperNote`), DM Sans + 3 handwriting fonts, and custom 4-tab bar (`Today`, `Calendar`, `Search`, `My Shelf`).
+- [x] **Daily Reflection Refinements**: Clean sticky prompt note, Pen Selection Tool (`Fine`/`Gel`/`Felt` + 6 ink colors), handwriting font moved to Settings, `Shadows Into Light` mood header at bottom of scrollable ruled notebook page, compact-to-expanded `MoodChip`s.
+- [x] **Local-First Persistence Fix**: Fixed `runLocalMigrations()` startup boot gate in `app/_layout.tsx`, removed native silent RAM fallback in `ExpoLocalDb`, added `useFocusEffect` reloads across `day/[date]`, `story/[date]`, and `year`, unified UUID generation, and decoupled active Supabase cloud storage uploads via `CLOUD_SYNC_IMPLEMENTED = false` (reserved for future Paid Cloud Sync Tier).
+- [x] **App Media Folder & Zero-Duplication Policy (`localMediaManager.ts`)**: Captured photos, videos, voice notes, and thumbnails stored under `tapaday_media/`; gallery attachments reference external assets (`external_gallery`) without copying or duplicating.
+- [x] **Video Support (`app/video.tsx`, `VideoMemoryCard.tsx`)**: Camera video recording, zero-copy gallery video linking, local thumbnails, native `expo-video` playback, and search/home integration.

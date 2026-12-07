@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle } from 'react-native';
+import { View, Text, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
 
@@ -8,7 +8,7 @@ export interface PaperSurfaceProps {
   raised?: boolean;
   shadowLevel?: 'none' | 'paper' | 'raised' | 'polaroid';
   bordered?: boolean;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
 }
 
 export function PaperSurface({

@@ -1,4 +1,5 @@
 import * as ImageManipulator from 'expo-image-manipulator';
+import * as FileSystem from 'expo-file-system/legacy';
 
 export interface ICompressOptions {
   maxWidth?: number;
@@ -43,11 +44,21 @@ export class PlatformImageCompressor implements IImageCompressor {
         format: saveFormat,
       });
 
+      let sizeBytes = 180 * 1024;
+      try {
+        const info = await FileSystem.getInfoAsync(result.uri);
+        if (info.exists && typeof (info as any).size === 'number' && (info as any).size > 0) {
+          sizeBytes = (info as any).size;
+        }
+      } catch {
+        // Fallback estimate if file info is unavailable
+      }
+
       return {
         uri: result.uri,
         width: result.width,
         height: result.height,
-        sizeBytes: 180 * 1024,
+        sizeBytes,
       };
     } catch {
       return {

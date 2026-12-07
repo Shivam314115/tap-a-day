@@ -88,6 +88,7 @@ describe('PhotosScreen (T5.1 & T5.3)', () => {
         expect.objectContaining({
           uri: 'file:///chosen.jpg',
           caption: 'Family picnic at the park',
+          origin: 'gallery',
         }),
       );
       expect(mockReplace).toHaveBeenCalledWith({
@@ -97,20 +98,16 @@ describe('PhotosScreen (T5.1 & T5.3)', () => {
     });
   });
 
-  it('displays gentle quota banner when at 1 GB storage limit (T5.3)', async () => {
-    // Return 1 GB used
+  it('allows adding photos even above 1 GB when in local-first storage mode', async () => {
     jest
       .spyOn(photoUploadRepository, 'getTotalStorageUsed')
-      .mockResolvedValue(1 * BYTES_PER_GB);
+      .mockResolvedValue(2 * BYTES_PER_GB);
 
-    const { getByText } = await render(<PhotosScreen />);
+    const { queryByText, getByLabelText } = await render(<PhotosScreen />);
 
     await waitFor(() => {
-      expect(
-        getByText(
-          "You've reached your 1 GB photo storage limit. Upgrade to Memory Plus to keep capturing photos.",
-        ),
-      ).toBeTruthy();
+      expect(getByLabelText('Take Photo with Camera')).toBeTruthy();
+      expect(queryByText(/You've reached your 1 GB photo storage limit/i)).toBeNull();
     });
   });
 });

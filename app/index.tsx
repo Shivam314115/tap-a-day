@@ -9,6 +9,7 @@ import {
   PaperDivider,
 } from '@/src/components';
 import { useAuthStore } from '@/src/features/auth';
+import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 
 export default function IndexScreen() {
   const router = useRouter();
@@ -16,9 +17,26 @@ export default function IndexScreen() {
   const { session, user, isInitialized } = useAuthStore();
 
   useEffect(() => {
-    if (isInitialized && (session || user)) {
-      router.replace('/(tabs)/home' as any);
+    let mounted = true;
+    async function checkLocalOrAuthEntry() {
+      if (isInitialized && (session || user)) {
+        router.replace('/(tabs)/home' as any);
+        return;
+      }
+
+      try {
+        const recent = await localMemoryRepository.getRecentMemories(1);
+        if (mounted && Array.isArray(recent) && recent.length > 0) {
+          router.replace('/(tabs)/home' as any);
+        }
+      } catch {
+        // Stay on welcome landing if no local DB yet
+      }
     }
+    void checkLocalOrAuthEntry();
+    return () => {
+      mounted = false;
+    };
   }, [isInitialized, session, user, router]);
 
   return (

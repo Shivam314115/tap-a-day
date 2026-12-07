@@ -2,47 +2,31 @@
 
 See `docs/diagrams/01-architecture.md` for the diagram.
 
-## Layers (client)
-1. Screens (`app/` routes + `src/features/*/components`): render only.
-2. Hooks (TanStack Query + Zustand): orchestration and state.
-3. Repositories (`repository.ts`): the only code that talks to Supabase or SQLite.
-4. Platform wrappers (`src/platform/*`): the only code that imports native libraries.
-5. Theme (`src/theme/`): the only source of visual values.
+## Layers (Client)
+1. **Routes & Screens (`app/` + `src/features/*`)**: Expo Router file-based navigation (`app/(tabs)/`, `app/write.tsx`, `app/photos.tsx`, `app/video.tsx`, `app/voice.tsx`, `app/place.tsx`, `app/day/[date].tsx`, `app/story/[date].tsx`, `app/backup.tsx`, `app/year.tsx`). Screens read state from Zustand stores and local repositories.
+2. **State & Stores (`zustand`)**: `useAuthStore`, `useAppLockStore`, `useJournalFontStore`, `useNotificationStore`, `ThemeProvider`.
+3. **Domain Services & Repositories (`src/features/`)**:
+   - `memories/localMemoryRepository.ts`: primary CRUD, heatmap aggregation, and search queries on local SQLite (`tapaday.db`).
+   - `media/localMediaManager.ts` & `media/resolveMediaUri.ts`: manages the app-owned `tapaday_media/` folder and non-duplicated external gallery references.
+   - `backup/backupService.ts`, `exportService.ts`, `deleteAccountService.ts`: on-device folder breakdown, portable JSON archive export, and full local wipe.
+   - `sync/cloudSyncConfig.ts` & `sync/syncWorker.ts`: gated Paid Cloud Sync boundary (`CLOUD_SYNC_IMPLEMENTED = false` in local-first V1).
+4. **Platform Wrappers (`src/platform/*`)**: TypeScript interfaces wrapping `expo-sqlite`, `expo-secure-store`, `expo-local-authentication`, `expo-notifications`, `expo-location`, `expo-audio`, `expo-image-picker`, `expo-image-manipulator`, `expo-crypto`, `netinfo`.
+5. **Theme (`src/theme/`)**: Paper Notebook tokens (`colors.ts`, `typography.ts`, `fonts.ts`, `journalFontStore.ts`, `moodPalette.ts`, `heatmapPalette.ts`, `shadows.ts`).
 
-Dependency direction: screens -> hooks -> repositories -> platform/lib. Never upward.
+## Local-First Storage & Media Architecture
+- **SQLite Boot**: `app/_layout.tsx` executes `await runLocalMigrations()` (migrations `001`–`005`) before rendering routes, guaranteeing `tapaday.db` persists memories, items (`text`, `photo`, `video`, `voice`, `place`), drafts, and media metadata across restarts.
+- **In-App Capture (`media_source = 'app_folder'`)**:
+  - Camera photos (`tapaday_media/photos/`), camera videos (`tapaday_media/videos/`), poster thumbnails (`tapaday_media/thumbs/`), and voice recordings (`tapaday_media/voice/`) are saved inside `FileSystem.documentDirectory/tapaday_media/` with temporary cache files cleaned up and **no duplicate saved to device Gallery**.
+- **Gallery Attachments (`media_source = 'external_gallery'`)**:
+  - Picked photos/videos resolve persistent gallery references (`MediaLibrary.getAssetInfoAsync(assetId)` / `localUri` / `content://` / `ph://`) and delete temporary `ImagePicker` cache copies immediately so **zero duplicate copies exist in `tapaday_media/` or Gallery**.
+  - On item delete, `localMediaManager.deleteLocalMediaItem()` deletes app-owned files only and never deletes user gallery files.
 
-## Backend (Supabase)
-- Auth: email, phone OTP and Google. The client holds a JWT; RLS uses `auth.uid()`.
-- Postgres: all data, RLS on every table (see `docs/DATA_MODEL.md`).
-- Storage: private bucket `media`, signed URLs only.
-- Edge Functions: `export-user-data` (ZIP/PDF), `check-entitlement`, `create-invite-link` (V2), `leave-shared-memory` (V2), `delete-account`.
-- Scheduled jobs (V2+): weekly recap, circle prompts, capsule unlock.
+## Deferred Cloud Backend (Paid Cloud Sync Tier)
+- `src/features/sync/cloudSyncConfig.ts` disables cloud uploads (`CLOUD_SYNC_IMPLEMENTED = false`) during local-first operation.
+- Supabase migrations (`supabase/migrations/`), RLS policies, Edge Functions (`export-user-data`, `delete-account`), and `authRepository.ts` remain in place so subscribers on future Paid Cloud Tiers (`plus` / `family`) can enable cloud backup without schema rewrites.
 
-## Offline strategy
-- Local DB (expo-sqlite) holds: draft memories and items, a pending-sync queue, and a read cache of recent memories and the month/year summaries.
-- Write path: user action -> write to SQLite (marked `pending`) -> UI updates immediately -> sync worker uploads when online -> mark `synced`.
-- Media: compress locally (image manipulator), queue upload with retry and backoff, show per-item status (pending, uploading, failed with retry). Never drop silently.
-- Conflict policy: a memory has one owner; text fields use last-write-wins by `updated_at`. In shared memories (V2) each item has one author, so items do not conflict.
-- Sync triggers: app start, app resume, connectivity regained, after each save.
-- Reads: show cache first, refresh in the background, reconcile.
-
-## App lock
-- Set during onboarding (cannot skip). PIN hash + salt in secure store; biometrics via `src/platform/appLock`.
-- Locks on cold start and every resume (default immediate). Backoff after 5 wrong PINs.
-- Forgot PIN: re-authenticate with the account login, then set a new PIN (decision recorded in DECISIONS.md).
-
-## Notifications
-- Local scheduled notification at the user's chosen time, at most one per day, per-type toggles.
-- V1: daily prompt only. V2: On this day, weekly recap, circle prompt, shared-memory activity (all share the single daily slot; priority order defined in DECISIONS.md).
-
-## Search
-- V1: Postgres full-text search (`tsvector` + GIN) over memory titles and text items; filters for date or year, place and mood. Falls back to local cache search when offline. Person filter arrives in V2.
-
-## Export
-- Edge Function builds a ZIP (JSON, markdown per day, original media) and an optional PDF for a date range, uploads to a temporary private path, returns a signed URL that expires within an hour, then deletes the file.
-
-## Error handling
-Typed `AppError` codes (`network`, `auth`, `forbidden`, `not_found`, `limit_reached`, `unknown`). UI maps codes to calm one-line messages. No content in logs.
-
-## Platforms
-Android first. iOS and a read-only web reader later; see `.agents/rules/platform-abstraction.md`.
+## App Lock, Notifications, Search & Export
+- **App Lock**: Optional/configurable PIN (salted SHA-256 in `expo-secure-store`) + biometrics (`expo-local-authentication`) locking on cold start and resume (`RootLayout`).
+- **Notifications**: Local daily reminder scheduled via `expo-notifications` (`notificationScheduler.ts`), max one per day.
+- **Search**: Queries local SQLite (`localMemoryRepository.searchMemories()`) for keyword, date/year, place, mood, highlight, and media indicators (`has_photo`, `has_video`, `has_voice`).
+- **Export**: `exportService.ts` generates a portable JSON archive directly from local SQLite and delivers it via `expo-sharing`, cleaning up temp cache files afterward.

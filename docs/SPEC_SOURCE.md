@@ -1,4 +1,4 @@
-<!-- Source: original product document converted from .docx. Screenshots removed; screen names and one-line descriptions kept. Treat as the product source of truth. -->
+<!-- Historical Source: original product document converted from .docx. Note: Final implementation uses React Native + Expo SDK 58 (local-first SQLite + tapaday_media/, Paper Notebook UI, JSON export, optional future Paid Cloud Sync Tier). See AGENTS.md & docs/ARCHITECTURE.md for current technical decisions. -->
 
 **Our Memory App**
 

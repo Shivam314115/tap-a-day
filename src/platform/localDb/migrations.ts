@@ -130,6 +130,31 @@ export const MIGRATIONS: LocalMigration[] = [
       `);
     },
   },
+  {
+    id: 5,
+    name: '005_local_first_media_and_video',
+    up: async (db: ILocalDb) => {
+      const addColumnIfMissing = async (sql: string) => {
+        try {
+          await db.execAsync(sql);
+        } catch {
+          // Column may already exist on fresh installs
+        }
+      };
+
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN duration_sec INTEGER;');
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0;');
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN mime_type TEXT;');
+      await addColumnIfMissing("ALTER TABLE local_memory_items ADD COLUMN media_source TEXT NOT NULL DEFAULT 'app_folder';");
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN external_asset_id TEXT;');
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN thumbnail_path TEXT;');
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN sha256 TEXT;');
+
+      await db.execAsync(`
+        CREATE INDEX IF NOT EXISTS idx_local_memory_items_asset ON local_memory_items(external_asset_id);
+      `);
+    },
+  },
 ];
 
 export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {

@@ -15,16 +15,25 @@ export interface LocalMemory {
   updated_at: string;
 }
 
+export type LocalItemType = 'text' | 'photo' | 'video' | 'voice' | 'place';
+export type MediaSourceType = 'app_folder' | 'external_gallery';
+
 export interface LocalMemoryItem {
   id: string;
   memory_id: string;
-  item_type: 'text' | 'photo' | 'voice' | 'place';
+  item_type: LocalItemType;
   text_content: string | null;
   media_path: string | null;
   latitude: number | null;
   longitude: number | null;
   place_name: string | null;
   duration_sec?: number | null;
+  size_bytes?: number;
+  mime_type?: string | null;
+  media_source?: MediaSourceType;
+  external_asset_id?: string | null;
+  thumbnail_path?: string | null;
+  sha256?: string | null;
   order_index: number;
   sync_status: 'synced' | 'pending_insert' | 'pending_update' | 'pending_delete';
   created_at: string;
@@ -49,6 +58,7 @@ export interface LocalSearchResult {
   is_highlight: boolean;
   snippet?: string | null;
   has_photo: boolean;
+  has_video?: boolean;
   has_voice: boolean;
 }
 
@@ -202,9 +212,33 @@ export class LocalMemoryRepository {
     await this.db.runAsync(`DELETE FROM local_memories WHERE id = ?`, [id]);
   }
 
+  private mapItemRow(row: any): LocalMemoryItem {
+    return {
+      id: row.id,
+      memory_id: row.memory_id,
+      item_type: row.item_type,
+      text_content: row.text_content ?? null,
+      media_path: row.media_path ?? null,
+      latitude: row.latitude ?? null,
+      longitude: row.longitude ?? null,
+      place_name: row.place_name ?? null,
+      duration_sec: row.duration_sec ?? null,
+      size_bytes: Number(row.size_bytes) || 0,
+      mime_type: row.mime_type ?? null,
+      media_source: row.media_source ?? 'app_folder',
+      external_asset_id: row.external_asset_id ?? null,
+      thumbnail_path: row.thumbnail_path ?? null,
+      sha256: row.sha256 ?? null,
+      order_index: row.order_index ?? 0,
+      sync_status: row.sync_status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+    };
+  }
+
   async saveItem(item: LocalMemoryItem): Promise<void> {
     await this.db.runAsync(
-      `INSERT OR REPLACE INTO local_memory_items (id, memory_id, item_type, text_content, media_path, latitude, longitude, place_name, order_index, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO local_memory_items (id, memory_id, item_type, text_content, media_path, latitude, longitude, place_name, duration_sec, size_bytes, mime_type, media_source, external_asset_id, thumbnail_path, sha256, order_index, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         item.id,
         item.memory_id,
@@ -214,6 +248,13 @@ export class LocalMemoryRepository {
         item.latitude,
         item.longitude,
         item.place_name,
+        item.duration_sec ?? null,
+        item.size_bytes ?? 0,
+        item.mime_type ?? null,
+        item.media_source ?? 'app_folder',
+        item.external_asset_id ?? null,
+        item.thumbnail_path ?? null,
+        item.sha256 ?? null,
         item.order_index,
         item.sync_status,
         item.created_at,
@@ -227,21 +268,23 @@ export class LocalMemoryRepository {
       `SELECT * FROM local_memory_items WHERE memory_id = ? ORDER BY order_index ASC`,
       [memoryId],
     );
-    return rows.map((row) => ({
-      id: row.id,
-      memory_id: row.memory_id,
-      item_type: row.item_type,
-      text_content: row.text_content,
-      media_path: row.media_path,
-      latitude: row.latitude,
-      longitude: row.longitude,
-      place_name: row.place_name,
-      duration_sec: row.duration_sec ?? null,
-      order_index: row.order_index,
-      sync_status: row.sync_status,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-    }));
+    return rows.map((row) => this.mapItemRow(row));
+  }
+
+  async getAllItems(): Promise<LocalMemoryItem[]> {
+    const rows = await this.db.getAllAsync<any>(
+      `SELECT * FROM local_memory_items ORDER BY created_at DESC`,
+    );
+    return rows.map((row) => this.mapItemRow(row));
+  }
+
+  async findItemByExternalAssetId(externalAssetId: string): Promise<LocalMemoryItem | null> {
+    if (!externalAssetId) return null;
+    const row = await this.db.getFirstAsync<any>(
+      `SELECT * FROM local_memory_items WHERE external_asset_id = ? LIMIT 1`,
+      [externalAssetId],
+    );
+    return row ? this.mapItemRow(row) : null;
   }
 
   async deleteItem(id: string): Promise<void> {
@@ -318,10 +361,12 @@ export class LocalMemoryRepository {
       const items = await this.getItemsByMemoryId(row.id);
       let snippet: string | null = null;
       let hasPhoto = false;
+      let hasVideo = false;
       let hasVoice = false;
 
       for (const item of items) {
         if (item.item_type === 'photo') hasPhoto = true;
+        if (item.item_type === 'video') hasVideo = true;
         if (item.item_type === 'voice') hasVoice = true;
 
         if (query && item.text_content && !snippet) {
@@ -357,6 +402,7 @@ export class LocalMemoryRepository {
         is_highlight: Boolean(row.is_highlight),
         snippet,
         has_photo: hasPhoto,
+        has_video: hasVideo,
         has_voice: hasVoice,
       });
     }

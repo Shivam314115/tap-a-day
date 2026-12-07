@@ -1,10 +1,9 @@
-# State and data
+# State and Data
 
-- Server state (anything from Supabase): TanStack Query. One query key factory per feature in `src/features/<name>/queryKeys.ts`.
-- Client/UI state (lock state, current draft, filters): Zustand, small stores per concern. Do not mirror server data into Zustand.
-- Repository pattern: every table or bucket access lives in a `repository.ts`. Components and hooks never call `supabase.from(...)` directly.
-- Repositories return typed, zod-validated data and throw typed errors (`AppError` with a `code`: `network`, `auth`, `forbidden`, `not_found`, `limit_reached`, `unknown`).
-- Offline: writes go to expo-sqlite first (drafts and a pending-sync queue), then sync. Reads show cached data immediately and refresh in the background. See docs/ARCHITECTURE.md.
-- Mutations use optimistic updates only for text edits and mood changes. Media uploads show progress and are retried, never silently dropped.
-- Plan limits are checked through `src/config/plans.ts` helpers (`canAddVoice(plan, seconds)` etc.), never with inline numbers.
-- Handle every query state in UI: loading, empty, error, offline.
+- **Primary Source of Truth (Local-First)**: All journal memories, items (`text`, `photo`, `video`, `voice`, `place`), and drafts live in local SQLite (`tapaday.db`) via repositories in `src/features/memories/` and `src/features/drafts/`.
+- **App Media Folder & Zero Duplication**:
+  - In-app captures move into `FileSystem.documentDirectory/tapaday_media/{photos,videos,voice,thumbs}/` (`media_source = 'app_folder'`).
+  - Gallery attachments link external references (`media_source = 'external_gallery'`, `external_asset_id`) and delete temp picker cache copies without creating duplicate copies in `tapaday_media/` or device Gallery.
+- **Client State (Zustand)**: `useAuthStore`, `useAppLockStore`, `useJournalFontStore`, `useNotificationStore`, plus `ThemeProvider`.
+- **Future Paid Cloud Sync Tier**: Keep `CLOUD_SYNC_IMPLEMENTED = false` (`src/features/sync/cloudSyncConfig.ts`) until paid tier rollout. Do not auto-upload local memories or media to Supabase Storage in V1 local-first mode.
+- **Database Boot**: `runLocalMigrations()` must settle in `app/_layout.tsx` before UI reads/writes execute.

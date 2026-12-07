@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
 import DayScreen from '../day/[date]';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
@@ -7,6 +7,7 @@ import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import * as storageLib from '@/src/lib/storage';
 
+const mockUseEffect = useEffect;
 const mockBack = jest.fn();
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -19,6 +20,9 @@ jest.mock('expo-router', () => ({
     replace: mockReplace,
   }),
   useLocalSearchParams: () => mockParams,
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    mockUseEffect(cb, [cb]);
+  },
 }));
 
 describe('DayScreen (T5.2)', () => {
@@ -125,15 +129,8 @@ describe('DayScreen (T5.2)', () => {
       expect(getByText('Golden maple trees')).toBeTruthy();
       expect(getByText('Voice Notes')).toBeTruthy();
       expect(getByText('Bird songs in the canopy')).toBeTruthy();
-      // Verifies signed URLs were requested on demand
-      expect(storageLib.createMediaSignedUrl).toHaveBeenCalledWith(
-        'user-1/mem-1/item-photo.jpg',
-        600,
-      );
-      expect(storageLib.createMediaSignedUrl).toHaveBeenCalledWith(
-        'user-1/mem-1/item-voice.m4a',
-        600,
-      );
+      // Local-first mode avoids Supabase Storage signed URL calls
+      expect(storageLib.createMediaSignedUrl).not.toHaveBeenCalled();
     });
   });
 

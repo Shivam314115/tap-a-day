@@ -3,6 +3,7 @@ import * as Sharing from 'expo-sharing';
 import { supabase } from '@/src/lib/supabase';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { photoUploadRepository } from '@/src/features/photos/photoUploadRepository';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { useAuthStore } from '@/src/features/auth';
 
 export interface ExportOptions {
@@ -20,8 +21,7 @@ export interface ExportResult {
 }
 
 /**
- * Exports all user memories, items, and metadata.
- * AC: works on Free plan; signed URL expires; temp file deleted.
+ * Exports all local memories, items (text, photos, videos, voice, places), and metadata as JSON.
  */
 export async function exportUserData(
   options: ExportOptions = {},
@@ -33,22 +33,24 @@ export async function exportUserData(
     const user = useAuthStore.getState().user;
     let exportData: any = null;
 
-    // 1. Try remote export via Supabase Edge Function if online and authenticated
-    try {
-      const { data, error } = await supabase.functions.invoke(
-        'export-user-data',
-        {
-          body: options,
-        },
-      );
-      if (!error && data && data.data) {
-        exportData = data.data;
+    // 1. Optional remote export only when Cloud Sync Tier is enabled
+    if (isCloudSyncEnabled()) {
+      try {
+        const { data, error } = await supabase.functions.invoke(
+          'export-user-data',
+          {
+            body: options,
+          },
+        );
+        if (!error && data && data.data) {
+          exportData = data.data;
+        }
+      } catch {
+        // Fallback to local storage export below
       }
-    } catch {
-      // Fallback to local storage export below
     }
 
-    // 2. Offline / local fallback export: compile directly from local SQLite DB
+    // 2. Local-first export: compile complete local SQLite journal archive
     if (!exportData) {
       let memories = await localMemoryRepository.getAllMemories();
 
@@ -59,27 +61,36 @@ export async function exportUserData(
         memories = memories.filter((m) => m.date <= options.endDate!);
       }
 
-      const uploads = await photoUploadRepository.getAllUploads();
+      const [allItems, uploads] = await Promise.all([
+        localMemoryRepository.getAllItems(),
+        photoUploadRepository.getAllUploads(),
+      ]);
+
+      const memoryIds = new Set(memories.map((m) => m.id));
+      const items = allItems.filter((item) => memoryIds.has(item.memory_id));
 
       exportData = {
         manifest: {
           appName: 'Tap a Day',
           version: '1.0.0',
-          plan: 'free',
+          storageMode: 'local-first',
           exportedAt: new Date().toISOString(),
-          userId: user?.id || 'local-user',
+          userId: user?.id || 'local_user',
           memoryCount: memories.length,
-          photoCount: uploads.length,
+          itemCount: items.length,
+          mediaCount: uploads.length,
           range: {
             startDate: options.startDate || 'all',
             endDate: options.endDate || 'all',
           },
         },
         memories,
-        photos: uploads.map((u) => ({
+        items,
+        media: uploads.map((u) => ({
           id: u.id,
+          itemId: u.item_id,
           memoryId: u.memory_id,
-          storagePath: u.storage_path,
+          localUri: u.local_uri,
           sizeBytes: u.size_bytes,
           status: u.status,
           createdAt: u.created_at,

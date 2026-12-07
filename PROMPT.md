@@ -1,3 +1,9 @@
+# Historical Phase 0 Prompt (Archived)
+
+> **Note**: Phase 0 through M13, the Paper Notebook UI redesign, Video capture/playback, and the **Local-First Architecture** (`tapaday.db` + `tapaday_media/`, with Paid Cloud Sync Tier deferred) are already implemented. See [AGENTS.md](./AGENTS.md), [README.md](./README.md), and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the active architecture.
+
+---
+
 # Paste this into the Antigravity agent panel (Planning mode)
 
 ROLE

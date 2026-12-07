@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { render, fireEvent, waitFor, cleanup, act } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 import DayScreen from '../day/[date]';
@@ -9,6 +9,7 @@ import { syncWorker } from '@/src/features/sync/syncWorker';
 import * as storageLib from '@/src/lib/storage';
 import { audio } from '@/src/platform/audio';
 
+const mockUseEffect = useEffect;
 const mockBack = jest.fn();
 const mockPush = jest.fn();
 const mockReplace = jest.fn();
@@ -21,6 +22,9 @@ jest.mock('expo-router', () => ({
     replace: mockReplace,
   }),
   useLocalSearchParams: () => mockParams,
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    mockUseEffect(cb, [cb]);
+  },
 }));
 
 describe('DayScreen Deletions and Item Edits (T8.1)', () => {

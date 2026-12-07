@@ -1,37 +1,34 @@
-# Navigation map
+# Navigation Map
 
 ```mermaid
 flowchart TD
-  W[Welcome] --> SU[Sign Up] --> INT[Your Interests] --> LOCK[App Lock Setup] --> HOME
-  subgraph Tabs["Bottom navigation"]
-    HOME[Home]
-    CAL[Calendar: Month / Year]
-    SRCH[Search and Jump to Date]
-    SHARE["Shared (V2): Circles + Invitations"]
-    KEEP["Keepsakes (V2/V3): Trips, Books, Capsules"]
+  IDX["/ (Auto-enter Today if local data or session exists)"] --> W["Welcome (Start Private Journal Offline | Get started | Log in)"]
+  W -->|Offline Entry| HOME
+  W -->|Optional Auth| SU["Sign Up / Log In"] --> INT["Interests"] --> LOCK["App Lock Setup"] --> REM["Daily Reminder"] --> HOME
+
+  subgraph Tabs["Bottom Notebook Tab Bar"]
+    HOME["Today (Home Feed + FAB +)"]
+    CAL["Calendar (Month / Inline Year Heatmap)"]
+    SRCH["Search & Jump to Date"]
+    SHELF["My Shelf (Settings + Handwriting Font)"]
   end
-  HOME -->|+| ADD[Add Sheet]
-  ADD --> WRITE[Write]
-  ADD --> PHOTO[Photos]
-  ADD --> VOICE[Voice Note]
-  ADD --> VIDEO["Video (V3)"]
-  ADD --> TAG["Tag People (V2)"]
-  WRITE --> DAY[Day Page]
+
+  HOME -->|+| ADD["Add Sheet"]
+  ADD --> WRITE["/write (Pen & Ink + Ruled Page + Moods)"]
+  ADD --> PHOTO["/photos (Camera -> App Folder | Gallery -> Link)"]
+  ADD --> VIDEO["/video (Camera -> App Folder | Gallery -> Link)"]
+  ADD --> VOICE["/voice (Audio -> App Folder)"]
+  ADD --> PLACE["/place (Location + MapPreview)"]
+
+  WRITE --> DAY["/day/[date] (useFocusEffect)"]
   PHOTO --> DAY
+  VIDEO --> DAY
   VOICE --> DAY
-  DAY --> PLACE[Place]
-  DAY --> STORY[Memory Story]
+  PLACE --> DAY
+
   CAL --> DAY
   SRCH --> DAY
   HOME --> DAY
-  HOME --> SET[Settings]
-  SET --> BK[Backup and Export]
-  SET --> PRIV["Privacy (V2)"]
-  SET --> PLANS["Plans (V3)"]
-  SHARE --> INV[Invitation] --> SM[Shared Memory]
-  SHARE --> CIR[Circles] --> CP[Circle Prompt]
-  KEEP --> TRIP[Trips] --> TL[Trip Timeline]
-  KEEP --> BB["Book Builder (V3)"] --> BP[Preview] --> ORD[Order]
-  KEEP --> TC["Time Capsule (V3)"] --> TCO[Capsule Opened]
-  KEEP --> YIR["Year in Review (V3)"] --> BB
+  DAY --> STORY["/story/[date] (useFocusEffect)"]
+  SHELF --> BK["/backup (On-Device Media Folder + JSON Export + Coming-Soon Cloud Tier)"]
 ```

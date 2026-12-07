@@ -1,10 +1,7 @@
 # Testing
 
-- Unit tests (Jest): repositories (with mocked Supabase client), plan/entitlement helpers, streak calculation, heat-map level calculation, date utilities, zod schemas.
-- Component tests (React Native Testing Library): capture flow (Home to Add Sheet to Write to saved), mood selector, calendar cell states, app lock screen.
-- Database tests: RLS policy tests in `supabase/tests/` (run with `supabase test db`). Required for every table.
-- Streak rule test: a gap never resets to a shaming state; the UI model exposes `current`, `longest` and `isWelcomeBack`.
-- Entitlement test: lapsing from Plus to Free never deletes or hides data and only blocks new additions beyond Free limits.
-- Theme test: fail if hex color literals appear outside `src/theme/`.
-- Do not snapshot-test whole screens. Test behavior.
-- Write the test with the feature, not after. A task is not done without its tests.
+- **Unit & Integration Tests (`Jest`)**: Test local SQLite migrations (`persistenceBoot.test.ts`), `localMediaManager` (app-folder vs zero-copy gallery linking & safe deletion), repositories, streaks, heatmaps, plan limits, backup/export/wipe services, and gated sync (`syncWorker.test.ts`, `photoUploadQueue.test.ts`).
+- **Component & Screen Tests (`React Native Testing Library`)**: Test Home, AddSheet (Write/Photo/Video/Voice/Place), Write (Pen & Ink tool + Moods), Photos, Video, Voice, Place, Day, Story, Search, Calendar, Backup, and Settings (`await render(...)` for React 19 RNTL v14).
+- **Theme & Accessibility Guards**: `noHexOutsideTheme.test.ts`, `contrast.test.ts`, `fonts.test.ts`, `accessibilityInvariants.test.ts`, `securityAudit.test.ts`.
+- **Database Tests (Future Cloud Tier)**: RLS SQL tests live in `supabase/tests/`.
+- Write/update tests alongside every feature or refactor.

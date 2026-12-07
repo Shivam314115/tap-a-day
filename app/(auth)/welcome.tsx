@@ -82,8 +82,8 @@ export default function WelcomeScreen() {
               },
             ]}
           >
-            A private memory calendar. Capture each day in under a minute with text, photos, and your
-            voice. Share only with those who were there.
+            A private local-first memory calendar. Capture each day in under a minute with notes,
+            photos, videos, and your voice.
           </Text>
 
           {/* Value Proposition Paper Note */}
@@ -123,12 +123,20 @@ export default function WelcomeScreen() {
           {/* Action Buttons */}
           <View style={styles.actions}>
             <PrimaryButton
+              title="Start Private Journal (Offline)"
+              onPress={() => router.replace('/(tabs)/home' as any)}
+              accessibilityLabel="Start Private Journal Offline on this device"
+            />
+
+            <View style={{ height: theme.spacing.md }} />
+
+            <SecondaryButton
               title="Get started"
               onPress={() => router.push('/(auth)/sign-up?mode=signup' as any)}
               accessibilityLabel="Get started with Tap a Day"
             />
 
-            <View style={{ height: theme.spacing.md }} />
+            <View style={{ height: theme.spacing.sm }} />
 
             <SecondaryButton
               title="I already have an account"

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -11,7 +11,7 @@ import {
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import {
@@ -24,6 +24,7 @@ import {
   MoodBadge,
   MapPreview,
   VoiceNoteCard,
+  VideoMemoryCard,
   NotebookBackground,
   PolaroidCard,
   HandDrawnHighlight,
@@ -34,6 +35,12 @@ import {
   LocalMemory,
   LocalMemoryItem,
 } from '@/src/features/memories/localMemoryRepository';
+import {
+  isLocalMediaUri,
+  isRemoteHttpUrl,
+  resolveMediaDisplayUri,
+} from '@/src/features/media/resolveMediaUri';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { createMediaSignedUrl } from '@/src/lib/storage';
 
 export default function MemoryStoryScreen() {
@@ -60,59 +67,66 @@ export default function MemoryStoryScreen() {
     }
   }, [dateStr]);
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadStory() {
-      try {
-        const mem = await localMemoryRepository.getMemoryByDate(dateStr);
-        if (!isMounted) return;
-        setMemory(mem);
-
-        if (mem) {
-          const loadedItems = await localMemoryRepository.getItemsByMemoryId(mem.id);
+  useFocusEffect(
+    useCallback(() => {
+      let isMounted = true;
+      async function loadStory() {
+        try {
+          const mem = await localMemoryRepository.getMemoryByDate(dateStr);
           if (!isMounted) return;
-          setItems(loadedItems);
+          setMemory(mem);
 
-          const remoteMediaItems = loadedItems.filter(
-            (item) =>
-              (item.item_type === 'photo' || item.item_type === 'voice') &&
-              item.media_path &&
-              !item.media_path.startsWith('file://') &&
-              !item.media_path.startsWith('http://') &&
-              !item.media_path.startsWith('https://'),
-          );
+          if (mem) {
+            const loadedItems = await localMemoryRepository.getItemsByMemoryId(mem.id);
+            if (!isMounted) return;
+            setItems(loadedItems);
 
-          if (remoteMediaItems.length > 0) {
-            const urlMap: Record<string, string> = {};
-            await Promise.all(
-              remoteMediaItems.map(async (item) => {
-                if (item.media_path) {
-                  const { signedUrl } = await createMediaSignedUrl(item.media_path);
-                  if (signedUrl && isMounted) {
-                    urlMap[item.id] = signedUrl;
-                  }
+            if (isCloudSyncEnabled()) {
+              const remoteMediaItems = loadedItems.filter(
+                (item) =>
+                  (item.item_type === 'photo' ||
+                    item.item_type === 'video' ||
+                    item.item_type === 'voice') &&
+                  item.media_path &&
+                  !isLocalMediaUri(item.media_path) &&
+                  !isRemoteHttpUrl(item.media_path),
+              );
+
+              if (remoteMediaItems.length > 0) {
+                const urlMap: Record<string, string> = {};
+                await Promise.all(
+                  remoteMediaItems.map(async (item) => {
+                    if (item.media_path) {
+                      const { signedUrl } = await createMediaSignedUrl(item.media_path);
+                      if (signedUrl && isMounted) {
+                        urlMap[item.id] = signedUrl;
+                      }
+                    }
+                  }),
+                );
+                if (isMounted) {
+                  setSignedUrls(urlMap);
                 }
-              }),
-            );
-            if (isMounted) {
-              setSignedUrls(urlMap);
+              }
             }
+          } else {
+            setItems([]);
+          }
+        } catch {
+          // Gracefully handle error
+        } finally {
+          if (isMounted) {
+            setIsLoading(false);
           }
         }
-      } catch {
-        // Gracefully handle error
-      } finally {
-        if (isMounted) {
-          setIsLoading(false);
-        }
       }
-    }
 
-    void loadStory();
-    return () => {
-      isMounted = false;
-    };
-  }, [dateStr]);
+      void loadStory();
+      return () => {
+        isMounted = false;
+      };
+    }, [dateStr]),
+  );
 
   const textItems = useMemo(() => {
     return items.filter((item) => item.item_type === 'text' && item.text_content);
@@ -120,6 +134,10 @@ export default function MemoryStoryScreen() {
 
   const photoItems = useMemo(() => {
     return items.filter((item) => item.item_type === 'photo');
+  }, [items]);
+
+  const videoItems = useMemo(() => {
+    return items.filter((item) => item.item_type === 'video');
   }, [items]);
 
   const voiceItems = useMemo(() => {
@@ -370,10 +388,10 @@ export default function MemoryStoryScreen() {
               {photoItems.length > 0 && (
                 <View style={styles.photosSection}>
                   {photoItems.map((item, idx) => {
-                    const imageSourceUri =
-                      item.media_path?.startsWith('file://')
-                        ? item.media_path
-                        : signedUrls[item.id] || item.media_path;
+                    const imageSourceUri = resolveMediaDisplayUri({
+                      mediaPath: item.media_path,
+                      signedUrl: signedUrls[item.id],
+                    });
 
                     return (
                       <PolaroidCard
@@ -434,6 +452,27 @@ export default function MemoryStoryScreen() {
                 </View>
               )}
 
+              {/* Videos Gallery */}
+              {videoItems.length > 0 && (
+                <View style={styles.photosSection}>
+                  {videoItems.map((item) => {
+                    const videoSourceUri = resolveMediaDisplayUri({
+                      mediaPath: item.media_path,
+                      signedUrl: signedUrls[item.id],
+                    });
+                    return (
+                      <VideoMemoryCard
+                        key={item.id}
+                        uri={videoSourceUri}
+                        durationSec={item.duration_sec}
+                        caption={item.text_content}
+                        mediaSource={item.media_source}
+                      />
+                    );
+                  })}
+                </View>
+              )}
+
               {/* Voice Notes */}
               {voiceItems.length > 0 && (
                 <View style={styles.voiceSection}>
@@ -446,10 +485,10 @@ export default function MemoryStoryScreen() {
                     Voice Notes
                   </Text>
                   {voiceItems.map((item) => {
-                    const audioUri =
-                      item.media_path?.startsWith('file://')
-                        ? item.media_path
-                        : signedUrls[item.id] || item.media_path;
+                    const audioUri = resolveMediaDisplayUri({
+                      mediaPath: item.media_path,
+                      signedUrl: signedUrls[item.id],
+                    });
 
                     return (
                       <VoiceNoteCard

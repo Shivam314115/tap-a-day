@@ -48,6 +48,16 @@ describe('SyncWorker', () => {
     };
   });
 
+  const makeCloudWorker = (extra: Record<string, any> = {}) =>
+    new SyncWorker({
+      syncQueueRepo,
+      localMemoryRepo,
+      networkService: mockNetworkService,
+      supabaseClient: mockSupabaseClient,
+      cloudSyncEnabled: true,
+      ...extra,
+    });
+
   afterEach(() => {
     jest.clearAllMocks();
   });
@@ -67,12 +77,7 @@ describe('SyncWorker', () => {
       }),
     });
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     await worker.triggerSync();
 
@@ -108,12 +113,7 @@ describe('SyncWorker', () => {
       }),
     });
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     await worker.triggerSync();
 
@@ -145,12 +145,7 @@ describe('SyncWorker', () => {
       payload: JSON.stringify({ id: 'mem-1' }),
     });
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     await worker.triggerSync();
 
@@ -192,12 +187,7 @@ describe('SyncWorker', () => {
       }),
     });
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     await worker.triggerSync();
 
@@ -232,12 +222,7 @@ describe('SyncWorker', () => {
       payload: JSON.stringify({ id: 'mem-fail', owner_id: 'user-1', date: '2026-11-22' }),
     });
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     await worker.triggerSync();
 
@@ -260,13 +245,7 @@ describe('SyncWorker', () => {
       await syncQueueRepo.markFailed(queueId, 'Fatal syntax error');
     }
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-      maxRetries: 5,
-    });
+    const worker = makeCloudWorker({ maxRetries: 5 });
 
     await worker.triggerSync();
 
@@ -283,12 +262,7 @@ describe('SyncWorker', () => {
       return { remove: jest.fn() } as any;
     });
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     const syncSpy = jest.spyOn(worker, 'triggerSync');
 
@@ -328,12 +302,7 @@ describe('SyncWorker', () => {
       payload: JSON.stringify({ id: 'mem-net-2', owner_id: 'user-1', date: '2026-11-21' }),
     });
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     await worker.triggerSync();
 
@@ -349,12 +318,7 @@ describe('SyncWorker', () => {
   it('notifies subscribers and tracks sync status', async () => {
     const statuses: boolean[] = [];
 
-    const worker = new SyncWorker({
-      syncQueueRepo,
-      localMemoryRepo,
-      networkService: mockNetworkService,
-      supabaseClient: mockSupabaseClient,
-    });
+    const worker = makeCloudWorker();
 
     const unsubscribe = worker.subscribe((status) => {
       statuses.push(status);
@@ -369,5 +333,17 @@ describe('SyncWorker', () => {
     expect(worker.getLastSyncAt()).not.toBeNull();
 
     unsubscribe();
+  });
+
+  it('skips Supabase when cloudSyncEnabled defaults to false (local-first mode)', async () => {
+    const localWorker = new SyncWorker({
+      syncQueueRepo,
+      localMemoryRepo,
+      networkService: mockNetworkService,
+      supabaseClient: mockSupabaseClient,
+    });
+
+    await localWorker.triggerSync();
+    expect(mockSupabaseClient.from).not.toHaveBeenCalled();
   });
 });

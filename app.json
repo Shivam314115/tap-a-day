@@ -9,7 +9,12 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.tapaday.app"
+      "bundleIdentifier": "com.tapaday.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Capture photos and videos directly into your private journal.",
+        "NSMicrophoneUsageDescription": "Record voice notes and video audio for your journal entries.",
+        "NSPhotoLibraryUsageDescription": "Attach existing photos and videos from your library without duplicating them."
+      }
     },
     "android": {
       "package": "com.tapaday.app",
@@ -22,6 +27,7 @@
         "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
         "android.permission.RECORD_AUDIO",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -39,7 +45,23 @@
       "expo-secure-store",
       "expo-audio",
       "expo-sharing",
-      "expo-web-browser"
+      "expo-web-browser",
+      "expo-video",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Attach photos and videos from your gallery without duplicating them.",
+          "cameraPermission": "Capture photos and videos into your private Tap a Day folder.",
+          "microphonePermission": "Record audio when capturing video memories."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Link existing photos and videos from your library without creating copies.",
+          "isAccessMediaLocationEnabled": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

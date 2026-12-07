@@ -6,18 +6,22 @@ import {
 import {
   LocalMemoryRepository,
   localMemoryRepository,
+  MediaSourceType,
 } from '@/src/features/memories/localMemoryRepository';
 import {
   SyncQueueRepository,
   syncQueueRepository,
 } from '@/src/features/sync/syncQueueRepository';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
+import { localMediaManager } from '@/src/features/media/localMediaManager';
 import {
   IImageCompressor,
   imageCompressor,
 } from '@/src/platform/imageCompressor';
 import { INetworkService, networkService } from '@/src/platform/network';
+import { crypto } from '@/src/platform/crypto';
 import { buildMediaStoragePath, uploadMediaFile } from '@/src/lib/storage';
-import { canAddPhoto, canAddVoice, PlanType } from '@/src/config/plans';
+import { canAddPhoto, canAddVideo, canAddVoice, PlanType } from '@/src/config/plans';
 
 export interface QueuePhotoInput {
   ownerId: string;
@@ -25,6 +29,10 @@ export interface QueuePhotoInput {
   uri: string;
   caption?: string | null;
   plan?: PlanType;
+  origin?: 'camera' | 'gallery';
+  assetId?: string | null;
+  fileSize?: number;
+  mimeType?: string;
 }
 
 export interface QueuePhotoResult {
@@ -33,6 +41,30 @@ export interface QueuePhotoResult {
   uploadId?: string;
   storagePath?: string;
   localUri?: string;
+  mediaSource?: MediaSourceType;
+  error?: string;
+}
+
+export interface QueueVideoInput {
+  ownerId: string;
+  memoryId: string;
+  uri: string;
+  durationSec?: number | null;
+  caption?: string | null;
+  plan?: PlanType;
+  origin?: 'camera' | 'gallery';
+  assetId?: string | null;
+  fileSize?: number;
+  mimeType?: string;
+}
+
+export interface QueueVideoResult {
+  success: boolean;
+  itemId?: string;
+  uploadId?: string;
+  localUri?: string;
+  thumbnailPath?: string | null;
+  mediaSource?: MediaSourceType;
   error?: string;
 }
 
@@ -50,6 +82,7 @@ export interface QueueVoiceResult {
   itemId?: string;
   uploadId?: string;
   storagePath?: string;
+  localUri?: string;
   error?: string;
 }
 
@@ -67,6 +100,7 @@ export interface PhotoUploadQueueOptions {
   compressor?: IImageCompressor;
   network?: INetworkService;
   uploader?: MediaUploader;
+  cloudUploadEnabled?: boolean;
 }
 
 export class PhotoUploadQueue {
@@ -76,6 +110,7 @@ export class PhotoUploadQueue {
   private compressor: IImageCompressor;
   private network: INetworkService;
   private uploader: MediaUploader;
+  private cloudUploadEnabled: boolean;
 
   private isProcessing = false;
   private hasPendingRun = false;
@@ -90,10 +125,11 @@ export class PhotoUploadQueue {
     this.compressor = options.compressor ?? imageCompressor;
     this.network = options.network ?? networkService;
     this.uploader = options.uploader ?? uploadMediaFile;
+    this.cloudUploadEnabled = options.cloudUploadEnabled ?? isCloudSyncEnabled();
   }
 
   start(): void {
-    if (this.isStarted) return;
+    if (!this.cloudUploadEnabled || this.isStarted) return;
     this.isStarted = true;
 
     this.networkUnsubscribe = this.network.onNetworkChange((status) => {
@@ -133,9 +169,81 @@ export class PhotoUploadQueue {
   }
 
   async queuePhoto(input: QueuePhotoInput): Promise<QueuePhotoResult> {
-    const { ownerId, memoryId, uri, caption, plan = 'free' } = input;
+    const {
+      ownerId,
+      memoryId,
+      uri,
+      caption,
+      plan = 'free',
+      origin = 'camera',
+      assetId,
+      fileSize,
+      mimeType,
+    } = input;
 
-    // 1. Quota check against plans.ts
+    const itemId = crypto.generateUUID();
+    const uploadId = crypto.generateUUID();
+    const storagePath = buildMediaStoragePath(ownerId, memoryId, itemId, 'jpg');
+    const now = new Date().toISOString();
+
+    if (!this.cloudUploadEnabled) {
+      const descriptor =
+        origin === 'gallery'
+          ? await localMediaManager.attachGalleryPhoto({
+              uri,
+              assetId,
+              fileSize,
+              mimeType,
+            })
+          : await localMediaManager.saveCapturedPhoto(uri, itemId);
+
+      await this.localMemoryRepo.saveItem({
+        id: itemId,
+        memory_id: memoryId,
+        item_type: 'photo',
+        text_content: caption?.trim() || null,
+        media_path: descriptor.uri,
+        latitude: null,
+        longitude: null,
+        place_name: null,
+        duration_sec: null,
+        size_bytes: descriptor.sizeBytes,
+        mime_type: descriptor.mimeType,
+        media_source: descriptor.mediaSource,
+        external_asset_id: descriptor.externalAssetId,
+        thumbnail_path: null,
+        sha256: null,
+        order_index: 0,
+        sync_status: 'synced',
+        created_at: now,
+        updated_at: now,
+      });
+
+      await this.uploadRepo.insertUpload({
+        id: uploadId,
+        item_id: itemId,
+        memory_id: memoryId,
+        local_uri: descriptor.uri,
+        storage_path: storagePath,
+        status: 'local',
+        size_bytes: descriptor.sizeBytes,
+        error: null,
+        created_at: now,
+        updated_at: now,
+      });
+
+      this.notify();
+      return {
+        success: true,
+        itemId,
+        uploadId,
+        storagePath,
+        localUri: descriptor.uri,
+        mediaSource: descriptor.mediaSource,
+      };
+    }
+
+    // Cloud-enabled path (reserved for future Paid Cloud Sync Tier)
     const usedBytes = await this.uploadRepo.getTotalStorageUsed();
     const initialCheck = canAddPhoto(plan, usedBytes, 180 * 1024);
     if (!initialCheck.allowed) {
@@ -145,13 +253,11 @@ export class PhotoUploadQueue {
       };
     }
 
-    // 2. Compress locally
     const compressed = await this.compressor.compressAsync(uri, {
       maxWidth: 1920,
       quality: 0.75,
     });
 
-    // 3. Exact quota re-check with compressed size
     const exactCheck = canAddPhoto(plan, usedBytes, compressed.sizeBytes);
     if (!exactCheck.allowed) {
       return {
@@ -160,12 +266,6 @@ export class PhotoUploadQueue {
       };
     }
 
-    // 4. Generate ids and standardized storage path
-    const itemId = `item_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const storagePath = buildMediaStoragePath(ownerId, memoryId, itemId, 'jpg');
-    const now = new Date().toISOString();
-
-    // 5. Save local memory item (starts pending_insert)
     await this.localMemoryRepo.saveItem({
       id: itemId,
       memory_id: memoryId,
@@ -175,14 +275,19 @@ export class PhotoUploadQueue {
       latitude: null,
       longitude: null,
       place_name: null,
+      duration_sec: null,
+      size_bytes: compressed.sizeBytes,
+      mime_type: 'image/jpeg',
+      media_source: 'app_folder',
+      external_asset_id: assetId ?? null,
+      thumbnail_path: null,
+      sha256: null,
       order_index: 0,
       sync_status: 'pending_insert',
       created_at: now,
       updated_at: now,
     });
 
-    // 6. Record upload queue item (starts pending)
-    const uploadId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     await this.uploadRepo.insertUpload({
       id: uploadId,
       item_id: itemId,
@@ -197,8 +302,6 @@ export class PhotoUploadQueue {
     });
 
     this.notify();
-
-    // 7. Trigger upload asynchronously
     void this.processQueue();
 
     return {
@@ -207,27 +310,171 @@ export class PhotoUploadQueue {
       uploadId,
       storagePath,
       localUri: compressed.uri,
+      mediaSource: 'app_folder',
+    };
+  }
+
+  async queueVideo(input: QueueVideoInput): Promise<QueueVideoResult> {
+    const {
+      ownerId,
+      memoryId,
+      uri,
+      durationSec = null,
+      caption,
+      plan = 'free',
+      origin = 'camera',
+      assetId,
+      fileSize,
+      mimeType,
+    } = input;
+
+    if (this.cloudUploadEnabled && typeof durationSec === 'number') {
+      const check = canAddVideo(plan, durationSec);
+      if (!check.allowed) {
+        return {
+          success: false,
+          error: check.gentleMessage,
+        };
+      }
+    }
+
+    const itemId = crypto.generateUUID();
+    const uploadId = crypto.generateUUID();
+    const now = new Date().toISOString();
+
+    const descriptor =
+      origin === 'gallery'
+        ? await localMediaManager.attachGalleryVideo({
+            uri,
+            assetId,
+            durationSec,
+            fileSize,
+            mimeType,
+            itemId,
+          })
+        : await localMediaManager.saveCapturedVideo(uri, durationSec, itemId);
+
+    const ext = descriptor.mimeType === 'video/quicktime' ? 'mov' : 'mp4';
+    const storagePath = buildMediaStoragePath(ownerId, memoryId, itemId, ext);
+
+    await this.localMemoryRepo.saveItem({
+      id: itemId,
+      memory_id: memoryId,
+      item_type: 'video',
+      text_content: caption?.trim() || null,
+      media_path: descriptor.uri,
+      latitude: null,
+      longitude: null,
+      place_name: null,
+      duration_sec: descriptor.durationSec,
+      size_bytes: descriptor.sizeBytes,
+      mime_type: descriptor.mimeType,
+      media_source: descriptor.mediaSource,
+      external_asset_id: descriptor.externalAssetId,
+      thumbnail_path: descriptor.thumbnailPath,
+      sha256: null,
+      order_index: 0,
+      sync_status: this.cloudUploadEnabled ? 'pending_insert' : 'synced',
+      created_at: now,
+      updated_at: now,
+    });
+
+    await this.uploadRepo.insertUpload({
+      id: uploadId,
+      item_id: itemId,
+      memory_id: memoryId,
+      local_uri: descriptor.uri,
+      storage_path: storagePath,
+      status: this.cloudUploadEnabled ? 'pending' : 'local',
+      size_bytes: descriptor.sizeBytes,
+      error: null,
+      created_at: now,
+      updated_at: now,
+    });
+
+    this.notify();
+    if (this.cloudUploadEnabled) {
+      void this.processQueue();
+    }
+
+    return {
+      success: true,
+      itemId,
+      uploadId,
+      localUri: descriptor.uri,
+      thumbnailPath: descriptor.thumbnailPath,
+      mediaSource: descriptor.mediaSource,
     };
   }
 
   async queueVoiceNote(input: QueueVoiceInput): Promise<QueueVoiceResult> {
     const { ownerId, memoryId, uri, durationSec, caption, plan = 'free' } = input;
 
-    // 1. Quota check against plans.ts (Free: 3 mins)
-    const check = canAddVoice(plan, durationSec);
-    if (!check.allowed) {
+    if (this.cloudUploadEnabled) {
+      const check = canAddVoice(plan, durationSec);
+      if (!check.allowed) {
+        return {
+          success: false,
+          error: check.gentleMessage,
+        };
+      }
+    }
+
+    const itemId = crypto.generateUUID();
+    const uploadId = crypto.generateUUID();
+    const storagePath = buildMediaStoragePath(ownerId, memoryId, itemId, 'm4a');
+    const now = new Date().toISOString();
+
+    if (!this.cloudUploadEnabled) {
+      const descriptor = await localMediaManager.saveCapturedVoice(uri, durationSec, itemId);
+
+      await this.localMemoryRepo.saveItem({
+        id: itemId,
+        memory_id: memoryId,
+        item_type: 'voice',
+        text_content: caption?.trim() || null,
+        media_path: descriptor.uri,
+        latitude: null,
+        longitude: null,
+        place_name: null,
+        duration_sec: durationSec,
+        size_bytes: descriptor.sizeBytes,
+        mime_type: descriptor.mimeType,
+        media_source: 'app_folder',
+        external_asset_id: null,
+        thumbnail_path: null,
+        sha256: null,
+        order_index: 0,
+        sync_status: 'synced',
+        created_at: now,
+        updated_at: now,
+      });
+
+      await this.uploadRepo.insertUpload({
+        id: uploadId,
+        item_id: itemId,
+        memory_id: memoryId,
+        local_uri: descriptor.uri,
+        storage_path: storagePath,
+        status: 'local',
+        size_bytes: descriptor.sizeBytes,
+        error: null,
+        created_at: now,
+        updated_at: now,
+      });
+
+      this.notify();
       return {
-        success: false,
-        error: check.gentleMessage,
+        success: true,
+        itemId,
+        uploadId,
+        storagePath,
+        localUri: descriptor.uri,
       };
     }
 
-    const itemId = `item_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-    const storagePath = buildMediaStoragePath(ownerId, memoryId, itemId, 'm4a');
-    const now = new Date().toISOString();
     const sizeBytes = Math.round(durationSec * 16 * 1024);
 
-    // 2. Save local memory item
     await this.localMemoryRepo.saveItem({
       id: itemId,
       memory_id: memoryId,
@@ -237,14 +484,19 @@ export class PhotoUploadQueue {
       latitude: null,
       longitude: null,
       place_name: null,
+      duration_sec: durationSec,
+      size_bytes: sizeBytes,
+      mime_type: 'audio/mp4',
+      media_source: 'app_folder',
+      external_asset_id: null,
+      thumbnail_path: null,
+      sha256: null,
       order_index: 0,
       sync_status: 'pending_insert',
       created_at: now,
       updated_at: now,
     });
 
-    // 3. Save upload record
-    const uploadId = `up_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     await this.uploadRepo.insertUpload({
       id: uploadId,
       item_id: itemId,
@@ -266,10 +518,12 @@ export class PhotoUploadQueue {
       itemId,
       uploadId,
       storagePath,
+      localUri: uri,
     };
   }
 
   async retryUpload(uploadId: string): Promise<void> {
+    if (!this.cloudUploadEnabled) return;
     const upload = await this.uploadRepo.getUploadById(uploadId);
     if (!upload) return;
 
@@ -279,6 +533,9 @@ export class PhotoUploadQueue {
   }
 
   async processQueue(): Promise<void> {
+    if (!this.cloudUploadEnabled) {
+      return;
+    }
     if (this.isProcessing) {
       this.hasPendingRun = true;
       return;

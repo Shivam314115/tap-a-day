@@ -1,15 +1,12 @@
 ---
-description: Build a feature in the correct order across data, logic and UI
+description: Build a feature cleanly across persistence, domain logic, media, and UI
 ---
 # New feature
 
-1. Confirm the feature is in the current milestone in `docs/TASKS.md`. If not, stop.
-2. Read the relevant entries in `docs/SCREENS.md`, `docs/FLOWS.md`, `docs/DATA_MODEL.md` and `docs/PLANS_ENTITLEMENTS.md`.
-3. Schema: if tables or columns change, run `/new-migration` first.
-4. Types and schemas: add zod schemas and derived types in `src/features/<name>/`.
-5. Repository: implement data access with typed errors; add unit tests with a mocked client.
-6. Platform: if a native capability is needed, add or reuse a wrapper in `src/platform/`.
-7. Hooks: TanStack Query hooks and any Zustand store.
-8. UI: build with tokens and shared components only. Include loading, empty, error and offline states.
-9. Tests: component test for the main flow.
-10. Run `/finish-task`.
+1. Check relevant design & architecture docs (`docs/SCREENS.md`, `docs/FLOWS.md`, `docs/DATA_MODEL.md`, `docs/ARCHITECTURE.md`).
+2. Local Schema: if SQLite columns/tables change, add an idempotent migration in `src/platform/localDb/migrations.ts` + update `localMemoryRepository.ts`.
+3. Media / Files: route any local file storage through `src/features/media/localMediaManager.ts` (respecting app folder vs zero-duplication gallery links).
+4. Platform Wrapper: wrap any new native SDK API behind a TypeScript interface in `src/platform/` and mock it in `jest.setup.js`.
+5. State & UI: use `src/theme/` tokens and Paper Notebook components (`src/components/`); wire `useFocusEffect` where screens need refresh after navigation.
+6. Tests: write/update Jest + RNTL tests for repositories, media policy, and screen flows.
+7. Run `/finish-task`.

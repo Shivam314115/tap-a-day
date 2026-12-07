@@ -19,3 +19,4 @@ export * from './NotebookBackground';
 export * from './PaperSurface';
 export * from './NotebookInput';
 export * from './PolaroidCard';
+export * from './VideoMemoryCard';

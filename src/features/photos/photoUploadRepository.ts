@@ -1,6 +1,6 @@
 import { localDb, ILocalDb } from '@/src/platform/localDb';
 
-export type UploadStatus = 'pending' | 'uploading' | 'synced' | 'failed';
+export type UploadStatus = 'local' | 'pending' | 'uploading' | 'synced' | 'failed';
 
 export interface LocalMediaUpload {
   id: string;

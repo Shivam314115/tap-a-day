@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
 import { AppBottomSheet } from './AppBottomSheet';
 
-export type AddOptionType = 'write' | 'photo' | 'voice' | 'place';
+export type AddOptionType = 'write' | 'photo' | 'video' | 'voice' | 'place';
 
 export interface AddSheetProps {
   visible: boolean;
@@ -17,7 +17,6 @@ interface TileItem {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   subtitle: string;
-  disabled?: boolean;
 }
 
 const ACTIVE_TILES: TileItem[] = [
@@ -31,13 +30,19 @@ const ACTIVE_TILES: TileItem[] = [
     id: 'photo',
     icon: 'image-outline',
     title: 'Photo',
-    subtitle: 'Snap a picture or pick from gallery',
+    subtitle: 'Snap a picture or link from gallery',
+  },
+  {
+    id: 'video',
+    icon: 'videocam-outline',
+    title: 'Video',
+    subtitle: 'Record a clip or link from gallery',
   },
   {
     id: 'voice',
     icon: 'mic-outline',
     title: 'Voice note',
-    subtitle: 'Speak and record up to 3 minutes',
+    subtitle: 'Record private audio into app folder',
   },
   {
     id: 'place',
@@ -86,8 +91,10 @@ export const AddSheet: React.FC<AddSheetProps> = ({
               : idx === 1
                 ? theme.colors.notebook.violet
                 : idx === 2
-                  ? theme.colors.notebook.marginPink
-                  : theme.colors.notebook.softGreen;
+                  ? theme.colors.notebook.tapePeach
+                  : idx === 3
+                    ? theme.colors.notebook.marginPink
+                    : theme.colors.notebook.softGreen;
           const badgeIconColor =
             idx === 0 || idx === 1
               ? theme.colors.onPrimary
@@ -153,58 +160,6 @@ export const AddSheet: React.FC<AddSheetProps> = ({
             </Pressable>
           );
         })}
-
-        {/* Video disabled with clear status and no dead ends */}
-        <View
-          style={[
-            styles.tile,
-            styles.disabledTile,
-            {
-              backgroundColor: theme.colors.surfaceVariant,
-              borderColor: theme.colors.outline,
-              borderRadius: theme.radii.sm,
-              opacity: 0.6,
-            },
-          ]}
-          accessibilityRole="none"
-          accessibilityLabel="Video coming in V3"
-        >
-          <View
-            style={[
-              styles.iconContainer,
-              {
-                backgroundColor: theme.colors.surface,
-                borderRadius: theme.radii.sm,
-                borderWidth: 1,
-                borderColor: theme.colors.outline,
-              },
-            ]}
-          >
-            <Ionicons
-              name="videocam-outline"
-              size={20}
-              color={theme.colors.onSurfaceMuted}
-            />
-          </View>
-          <View style={styles.tileTextContainer}>
-            <Text
-              style={[
-                styles.tileTitle,
-                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiSemiBold },
-              ]}
-            >
-              Video
-            </Text>
-            <Text
-              style={[
-                styles.tileSubtitle,
-                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-              ]}
-            >
-              Coming in V3
-            </Text>
-          </View>
-        </View>
       </View>
     </AppBottomSheet>
   );

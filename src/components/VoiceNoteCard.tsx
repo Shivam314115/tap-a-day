@@ -9,7 +9,7 @@ export interface VoiceNoteCardProps {
   uri: string;
   durationSec: number;
   caption?: string | null;
-  uploadStatus?: 'pending' | 'uploading' | 'synced' | 'failed';
+  uploadStatus?: 'local' | 'pending' | 'uploading' | 'synced' | 'failed';
   onRetryUpload?: () => void;
   onDelete?: () => void;
 }

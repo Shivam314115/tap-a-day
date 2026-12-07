@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
 import { Share } from 'react-native';
 import MemoryStoryScreen from '../story/[date]';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import * as storageLib from '@/src/lib/storage';
 
+const mockUseEffect = useEffect;
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockParams: Record<string, string> = { date: '2026-11-22' };
@@ -15,6 +16,9 @@ jest.mock('expo-router', () => ({
     back: mockBack,
   }),
   useLocalSearchParams: () => mockParams,
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    mockUseEffect(cb, [cb]);
+  },
 }));
 
 describe('MemoryStoryScreen (T9.2)', () => {

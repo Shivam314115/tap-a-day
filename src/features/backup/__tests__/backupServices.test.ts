@@ -93,7 +93,7 @@ describe('Backup, Export, and Delete Account Services (M12)', () => {
       expect(formatBytes(1073741824)).toBe('1 GB');
     });
 
-    it('triggerManualSync triggers sync worker and returns fresh status', async () => {
+    it('triggerManualSync refreshes local storage status when cloud sync is disabled', async () => {
       const syncSpy = jest.spyOn(syncWorker, 'triggerSync').mockResolvedValue();
       jest
         .spyOn(photoUploadRepository, 'getTotalStorageUsed')
@@ -104,8 +104,9 @@ describe('Backup, Export, and Delete Account Services (M12)', () => {
 
       const status = await triggerManualSync();
 
-      expect(syncSpy).toHaveBeenCalledTimes(1);
+      expect(syncSpy).not.toHaveBeenCalled();
       expect(status.usedBytes).toBe(0);
+      expect(status.cloudSyncEnabled).toBe(false);
     });
   });
 
@@ -181,7 +182,8 @@ describe('Backup, Export, and Delete Account Services (M12)', () => {
       expect(result.error).toContain('DELETE');
     });
 
-    it('calls delete-account Edge function, wipes local DB, clears secure store, and signs out', async () => {
+    it('calls delete-account Edge function when signed in, wipes local DB & app folder, clears secure store, and signs out', async () => {
+      useAuthStore.setState({ user: { id: 'user-1', email: 'test@example.com' } as any });
       const invokeSpy = jest
         .spyOn(supabase.functions.constructor.prototype as any, 'invoke')
         .mockResolvedValue({ data: { success: true }, error: null });
@@ -202,12 +204,15 @@ describe('Backup, Export, and Delete Account Services (M12)', () => {
 
       // 2. Local database wiped
       expect(execSpy).toHaveBeenCalledWith(
-        expect.stringContaining('DELETE FROM memories'),
+        expect.stringContaining('DELETE FROM local_memories'),
+      );
+      expect(execSpy).toHaveBeenCalledWith(
+        expect.stringContaining('DELETE FROM local_memory_items'),
       );
 
       // 3. Secure store cleared
-      expect(deleteKeySpy).toHaveBeenCalledWith('app_lock_pin_hash');
-      expect(deleteKeySpy).toHaveBeenCalledWith('app_lock_pin_salt');
+      expect(deleteKeySpy).toHaveBeenCalledWith('tap_a_day_pin_hash');
+      expect(deleteKeySpy).toHaveBeenCalledWith('tap_a_day_pin_salt');
 
       // 4. Auth signed out
       expect(signOutSpy).toHaveBeenCalled();

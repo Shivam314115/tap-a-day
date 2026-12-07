@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -7,6 +7,8 @@ import { useAppFonts, ThemeProvider } from '@/src/theme';
 import { useAppLockStore, LockScreen, authRepository, useAuthStore } from '@/src/features/auth';
 import { photoUploadQueue } from '@/src/features/photos';
 import { syncWorker } from '@/src/features/sync/syncWorker';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
+import { runLocalMigrations } from '@/src/platform/localDb/migrations';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignore in environments where native splash is unavailable
@@ -14,24 +16,44 @@ void SplashScreen.preventAutoHideAsync().catch(() => {
 
 export default function RootLayout() {
   const { fontsLoaded, fontError } = useAppFonts();
+  const [dbReady, setDbReady] = useState(false);
   const { isConfigured, isLocked, initializeLock, lockApp } = useAppLockStore();
   const appState = useRef(AppState.currentState);
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
+    if ((fontsLoaded || fontError) && dbReady) {
       void SplashScreen.hideAsync().catch(() => {
         // Ignore in test/dev environments
       });
     }
-  }, [fontsLoaded, fontError]);
+  }, [fontsLoaded, fontError, dbReady]);
 
   useEffect(() => {
-    void initializeLock();
-    void useAuthStore.getState().initialize();
-    syncWorker.start();
-    photoUploadQueue.start();
+    let mounted = true;
+    async function bootstrapApp() {
+      try {
+        await runLocalMigrations();
+      } catch (err) {
+        console.warn('Local SQLite migration warning:', err);
+      } finally {
+        if (mounted) {
+          setDbReady(true);
+        }
+      }
+
+      await initializeLock();
+      await useAuthStore.getState().initialize();
+
+      if (isCloudSyncEnabled()) {
+        syncWorker.start();
+        photoUploadQueue.start();
+      }
+    }
+
+    void bootstrapApp();
 
     return () => {
+      mounted = false;
       syncWorker.stop();
       photoUploadQueue.stop();
     };
@@ -74,7 +96,7 @@ export default function RootLayout() {
     };
   }, [lockApp]);
 
-  if (!fontsLoaded && !fontError) {
+  if ((!fontsLoaded && !fontError) || !dbReady) {
     return null;
   }
 

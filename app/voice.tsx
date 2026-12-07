@@ -20,9 +20,11 @@ import {
   PaperSurface,
 } from '@/src/components';
 import { audio, IAudioRecordingStatus } from '@/src/platform/audio';
+import { crypto } from '@/src/platform/crypto';
 import { photoUploadQueue } from '@/src/features/photos/photoUploadQueue';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { PLANS } from '@/src/config/plans';
 import { useAuthStore } from '@/src/features/auth';
 import { isMemoryDateLocked } from '@/src/utils/dateLimits';
@@ -132,11 +134,12 @@ export default function VoiceScreen() {
     setErrorMessage(null);
 
     try {
-      const ownerId = user?.id || 'offline_user';
+      const ownerId = user?.id || 'local_user';
+      const cloudEnabled = isCloudSyncEnabled();
 
       let memory = await localMemoryRepository.getMemoryByDate(selectedDate);
       if (!memory) {
-        const memId = `mem_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const memId = crypto.generateUUID();
         const now = new Date().toISOString();
         memory = {
           id: memId,
@@ -145,17 +148,19 @@ export default function VoiceScreen() {
           title: null,
           mood: null,
           is_highlight: false,
-          sync_status: 'pending_insert',
+          sync_status: cloudEnabled ? 'pending_insert' : 'synced',
           created_at: now,
           updated_at: now,
         };
         await localMemoryRepository.saveMemory(memory);
-        await syncQueueRepository.enqueue({
-          entity_type: 'memory',
-          entity_id: memId,
-          operation: 'insert',
-          payload: JSON.stringify(memory),
-        });
+        if (cloudEnabled) {
+          await syncQueueRepository.enqueue({
+            entity_type: 'memory',
+            entity_id: memId,
+            operation: 'insert',
+            payload: JSON.stringify(memory),
+          });
+        }
       }
 
       const result = await photoUploadQueue.queueVoiceNote({

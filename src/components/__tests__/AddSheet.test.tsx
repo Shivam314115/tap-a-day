@@ -3,11 +3,11 @@ import { render, fireEvent } from '@testing-library/react-native';
 import { AddSheet } from '../AddSheet';
 
 describe('AddSheet Component (T4.4)', () => {
-  it('renders all active capture tiles and disabled video tile', async () => {
+  it('renders all active capture tiles including video', async () => {
     const handleClose = jest.fn();
     const handleSelect = jest.fn();
 
-    const { getByText, getByLabelText } = await render(
+    const { getByText } = await render(
       <AddSheet
         visible={true}
         onClose={handleClose}
@@ -18,20 +18,17 @@ describe('AddSheet Component (T4.4)', () => {
     expect(getByText('Capture a Memory')).toBeTruthy();
     expect(getByText('Write')).toBeTruthy();
     expect(getByText('Photo')).toBeTruthy();
+    expect(getByText('Video')).toBeTruthy();
     expect(getByText('Voice note')).toBeTruthy();
     expect(getByText('Place')).toBeTruthy();
-    expect(getByText('Coming in V3')).toBeTruthy();
 
     // Select Write option
     fireEvent.press(getByText('Write'));
     expect(handleClose).toHaveBeenCalled();
     expect(handleSelect).toHaveBeenCalledWith('write');
-
-    // Video tile is disabled and has no dead end click handler
-    expect(getByLabelText('Video coming in V3')).toBeTruthy();
   });
 
-  it('calls select option for photo, voice, and place', async () => {
+  it('calls select option for photo, video, voice, and place', async () => {
     const handleClose = jest.fn();
     const handleSelect = jest.fn();
 
@@ -45,6 +42,9 @@ describe('AddSheet Component (T4.4)', () => {
 
     fireEvent.press(getByText('Photo'));
     expect(handleSelect).toHaveBeenCalledWith('photo');
+
+    fireEvent.press(getByText('Video'));
+    expect(handleSelect).toHaveBeenCalledWith('video');
 
     fireEvent.press(getByText('Voice note'));
     expect(handleSelect).toHaveBeenCalledWith('voice');

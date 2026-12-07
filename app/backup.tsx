@@ -139,7 +139,7 @@ export default function BackupScreen() {
             </View>
           ) : (
             <>
-              {/* Cloud Sync Status Card */}
+              {/* Local Storage Usage Card */}
               <PaperSurface style={styles.card}>
                 <View style={styles.cardHeader}>
                   <View
@@ -153,84 +153,7 @@ export default function BackupScreen() {
                     ]}
                   >
                     <Ionicons
-                      name={
-                        (status?.pendingSyncCount ?? 0) === 0
-                          ? 'cloud-done-outline'
-                          : 'cloud-upload-outline'
-                      }
-                      size={22}
-                      color={theme.colors.primary}
-                    />
-                  </View>
-                  <View style={styles.cardHeaderText}>
-                    <Text
-                      style={[
-                        styles.cardTitle,
-                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
-                      ]}
-                    >
-                      Cloud Backup
-                    </Text>
-                    <Text
-                      style={[
-                        styles.cardSubtitle,
-                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                      ]}
-                    >
-                      {isSyncing
-                        ? 'Syncing with cloud...'
-                        : (status?.pendingSyncCount ?? 0) === 0
-                          ? 'All memories safely backed up'
-                          : `${status?.pendingSyncCount} changes waiting to sync`}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={styles.detailRow}>
-                  <Text
-                    style={[
-                      styles.detailLabel,
-                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                    ]}
-                  >
-                    Last sync:
-                  </Text>
-                  <Text
-                    style={[
-                      styles.detailValue,
-                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
-                    ]}
-                  >
-                    {status?.lastSyncAt
-                      ? format(new Date(status.lastSyncAt), 'MMM d, yyyy h:mm a')
-                      : 'Not synced yet'}
-                  </Text>
-                </View>
-
-                <View style={styles.buttonWrapper}>
-                  <PrimaryButton
-                    title={isSyncing ? 'Syncing...' : 'Sync Now'}
-                    onPress={handleSyncNow}
-                    disabled={isSyncing}
-                  />
-                </View>
-              </PaperSurface>
-
-              {/* Storage Usage Card */}
-              <PaperSurface style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <View
-                    style={[
-                      styles.iconCircle,
-                      {
-                        backgroundColor: theme.colors.surfaceVariant,
-                        borderColor: theme.colors.outline,
-                        borderRadius: theme.radii.full,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name="pie-chart-outline"
+                      name="folder-open-outline"
                       size={22}
                       color={theme.colors.notebook.violet}
                     />
@@ -242,7 +165,7 @@ export default function BackupScreen() {
                         { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                       ]}
                     >
-                      Storage Usage
+                      On-Device Media Folder
                     </Text>
                     <Text
                       style={[
@@ -250,42 +173,9 @@ export default function BackupScreen() {
                         { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                       ]}
                     >
-                      {formatBytes(status?.usedBytes ?? 0)} of{' '}
-                      {formatBytes(status?.limitBytes ?? 0)} used (
-                      {status?.percentUsed ?? 0}%)
+                      {formatBytes(status?.usedBytes ?? 0)} stored privately in app folder
                     </Text>
                   </View>
-                </View>
-
-                <View
-                  accessibilityRole="progressbar"
-                  accessibilityLabel={`Storage usage: ${formatBytes(
-                    status?.usedBytes ?? 0,
-                  )} of ${formatBytes(status?.limitBytes ?? 0)} used`}
-                  accessibilityValue={{
-                    min: 0,
-                    max: 100,
-                    now: status?.percentUsed ?? 0,
-                  }}
-                  style={[
-                    styles.progressBarTrack,
-                    {
-                      backgroundColor: theme.colors.surfaceVariant,
-                      borderColor: theme.colors.outline,
-                      borderRadius: theme.radii.full,
-                    },
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.progressBarFill,
-                      {
-                        backgroundColor: theme.colors.primary,
-                        borderRadius: theme.radii.full,
-                        width: `${Math.max(2, Math.min(100, status?.percentUsed ?? 0))}%`,
-                      },
-                    ]}
-                  />
                 </View>
 
                 <View
@@ -297,25 +187,6 @@ export default function BackupScreen() {
                     },
                   ]}
                 >
-                  <View style={styles.statItem}>
-                    <Text
-                      style={[
-                        styles.statNumber,
-                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
-                      ]}
-                    >
-                      {status?.photoCount ?? 0}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.statLabel,
-                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                      ]}
-                    >
-                      Photos
-                    </Text>
-                  </View>
-
                   <View style={styles.statItem}>
                     <Text
                       style={[
@@ -342,7 +213,7 @@ export default function BackupScreen() {
                         { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                       ]}
                     >
-                      Free
+                      {status?.photoCount ?? 0}
                     </Text>
                     <Text
                       style={[
@@ -350,7 +221,45 @@ export default function BackupScreen() {
                         { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                       ]}
                     >
-                      Tier Plan
+                      Photos
+                    </Text>
+                  </View>
+
+                  <View style={styles.statItem}>
+                    <Text
+                      style={[
+                        styles.statNumber,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      {status?.videoCount ?? 0}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.statLabel,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      Videos
+                    </Text>
+                  </View>
+
+                  <View style={styles.statItem}>
+                    <Text
+                      style={[
+                        styles.statNumber,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      {status?.voiceCount ?? 0}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.statLabel,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      Voice
                     </Text>
                   </View>
                 </View>
@@ -361,9 +270,98 @@ export default function BackupScreen() {
                     { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                   ]}
                 >
-                  Free plan includes 1 GB of photo storage. Over-limit blocks only
-                  new photos with a gentle note; existing memories are never touched.
+                  Captured photos ({formatBytes(status?.photosBytes ?? 0)}), videos ({formatBytes(status?.videosBytes ?? 0)}), and voice notes ({formatBytes(status?.voiceBytes ?? 0)}) stay in Tap a Day&apos;s folder. Gallery links ({status?.galleryLinkedCount ?? 0}) reference originals without copying.
                 </Text>
+              </PaperSurface>
+
+              {/* Future Paid Cloud Sync Tier Card */}
+              <PaperSurface style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      {
+                        backgroundColor: theme.colors.surfaceVariant,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.full,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={
+                        status?.cloudSyncEnabled
+                          ? 'cloud-done-outline'
+                          : 'cloud-offline-outline'
+                      }
+                      size={22}
+                      color={theme.colors.primary}
+                    />
+                  </View>
+                  <View style={styles.cardHeaderText}>
+                    <Text
+                      style={[
+                        styles.cardTitle,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Cloud Sync Tier
+                    </Text>
+                    <Text
+                      style={[
+                        styles.cardSubtitle,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      {status?.cloudSyncEnabled
+                        ? isSyncing
+                          ? 'Syncing with cloud...'
+                          : `${status.pendingSyncCount} changes waiting to sync`
+                        : 'Paid Cloud Backup — Coming Soon'}
+                    </Text>
+                  </View>
+                </View>
+
+                {status?.cloudSyncEnabled ? (
+                  <>
+                    <View style={styles.detailRow}>
+                      <Text
+                        style={[
+                          styles.detailLabel,
+                          { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                        ]}
+                      >
+                        Last sync:
+                      </Text>
+                      <Text
+                        style={[
+                          styles.detailValue,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
+                        ]}
+                      >
+                        {status?.lastSyncAt
+                          ? format(new Date(status.lastSyncAt), 'MMM d, yyyy h:mm a')
+                          : 'Not synced yet'}
+                      </Text>
+                    </View>
+
+                    <View style={styles.buttonWrapper}>
+                      <PrimaryButton
+                        title={isSyncing ? 'Syncing...' : 'Sync Now'}
+                        onPress={handleSyncNow}
+                        disabled={isSyncing}
+                      />
+                    </View>
+                  </>
+                ) : (
+                  <Text
+                    style={[
+                      styles.gentlePlanNotice,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    Your memories are saved locally on this device right now. An optional Paid Cloud Tier is planned so subscribers can also sync and back up memories across devices.
+                  </Text>
+                )}
               </PaperSurface>
 
               {/* Export Everything Card */}
@@ -446,7 +444,7 @@ export default function BackupScreen() {
 
                 <View style={styles.buttonWrapper}>
                   <SecondaryButton
-                    title={isExporting ? 'Preparing Archive...' : 'Export Everything (JSON / ZIP)'}
+                    title={isExporting ? 'Preparing Archive...' : 'Export Journal Backup (JSON)'}
                     onPress={handleExport}
                     disabled={isExporting}
                   />

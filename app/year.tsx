@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -7,7 +7,7 @@ import {
   Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
 import { YearHeatmap, NotebookBackground } from '@/src/components';
@@ -21,26 +21,28 @@ export default function YearScreen() {
   const [yearCounts, setYearCounts] = useState<Record<string, number>>({});
   const [, setIsLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadYearData() {
-      try {
-        const counts = await localMemoryRepository.getItemCountsByDateForYear(currentYear);
-        if (isMounted) {
-          setYearCounts(counts);
-          setIsLoading(false);
-        }
-      } catch {
-        if (isMounted) {
-          setIsLoading(false);
+  useFocusEffect(
+    useCallback(() => {
+      let isMounted = true;
+      async function loadYearData() {
+        try {
+          const counts = await localMemoryRepository.getItemCountsByDateForYear(currentYear);
+          if (isMounted) {
+            setYearCounts(counts);
+            setIsLoading(false);
+          }
+        } catch {
+          if (isMounted) {
+            setIsLoading(false);
+          }
         }
       }
-    }
-    void loadYearData();
-    return () => {
-      isMounted = false;
-    };
-  }, [currentYear]);
+      void loadYearData();
+      return () => {
+        isMounted = false;
+      };
+    }, [currentYear]),
+  );
 
   const handleSelectDate = (dateStr: string) => {
     router.push({

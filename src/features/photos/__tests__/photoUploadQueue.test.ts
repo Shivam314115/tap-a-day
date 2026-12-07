@@ -52,6 +52,7 @@ describe('PhotoUploadQueue (T5.1 & T5.3)', () => {
       compressor: mockCompressor,
       network: mockNetwork,
       uploader: mockUploader,
+      cloudUploadEnabled: true,
     });
   });
 
@@ -207,5 +208,28 @@ describe('PhotoUploadQueue (T5.1 & T5.3)', () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toContain('limited to 3 minutes');
+  });
+
+  it('stores media locally without cloud uploads when cloudUploadEnabled is false', async () => {
+    const localQueue = new PhotoUploadQueue({
+      uploadRepo,
+      localMemoryRepo,
+      syncQueueRepo,
+      compressor: mockCompressor,
+      network: mockNetwork,
+      uploader: mockUploader,
+      cloudUploadEnabled: false,
+    });
+
+    const photoResult = await localQueue.queuePhoto({
+      ownerId: 'local_user',
+      memoryId: 'mem-local-1',
+      uri: 'file:///mock-cache-directory/camera.jpg',
+      origin: 'camera',
+    });
+
+    expect(photoResult.success).toBe(true);
+    expect(photoResult.mediaSource).toBe('app_folder');
+    expect(mockUploader).not.toHaveBeenCalled();
   });
 });

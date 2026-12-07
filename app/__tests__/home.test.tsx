@@ -132,9 +132,9 @@ describe('HomeScreen', () => {
       expect(getByText('Capture a Memory')).toBeTruthy();
       expect(getByText('Write')).toBeTruthy();
       expect(getByText('Photo')).toBeTruthy();
+      expect(getByText('Video')).toBeTruthy();
       expect(getByText('Voice note')).toBeTruthy();
       expect(getByText('Place')).toBeTruthy();
-      expect(getByText('Coming in V3')).toBeTruthy(); // Video disabled tile
     });
 
     // Tap Write tile

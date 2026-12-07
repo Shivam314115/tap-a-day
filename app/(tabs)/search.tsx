@@ -598,6 +598,13 @@ export default function SearchScreen() {
                               color={theme.colors.onSurfaceMuted}
                             />
                           )}
+                          {item.has_video && (
+                            <Ionicons
+                              name="videocam-outline"
+                              size={16}
+                              color={theme.colors.primary}
+                            />
+                          )}
                           {item.has_voice && (
                             <Ionicons
                               name="mic-outline"

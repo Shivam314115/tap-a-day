@@ -616,7 +616,7 @@ export default function SettingsScreen() {
                       { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                     ]}
                   >
-                    Cloud sync status, storage usage, and ZIP export
+                    On-device media folder, future cloud sync, and JSON export
                   </Text>
                 </View>
               </View>
@@ -633,7 +633,7 @@ export default function SettingsScreen() {
                   { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                 ]}
               >
-                My Plan: Free Tier
+                Storage Mode: Local-First
               </Text>
               <View
                 style={[
@@ -658,10 +658,11 @@ export default function SettingsScreen() {
 
             <View style={styles.planItemsList}>
               {[
-                '1 GB photo storage limit',
-                'Up to 3 minutes per voice note',
-                'Unlimited written entries & memories',
-                'Always-free full data export (ZIP / JSON)',
+                'On-device storage in private Tap a Day folder',
+                'Photos, videos & voice notes stored locally',
+                'Gallery links reference originals with zero duplication',
+                'Paid Cloud Sync Tier coming soon',
+                'Always-free full JSON archive export',
               ].map((line) => (
                 <View key={line} style={styles.planItem}>
                   <Ionicons

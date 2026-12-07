@@ -97,10 +97,14 @@ export default function HomeScreen() {
               const items = await localMemoryRepository.getItemsByMemoryId(mem.id);
               if (Array.isArray(items)) {
                 const photoItem = items.find((it) => it.item_type === 'photo');
+                const videoItem = items.find((it) => it.item_type === 'video');
                 const textItem = items.find((it) => it.item_type === 'text');
                 return {
                   ...mem,
-                  photoUrl: photoItem?.media_path ?? undefined,
+                  photoUrl:
+                    photoItem?.media_path ??
+                    videoItem?.thumbnail_path ??
+                    undefined,
                   bodyPreview: textItem?.text_content ?? undefined,
                 };
               }
@@ -135,6 +139,8 @@ export default function HomeScreen() {
       router.push('/write' as any);
     } else if (option === 'photo') {
       router.push('/photos' as any);
+    } else if (option === 'video') {
+      router.push('/video' as any);
     } else if (option === 'voice') {
       router.push('/voice' as any);
     } else if (option === 'place') {

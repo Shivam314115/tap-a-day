@@ -1,29 +1,22 @@
-# Design system
+# Design System
 
-Token values live in `docs/design/DESIGN_TOKENS.md`. This file defines how they are used. Enforcement rules for the agent are in `.agents/rules/design-tokens.md`.
+Token values live in `docs/design/DESIGN_TOKENS.md`. This file defines theme organization and component usage. Enforcement rules for the agent live in `.agents/rules/design-tokens.md`.
 
-## Implementation (React Native)
-`src/theme/`:
-- `colors.ts` (surfaces, text, primary, danger; light and dark)
-- `moodPalette.ts` (8 moods: fill light/dark, foreground, glyph id, label)
-- `heatmapPalette.ts` (5 levels, light/dark)
-- `typography.ts` (Inter UI, Lora reading; scale)
-- `spacing.ts`, `radii.ts`, `motion.ts`
-- `theme.ts` + `useTheme()` using the system color scheme
+## Implementation (`src/theme/`)
+- `colors.ts`: warm paper light/dark palette + `notebook` subpalette + `inkColors`
+- `typography.ts` & `fonts.ts`: `DM Sans` UI fonts + 3 bundled Google handwriting fonts (`IndieFlower_400Regular`, `ShadowsIntoLight_400Regular`, `DawningofaNewDay_400Regular`), `NOTEBOOK_LINE_HEIGHT = 28`
+- `journalFontStore.ts`: persisted default handwriting font, pen nib (`Fine`/`Gel`/`Felt`), and ink color state
+- `moodPalette.ts` & `heatmapPalette.ts`: 8 mood fill/foreground pairs & 5-level heatmap scale
+- `spacing.ts`, `radii.ts`, `shadows.ts`, `motion.ts`, `theme.ts`, `useTheme.tsx`
 
-Shared components in `src/components/`: MoodChip, MoodDot, CalendarDayCell, HeatmapCell, MemoryCard, PrimaryButton, SecondaryButton, EmptyState, SectionHeader, AppBottomSheet, ContributorBadge (V2), StreakPill.
+## Shared Notebook Components (`src/components/`)
+- **Surfaces & Backgrounds**: `NotebookBackground`, `PaperSurface`, `PaperNote` (washi-tape sticky notes), `PaperDivider`
+- **Media & Cards**: `PolaroidCard`, `VideoMemoryCard`, `VoiceNoteCard`, `WaveformVisualizer`, `MemoryCard`, `MapPreview`
+- **Moods & Calendar**: `MoodChip`, `MoodDot`, `MoodBadge`, `CalendarDayCell`, `HeatmapCell`, `YearHeatmap`, `StreakPill`, `HandDrawnHighlight`
+- **Controls & Sheets**: `PrimaryButton`, `SecondaryButton`, `EmptyState`, `SectionHeader`, `AppBottomSheet`, `AddSheet`
 
 ## Rules
-1. No literal colors, font sizes, spacing, radii or durations outside `src/theme/`.
-2. Mood = color + glyph (+ label on Day page, Story, Search filter). Never color alone.
-3. Mood colors only in: calendar day cells, mood chips and dots, weekly mood chart, Year in Review top mood.
-4. Heat-map uses its own ramp; it never uses mood colors.
-5. Light and dark themes for every screen; text scaling to 200%; no fixed-height text containers; reduced motion respected.
-6. Touch targets at least 48dp (44dp calendar cells with 8dp spacing).
-7. Contrast AA on all text and legends; verify mood fills with a script and adjust foreground, not hue.
-8. Copy tone: calm, short, gentle. No guilt, no shaming.
-9. Prefer 1dp outlines over shadows; shadows only on bottom sheets and the FAB.
-10. Empty and error states: icon + one line + one action; no illustrations in V1.
-
-## Review
-Run `/design-review` after any UI change. The dev-only Design Gallery route is the reference for every token and component.
+1. Zero raw hex literals outside `src/theme/` (verified by `noHexOutsideTheme.test.ts`).
+2. Never pass `fontWeight` alongside 400-weight bundled handwriting fonts.
+3. Moods pair color + glyph (+ label in Detail/Story/Search). Heatmap never uses mood fills.
+4. Light & dark themes, reduced motion, and `>= 4.5:1` contrast verified via Jest (`contrast.test.ts`).

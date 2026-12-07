@@ -2,32 +2,26 @@
 
 ```mermaid
 flowchart TB
-  subgraph Client["React Native App (Expo, Android first)"]
-    UI[Screens: Expo Router]
-    HOOKS[Hooks + TanStack Query + Zustand]
-    REPO[Repositories]
-    PLAT[Platform wrappers: src/platform]
-    LOCAL[(expo-sqlite: drafts and cache)]
-    SEC[secure-store + local-authentication: PIN/biometric]
-    NOTIF[expo-notifications: 1 per day max]
+  subgraph Client["React Native App (Expo SDK 58, Local-First)"]
+    UI["Screens: Expo Router (Today, Calendar, Search, My Shelf, Write, Photos, Video, Voice, Place, Day, Story, Backup)"]
+    STORE["State Stores (Zustand): auth, lock, journalFont, notifications, theme"]
+    MEDIA["localMediaManager + resolveMediaUri (App Folder vs Zero-Copy Gallery Links)"]
+    REPO["Repositories (localMemoryRepository, photoUploadRepository, draftRepository, syncQueueRepository)"]
+    PLAT["Platform Wrappers (src/platform/*): localDb, imagePicker, imageCompressor, audio, crypto, location, secureStore"]
+    SQLITE[("tapaday.db (expo-sqlite, migrated on boot)")]
+    FOLDER["FileSystem.documentDirectory/tapaday_media/{photos,videos,voice,thumbs}/"]
+    GALLERY["Device Gallery / MediaLibrary (Linked in-place, zero duplicate copy)"]
   end
-  subgraph Supabase["Supabase"]
-    AUTH[Auth: email, phone, Google]
-    DB[(Postgres + RLS on every table)]
-    STORE[(Storage: private buckets)]
-    FN[Edge Functions: export ZIP/PDF, entitlement check, invite links]
-    CRON[Scheduled jobs: weekly recap, circle prompt, capsule unlock]
+  subgraph FutureCloud["Deferred Paid Cloud Sync Tier (CLOUD_SYNC_IMPLEMENTED = false)"]
+    SYNC["cloudSyncConfig + SyncWorker / PhotoUploadQueue (Disabled in V1 Local-First)"]
+    SUPA["Supabase (Optional Auth, Postgres RLS, Private Media Bucket, Edge Functions)"]
   end
-  UI --> HOOKS --> REPO
+  UI --> STORE --> REPO
+  UI --> MEDIA
   REPO --> PLAT
-  PLAT --> LOCAL
-  PLAT --> SEC
-  PLAT --> NOTIF
-  REPO -->|JWT| AUTH
-  REPO -->|RLS-guarded queries| DB
-  REPO -->|signed URLs| STORE
-  REPO --> FN
-  CRON --> DB
-  CRON -->|push trigger| NOTIF
-  SEC -.gates app resume.-> UI
+  MEDIA --> PLAT
+  MEDIA --> FOLDER
+  MEDIA -.assetId reference.-> GALLERY
+  PLAT --> SQLITE
+  REPO -.when Paid Tier enabled.-> SYNC --> SUPA
 ```

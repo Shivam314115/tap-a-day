@@ -58,8 +58,8 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
         expect(getByText('App Lock (PIN)')).toBeTruthy();
         expect(getByText('Backup & Export')).toBeTruthy();
         expect(getByLabelText('Open Backup and Export screen')).toBeTruthy();
-        expect(getByText('My Plan: Free Tier')).toBeTruthy();
-        expect(getByText('1 GB photo storage limit')).toBeTruthy();
+        expect(getByText('Storage Mode: Local-First')).toBeTruthy();
+        expect(getByText('On-device storage in private Tap a Day folder')).toBeTruthy();
         expect(getByText('Appearance')).toBeTruthy();
         expect(getByText('About')).toBeTruthy();
         expect(getByText('Sign Out')).toBeTruthy();
@@ -234,19 +234,27 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
   });
 
   describe('BackupScreen (T12.2 and T12.3)', () => {
-    it('renders cloud backup status, storage usage numbers matching DB, and export button', async () => {
+    it('renders on-device media folder breakdown, coming-soon cloud tier, and export button', async () => {
       jest.spyOn(backupService, 'getBackupStatus').mockResolvedValue({
         usedBytes: 15728640, // 15 MB
         limitBytes: 1073741824, // 1 GB
         percentUsed: 1.5,
         photoCount: 5,
+        videoCount: 2,
+        voiceCount: 1,
+        galleryLinkedCount: 3,
+        photosBytes: 10485760,
+        videosBytes: 4194304,
+        voiceBytes: 1048576,
         memoryCount: 12,
         pendingSyncCount: 0,
-        lastSyncAt: new Date('2026-11-22T10:30:00Z'),
+        lastSyncAt: null,
         isSyncing: false,
+        cloudSyncEnabled: false,
+        cloudTierStatus: 'coming_soon',
       });
 
-      const { getByText, getByLabelText } = await render(
+      const { getByText } = await render(
         <ThemeProvider>
           <BackupScreen />
         </ThemeProvider>,
@@ -254,30 +262,42 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
 
       await waitFor(() => {
         expect(getByText('Backup & Export')).toBeTruthy();
-        expect(getByText('All memories safely backed up')).toBeTruthy();
-        expect(getByText('15 MB of 1 GB used (1.5%)')).toBeTruthy();
+        expect(getByText('On-Device Media Folder')).toBeTruthy();
+        expect(getByText('15 MB stored privately in app folder')).toBeTruthy();
         expect(getByText('5')).toBeTruthy();
         expect(getByText('Photos')).toBeTruthy();
+        expect(getByText('2')).toBeTruthy();
+        expect(getByText('Videos')).toBeTruthy();
         expect(getByText('12')).toBeTruthy();
         expect(getByText('Memories')).toBeTruthy();
-        expect(getByLabelText(/Storage usage: 15 MB of 1 GB used/i)).toBeTruthy();
-        expect(getByText('Export Everything (JSON / ZIP)')).toBeTruthy();
+        expect(getByText('Paid Cloud Backup — Coming Soon')).toBeTruthy();
+        expect(getByText('Export Journal Backup (JSON)')).toBeTruthy();
       });
     });
 
-    it('triggers manual cloud sync when Sync Now is pressed (T12.2)', async () => {
+    it('triggers manual cloud sync when Sync Now is pressed while cloudSyncEnabled is true (T12.2)', async () => {
+      const mockStatus = {
+        usedBytes: 15728640,
+        limitBytes: 1073741824,
+        percentUsed: 1.5,
+        photoCount: 5,
+        videoCount: 0,
+        voiceCount: 0,
+        galleryLinkedCount: 0,
+        photosBytes: 15728640,
+        videosBytes: 0,
+        voiceBytes: 0,
+        memoryCount: 12,
+        pendingSyncCount: 0,
+        lastSyncAt: new Date(),
+        isSyncing: false,
+        cloudSyncEnabled: true,
+        cloudTierStatus: 'active' as const,
+      };
+      jest.spyOn(backupService, 'getBackupStatus').mockResolvedValue(mockStatus);
       const syncSpy = jest
         .spyOn(backupService, 'triggerManualSync')
-        .mockResolvedValue({
-          usedBytes: 15728640,
-          limitBytes: 1073741824,
-          percentUsed: 1.5,
-          photoCount: 5,
-          memoryCount: 12,
-          pendingSyncCount: 0,
-          lastSyncAt: new Date(),
-          isSyncing: false,
-        });
+        .mockResolvedValue(mockStatus);
 
       const { getByText } = await render(
         <ThemeProvider>
@@ -296,7 +316,7 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
       expect(syncSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('triggers data export when Export Everything is pressed (T12.3)', async () => {
+    it('triggers data export when Export Journal Backup is pressed (T12.3)', async () => {
       const exportSpy = jest
         .spyOn(exportService, 'exportUserData')
         .mockResolvedValue({
@@ -313,11 +333,11 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
       );
 
       await waitFor(() => {
-        expect(getByText('Export Everything (JSON / ZIP)')).toBeTruthy();
+        expect(getByText('Export Journal Backup (JSON)')).toBeTruthy();
       });
 
       await act(async () => {
-        fireEvent.press(getByText('Export Everything (JSON / ZIP)'));
+        fireEvent.press(getByText('Export Journal Backup (JSON)'));
       });
 
       expect(exportSpy).toHaveBeenCalledTimes(1);

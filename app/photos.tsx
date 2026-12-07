@@ -23,7 +23,9 @@ import { photoUploadQueue } from '@/src/features/photos/photoUploadQueue';
 import { photoUploadRepository } from '@/src/features/photos/photoUploadRepository';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { canAddPhoto } from '@/src/config/plans';
+import { crypto } from '@/src/platform/crypto';
 import { useAuthStore } from '@/src/features/auth';
 import { isMemoryDateLocked } from '@/src/utils/dateLimits';
 
@@ -37,12 +39,17 @@ export default function PhotosScreen() {
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
   const isLocked = isMemoryDateLocked(selectedDate);
   const [pickedImage, setPickedImage] = useState<IPickedImage | null>(null);
+  const [origin, setOrigin] = useState<'camera' | 'gallery'>('camera');
   const [caption, setCaption] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const [quotaMessage, setQuotaMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isCloudSyncEnabled()) {
+      return;
+    }
+
     let isMounted = true;
     async function checkQuota() {
       try {
@@ -74,6 +81,7 @@ export default function PhotosScreen() {
     try {
       const result = await imagePicker.launchCameraAsync();
       if (result) {
+        setOrigin('camera');
         setPickedImage(result);
       }
     } catch (err: any) {
@@ -90,6 +98,7 @@ export default function PhotosScreen() {
     try {
       const result = await imagePicker.launchImageLibraryAsync();
       if (result) {
+        setOrigin('gallery');
         setPickedImage(result);
       }
     } catch (err: any) {
@@ -108,11 +117,12 @@ export default function PhotosScreen() {
     setErrorMessage(null);
 
     try {
-      const ownerId = user?.id || 'offline_user';
+      const ownerId = user?.id || 'local_user';
+      const cloudEnabled = isCloudSyncEnabled();
 
       let memory = await localMemoryRepository.getMemoryByDate(selectedDate);
       if (!memory) {
-        const memId = `mem_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        const memId = crypto.generateUUID();
         const now = new Date().toISOString();
         memory = {
           id: memId,
@@ -121,17 +131,19 @@ export default function PhotosScreen() {
           title: null,
           mood: null,
           is_highlight: false,
-          sync_status: 'pending_insert',
+          sync_status: cloudEnabled ? 'pending_insert' : 'synced',
           created_at: now,
           updated_at: now,
         };
         await localMemoryRepository.saveMemory(memory);
-        await syncQueueRepository.enqueue({
-          entity_type: 'memory',
-          entity_id: memId,
-          operation: 'insert',
-          payload: JSON.stringify(memory),
-        });
+        if (cloudEnabled) {
+          await syncQueueRepository.enqueue({
+            entity_type: 'memory',
+            entity_id: memId,
+            operation: 'insert',
+            payload: JSON.stringify(memory),
+          });
+        }
       }
 
       const result = await photoUploadQueue.queuePhoto({
@@ -140,6 +152,10 @@ export default function PhotosScreen() {
         uri: pickedImage.uri,
         caption: caption.trim() || null,
         plan: 'free',
+        origin,
+        assetId: pickedImage.assetId ?? null,
+        fileSize: pickedImage.fileSize,
+        mimeType: pickedImage.mimeType,
       });
 
       if (!result.success) {

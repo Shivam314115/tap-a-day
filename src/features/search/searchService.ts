@@ -4,6 +4,7 @@ import {
   LocalMemory,
   SearchFilterOptions,
 } from '@/src/features/memories/localMemoryRepository';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { MoodType } from '@/src/theme';
 
 export interface SearchFilters {
@@ -24,6 +25,7 @@ export interface SearchResult {
   snippet?: string | null;
   is_highlight: boolean;
   has_photo: boolean;
+  has_video?: boolean;
   has_voice: boolean;
   is_offline_result?: boolean;
 }
@@ -36,16 +38,18 @@ export interface DateStatusResult {
 export class SearchService {
   /**
    * Searches memories matching keywords, date/year, place, or mood filters.
-   * Tries Postgres full-text search via Supabase first, falling back to local SQLite when offline.
+   * Local-first: queries local SQLite database directly while cloud sync is deferred to Paid Tier.
    */
   async search(filters: SearchFilters = {}): Promise<SearchResult[]> {
-    try {
-      const results = await this.searchRemote(filters);
-      if (results !== null) {
-        return results;
+    if (isCloudSyncEnabled()) {
+      try {
+        const results = await this.searchRemote(filters);
+        if (results !== null && results.length > 0) {
+          return results;
+        }
+      } catch {
+        // Remote search failed (offline, timeout, etc.) -> fall back to local
       }
-    } catch {
-      // Remote search failed (offline, timeout, etc.) -> fall back to local
     }
 
     return this.searchLocal(filters);
@@ -109,11 +113,13 @@ export class SearchService {
       const items: any[] = row.memory_items || [];
       let snippet: string | null = null;
       let hasPhoto = false;
+      let hasVideo = false;
       let hasVoice = false;
 
       for (const item of items) {
         const itemType = item.type || item.item_type;
         if (itemType === 'photo') hasPhoto = true;
+        if (itemType === 'video') hasVideo = true;
         if (itemType === 'voice') hasVoice = true;
 
         const text = item.body || item.text_content;
@@ -153,6 +159,7 @@ export class SearchService {
         is_highlight: Boolean(row.is_highlight),
         snippet,
         has_photo: hasPhoto,
+        has_video: hasVideo,
         has_voice: hasVoice,
         is_offline_result: false,
       };
@@ -183,6 +190,7 @@ export class SearchService {
       is_highlight: row.is_highlight,
       snippet: row.snippet,
       has_photo: row.has_photo,
+      has_video: row.has_video ?? false,
       has_voice: row.has_voice,
       is_offline_result: true,
     }));

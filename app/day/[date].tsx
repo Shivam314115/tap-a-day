@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -9,7 +9,7 @@ import {
   ActivityIndicator,
   Alert,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO, isFuture } from 'date-fns';
@@ -22,6 +22,7 @@ import {
 import {
   MoodBadge,
   VoiceNoteCard,
+  VideoMemoryCard,
   MapPreview,
   NotebookBackground,
   PolaroidCard,
@@ -37,7 +38,14 @@ import {
   photoUploadQueue,
   LocalMediaUpload,
 } from '@/src/features/photos';
+import { localMediaManager } from '@/src/features/media/localMediaManager';
+import {
+  isLocalMediaUri,
+  isRemoteHttpUrl,
+  resolveMediaDisplayUri,
+} from '@/src/features/media/resolveMediaUri';
 import { createMediaSignedUrl } from '@/src/lib/storage';
+import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import { isMemoryDateLocked } from '@/src/utils/dateLimits';
@@ -75,27 +83,32 @@ export default function DayScreen() {
         setItems(loadedItems);
         setUploads(loadedUploads);
 
-        const remoteMediaItems = loadedItems.filter(
-          (item) =>
-            (item.item_type === 'photo' || item.item_type === 'voice') &&
-            item.media_path &&
-            !item.media_path.startsWith('file://'),
-        );
-        if (remoteMediaItems.length > 0) {
-          const urlEntries = await Promise.all(
-            remoteMediaItems.map(async (item) => {
-              const { signedUrl } = await createMediaSignedUrl(item.media_path!, 600);
-              return signedUrl ? ([item.id, signedUrl] as const) : null;
-            }),
+        if (isCloudSyncEnabled()) {
+          const remoteMediaItems = loadedItems.filter(
+            (item) =>
+              (item.item_type === 'photo' ||
+                item.item_type === 'video' ||
+                item.item_type === 'voice') &&
+              item.media_path &&
+              !isLocalMediaUri(item.media_path) &&
+              !isRemoteHttpUrl(item.media_path),
           );
-          const newUrls: Record<string, string> = {};
-          for (const entry of urlEntries) {
-            if (entry) {
-              newUrls[entry[0]] = entry[1];
+          if (remoteMediaItems.length > 0) {
+            const urlEntries = await Promise.all(
+              remoteMediaItems.map(async (item) => {
+                const { signedUrl } = await createMediaSignedUrl(item.media_path!, 600);
+                return signedUrl ? ([item.id, signedUrl] as const) : null;
+              }),
+            );
+            const newUrls: Record<string, string> = {};
+            for (const entry of urlEntries) {
+              if (entry) {
+                newUrls[entry[0]] = entry[1];
+              }
             }
-          }
-          if (Object.keys(newUrls).length > 0) {
-            setSignedUrls((prev) => ({ ...prev, ...newUrls }));
+            if (Object.keys(newUrls).length > 0) {
+              setSignedUrls((prev) => ({ ...prev, ...newUrls }));
+            }
           }
         }
       } else {
@@ -107,20 +120,24 @@ export default function DayScreen() {
     }
   }, [dateStr]);
 
-  useEffect(() => {
-    void loadData();
-    const unsubscribe = photoUploadQueue.subscribe(() => {
+  useFocusEffect(
+    useCallback(() => {
       void loadData();
-    });
-    return unsubscribe;
-  }, [loadData]);
+      const unsubscribe = photoUploadQueue.subscribe(() => {
+        void loadData();
+      });
+      return unsubscribe;
+    }, [loadData]),
+  );
 
   const handleToggleHighlight = async () => {
     if (!memory || isLocked) return;
     const newHighlight = !memory.is_highlight;
+    const cloudEnabled = isCloudSyncEnabled();
     const updated: LocalMemory = {
       ...memory,
       is_highlight: newHighlight,
+      sync_status: cloudEnabled ? 'pending_update' : 'synced',
       updated_at: new Date().toISOString(),
     };
     await localMemoryRepository.saveMemory(updated);
@@ -132,6 +149,7 @@ export default function DayScreen() {
   };
 
   const photoItems = items.filter((i) => i.item_type === 'photo');
+  const videoItems = items.filter((i) => i.item_type === 'video');
   const voiceItems = items.filter((i) => i.item_type === 'voice');
   const textItems = items.filter((i) => i.item_type === 'text');
   const placeItem = items.find((i) => i.item_type === 'place');
@@ -177,6 +195,7 @@ export default function DayScreen() {
 
   const handleDeleteItem = async (itemId: string, itemType: string) => {
     if (isLocked) return;
+    const targetItem = items.find((i) => i.id === itemId);
     Alert.alert('Delete Item', `Are you sure you want to delete this ${itemType}?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -184,7 +203,10 @@ export default function DayScreen() {
         style: 'destructive',
         onPress: async () => {
           await localMemoryRepository.deleteItem(itemId);
-          if (memory) {
+          if (targetItem) {
+            await localMediaManager.deleteLocalMediaItem(targetItem);
+          }
+          if (memory && isCloudSyncEnabled()) {
             await syncQueueRepository.enqueue({
               entity_type: 'memory_item',
               entity_id: itemId,
@@ -211,14 +233,19 @@ export default function DayScreen() {
           style: 'destructive',
           onPress: async () => {
             const memId = memory.id;
+            for (const item of items) {
+              await localMediaManager.deleteLocalMediaItem(item);
+            }
             await localMemoryRepository.deleteMemory(memId);
-            await syncQueueRepository.enqueue({
-              entity_type: 'memory',
-              entity_id: memId,
-              operation: 'delete',
-              payload: JSON.stringify({ id: memId }),
-            });
-            void syncWorker.triggerSync();
+            if (isCloudSyncEnabled()) {
+              await syncQueueRepository.enqueue({
+                entity_type: 'memory',
+                entity_id: memId,
+                operation: 'delete',
+                payload: JSON.stringify({ id: memId }),
+              });
+              void syncWorker.triggerSync();
+            }
             router.replace('/(tabs)/home' as any);
           },
         },
@@ -510,6 +537,41 @@ export default function DayScreen() {
 
                   <Pressable
                     accessibilityRole="button"
+                    accessibilityLabel="Add Video"
+                    style={({ pressed }) => [
+                      styles.secondaryButton,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.85 : 1,
+                      },
+                    ]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/video' as any,
+                        params: { date: dateStr },
+                      })
+                    }
+                  >
+                    <Ionicons
+                      name="videocam-outline"
+                      size={18}
+                      color={theme.colors.onSurface}
+                      style={styles.buttonIcon}
+                    />
+                    <Text
+                      style={[
+                        styles.secondaryButtonText,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                      ]}
+                    >
+                      Add Video
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
                     accessibilityLabel="Record Voice"
                     style={({ pressed }) => [
                       styles.secondaryButton,
@@ -700,12 +762,11 @@ export default function DayScreen() {
                   <View style={styles.photoGrid}>
                     {photoItems.map((item) => {
                       const upload = uploads.find((u) => u.item_id === item.id);
-                      const imageSourceUri =
-                        item.media_path?.startsWith('file://')
-                          ? item.media_path
-                          : upload?.local_uri ||
-                            signedUrls[item.id] ||
-                            item.media_path;
+                      const imageSourceUri = resolveMediaDisplayUri({
+                        mediaPath: item.media_path,
+                        localUploadUri: upload?.local_uri,
+                        signedUrl: signedUrls[item.id],
+                      });
 
                       const isUploading = upload?.status === 'uploading';
                       const isFailed = upload?.status === 'failed';
@@ -849,6 +910,47 @@ export default function DayScreen() {
                 </View>
               )}
 
+              {/* Videos Section */}
+              {videoItems.length > 0 && (
+                <View style={styles.gallerySection}>
+                  <Text
+                    style={[
+                      styles.sectionHeading,
+                      {
+                        color: theme.colors.onSurfaceMuted,
+                        fontFamily: theme.fonts.uiBold,
+                      },
+                    ]}
+                  >
+                    Videos
+                  </Text>
+                  <View style={styles.photoGrid}>
+                    {videoItems.map((item) => {
+                      const upload = uploads.find((u) => u.item_id === item.id);
+                      const videoSourceUri = resolveMediaDisplayUri({
+                        mediaPath: item.media_path,
+                        localUploadUri: upload?.local_uri,
+                        signedUrl: signedUrls[item.id],
+                      });
+                      return (
+                        <VideoMemoryCard
+                          key={item.id}
+                          uri={videoSourceUri}
+                          durationSec={item.duration_sec}
+                          caption={item.text_content}
+                          mediaSource={item.media_source}
+                          onDelete={
+                            isLocked
+                              ? undefined
+                              : () => handleDeleteItem(item.id, 'video')
+                          }
+                        />
+                      );
+                    })}
+                  </View>
+                </View>
+              )}
+
               {/* Voice Notes Section */}
               {voiceItems.length > 0 && (
                 <View style={styles.voiceSection}>
@@ -866,12 +968,11 @@ export default function DayScreen() {
                   <View style={styles.voiceList}>
                     {voiceItems.map((item) => {
                       const upload = uploads.find((u) => u.item_id === item.id);
-                      const audioSourceUri =
-                        item.media_path?.startsWith('file://')
-                          ? item.media_path
-                          : upload?.local_uri ||
-                            signedUrls[item.id] ||
-                            item.media_path;
+                      const audioSourceUri = resolveMediaDisplayUri({
+                        mediaPath: item.media_path,
+                        localUploadUri: upload?.local_uri,
+                        signedUrl: signedUrls[item.id],
+                      });
 
                       return (
                         <VoiceNoteCard
@@ -952,6 +1053,41 @@ export default function DayScreen() {
                         ]}
                       >
                         Add Photo
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Add Video to this day"
+                      style={({ pressed }) => [
+                        styles.addMoreButton,
+                        {
+                          backgroundColor: theme.colors.surface,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                          opacity: pressed ? 0.8 : 1,
+                        },
+                      ]}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/video' as any,
+                          params: { date: dateStr },
+                        })
+                      }
+                    >
+                      <Ionicons
+                        name="videocam-outline"
+                        size={16}
+                        color={theme.colors.primary}
+                        style={styles.buttonIcon}
+                      />
+                      <Text
+                        style={[
+                          styles.addMoreText,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                        ]}
+                      >
+                        Add Video
                       </Text>
                     </Pressable>
 

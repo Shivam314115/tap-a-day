@@ -10,6 +10,7 @@ import {
   syncQueueRepository,
   SyncQueueItem,
 } from './syncQueueRepository';
+import { isCloudSyncEnabled } from './cloudSyncConfig';
 
 export interface SyncWorkerOptions {
   syncQueueRepo?: SyncQueueRepository;
@@ -17,6 +18,7 @@ export interface SyncWorkerOptions {
   networkService?: INetworkService;
   supabaseClient?: typeof supabase;
   maxRetries?: number;
+  cloudSyncEnabled?: boolean;
 }
 
 export type SyncStatusListener = (isSyncing: boolean) => void;
@@ -27,6 +29,7 @@ export class SyncWorker {
   private networkService: INetworkService;
   private supabaseClient: typeof supabase;
   private maxRetries: number;
+  private cloudSyncEnabled: boolean;
 
   private isSyncing = false;
   private syncPending = false;
@@ -43,10 +46,11 @@ export class SyncWorker {
     this.networkService = options.networkService ?? networkService;
     this.supabaseClient = options.supabaseClient ?? supabase;
     this.maxRetries = options.maxRetries ?? 5;
+    this.cloudSyncEnabled = options.cloudSyncEnabled ?? isCloudSyncEnabled();
   }
 
   start(): void {
-    if (this.isStarted) return;
+    if (!this.cloudSyncEnabled || this.isStarted) return;
     this.isStarted = true;
 
     // Trigger sync on app resume
@@ -83,6 +87,10 @@ export class SyncWorker {
   }
 
   async triggerSync(): Promise<void> {
+    if (!this.cloudSyncEnabled) {
+      return;
+    }
+
     if (this.isSyncing) {
       this.syncPending = true;
       return;
@@ -173,9 +181,8 @@ export class SyncWorker {
             ? payload.owner_id
             : currentUserId;
 
-        if (!ownerId || ownerId === 'offline_user') {
-          // Without an authenticated session or valid owner, item remains safely queued locally
-          return;
+        if (!ownerId || ownerId === 'offline_user' || ownerId === 'local_user') {
+          throw new Error('Cloud sync deferred: no authenticated cloud owner.');
         }
 
         const memoryRow = {
@@ -232,7 +239,13 @@ export class SyncWorker {
             ? payload.author_id
             : currentUserId;
 
-        if (!authorId || authorId === 'offline_user') {
+        if (!authorId || authorId === 'offline_user' || authorId === 'local_user') {
+          throw new Error('Cloud sync deferred: no authenticated cloud author.');
+        }
+
+        // Skip legacy local-only place items if remote enum excludes 'place'
+        const itemType = payload.item_type || payload.type;
+        if (itemType === 'place') {
           return;
         }
 
@@ -337,6 +350,14 @@ export class SyncWorker {
       let memoriesCount = 0;
       if (Array.isArray(remoteMemories)) {
         for (const rm of remoteMemories) {
+          const existingLocal = await this.localMemoryRepo.getMemoryById(rm.id);
+          if (
+            existingLocal &&
+            existingLocal.sync_status !== 'synced' &&
+            existingLocal.updated_at > rm.updated_at
+          ) {
+            continue;
+          }
           await this.localMemoryRepo.saveMemory({
             id: rm.id,
             owner_id: rm.owner_id,
