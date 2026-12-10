@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Image, StyleSheet, ViewStyle, Pressable } from 'react-native';
+import { Animated, View, Text, Image, StyleSheet, ViewStyle, Pressable } from 'react-native';
 import { useTheme, useJournalFont } from '@/src/theme';
+import { AnimatedNotebookEntrance, usePressAnimation } from '@/src/animation';
 
 export interface PolaroidCardProps {
   imageUri?: string | null;
@@ -33,6 +34,12 @@ export function PolaroidCard({
 }: PolaroidCardProps) {
   const theme = useTheme();
   const journalFont = useJournalFont();
+  const { animatedStyle: pressStyle, pressHandlers } = usePressAnimation({
+    scaleTo: 0.985,
+    translateY: -1,
+    haptic: 'light',
+    disabled: !onPress,
+  });
 
   const imageContent = (
     <View
@@ -60,78 +67,84 @@ export function PolaroidCard({
   );
 
   return (
-    <View
-      style={[
-        styles.polaroid,
-        {
-          backgroundColor: theme.colors.notebook.polaroidFrame,
-          borderColor: theme.colors.outline,
-          borderRadius: theme.radii.sm,
-          transform: tiltDeg !== 0 ? [{ rotate: `${tiltDeg}deg` }] : undefined,
-        },
-        theme.shadows.polaroid,
-        style,
-      ]}
-    >
-      {withTape && (
+    <AnimatedNotebookEntrance translateY={10}>
+      <Animated.View style={pressStyle}>
         <View
-          accessibilityElementsHidden
-          importantForAccessibility="no"
           style={[
-            styles.tapeStrip,
+            styles.polaroid,
             {
-              backgroundColor: theme.colors.notebook.tapePeach,
+              backgroundColor: theme.colors.notebook.polaroidFrame,
               borderColor: theme.colors.outline,
+              borderRadius: theme.radii.sm,
+              transform: tiltDeg !== 0 ? [{ rotate: `${tiltDeg}deg` }] : undefined,
             },
+            theme.shadows.polaroid,
+            style,
           ]}
-        />
-      )}
-
-      {onPress ? (
-        <Pressable
-          accessible
-          accessibilityRole="button"
-          accessibilityLabel={accessibilityLabel || caption || 'View photo'}
-          onPress={onPress}
-          style={({ pressed }) => [{ opacity: pressed ? 0.9 : 1 }]}
         >
-          {imageContent}
-        </Pressable>
-      ) : (
-        imageContent
-      )}
+          {withTape && (
+            <View
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              style={[
+                styles.tapeStrip,
+                {
+                  backgroundColor: theme.colors.notebook.tapePeach,
+                  borderColor: theme.colors.outline,
+                },
+              ]}
+            />
+          )}
 
-      {(caption || dateLabel) && (
-        <View style={styles.captionFooter}>
-          {caption ? (
-            <Text
-              style={[
-                styles.captionText,
-                {
-                  color: theme.colors.onSurface,
-                  fontFamily: journalFont.fontFamily,
-                },
-              ]}
+          {onPress ? (
+            <Pressable
+              accessible
+              accessibilityRole="button"
+              accessibilityLabel={accessibilityLabel || caption || 'View photo'}
+              onPress={onPress}
+              onPressIn={pressHandlers.onPressIn}
+              onPressOut={pressHandlers.onPressOut}
+              style={({ pressed }) => [{ opacity: pressed ? 0.92 : 1 }]}
             >
-              {caption}
-            </Text>
-          ) : null}
-          {dateLabel ? (
-            <Text
-              style={[
-                styles.dateText,
-                {
-                  color: theme.colors.onSurfaceMuted,
-                  fontFamily: theme.fonts.handwrittenNeat,
-                },
-              ]}
-            >
-              {dateLabel}
-            </Text>
-          ) : null}
+              {imageContent}
+            </Pressable>
+          ) : (
+            imageContent
+          )}
+
+          {(caption || dateLabel) && (
+            <View style={styles.captionFooter}>
+              {caption ? (
+                <Text
+                  style={[
+                    styles.captionText,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: journalFont.fontFamily,
+                    },
+                  ]}
+                >
+                  {caption}
+                </Text>
+              ) : null}
+              {dateLabel ? (
+                <Text
+                  style={[
+                    styles.dateText,
+                    {
+                      color: theme.colors.onSurfaceMuted,
+                      fontFamily: theme.fonts.uiMedium,
+                    },
+                  ]}
+                >
+                  {dateLabel}
+                </Text>
+              ) : null}
+            </View>
+          )}
         </View>
-      )}
-    </View>
+      </Animated.View>
+    </AnimatedNotebookEntrance>
   );
 }
 

@@ -1,0 +1,208 @@
+export type FeatureEntitlement = 'free' | 'plus';
+
+export interface FeatureFlagConfig {
+  enabled: boolean;
+  entitlement: FeatureEntitlement;
+  description: string;
+  freeLimit?: number;
+  watermarkRemovableBy?: FeatureEntitlement;
+}
+
+export const FEATURES = {
+  // Phase 1 — Reliable Local AI
+  smartFeatures: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Master toggle for deterministic & optional on-device AI assistance',
+  },
+  localSlm: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Optional RAM-gated on-device GGUF model inference',
+  },
+
+  // Phase 2 — Trust Fixes
+  fullZipBackup: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Full portable ZIP backup with media, hash manifest, and integrity check',
+  },
+  dayCanvasViewer: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Read-only spatial canvas renderer on Day page with Page/List toggle',
+  },
+  voiceTranscription: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Optional on-device voice transcription queue and editable transcripts',
+  },
+  cloudAccount: {
+    enabled: false,
+    entitlement: 'free',
+    description: 'Controls visibility of dormant sign-up, sign-in, and OAuth routes',
+  },
+
+  // Phase 3 — Retention Features
+  dayDraft: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Evening local draft assembly from day photos and EXIF metadata',
+  },
+  echoes: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'On-this-day memories and FTS/TF-IDF related memories panel',
+  },
+  memoryRoulette: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Random past day picker with photo and mood weighting',
+  },
+  timeCapsules: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'App-level sealed entries unlocked on a future date',
+    freeLimit: 1,
+  },
+  patterns: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'Cautious statistical correlations with sample-size threshold',
+  },
+  chapters: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Named date ranges with extractive summary and places',
+  },
+  templatesAndFocus: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Day templates and focus-session timer creating entry stubs',
+  },
+  pastYouLetters: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Monthly letters composed strictly of exact prior-year quotes',
+  },
+  cringeOrProud: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Reflective tally on entries at least two years old',
+  },
+  collectibleSeals: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Milestone seals without loss states or streak penalties',
+  },
+  timeMapPings: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'Opt-in local geofence reminders around frequent journal places',
+  },
+
+  // Phase 4 — Capture & Self-Expression
+  shareSheetInbox: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Local inbox for shared text, URLs, and images without network fetches',
+  },
+  screenshotInbox: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Recent screenshot scanner with local OCR filing',
+  },
+  soundOfTheDay: {
+    enabled: true,
+    entitlement: 'free',
+    description: '5-second ambient audio capture',
+  },
+  rantMode: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Voice rant with deterministic cleanup, burn-after-reading, and support resources',
+  },
+  stickerCutouts: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'Subject segmentation or manual crop stickers saved locally',
+  },
+  freehandDrawing: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Vector ink drawing on canvas and read-only Day page',
+  },
+  aestheticPacks: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'JSON theme manifest packs with local file import/export',
+  },
+  hiddenVaultDecoy: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'Decoy PIN opening an isolated empty journal namespace',
+  },
+
+  // Phase 5 — Shareable Exports
+  pageCards: {
+    enabled: true,
+    entitlement: 'free',
+    description: '9:16 page card export with optional text blur',
+    watermarkRemovableBy: 'plus',
+  },
+  photoDump: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Up to 10 captioned slides exported locally',
+  },
+  receiptDay: {
+    enabled: true,
+    entitlement: 'free',
+    description: 'Receipt-style day summary export template',
+  },
+  yearInColors: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'On-device dominant color extraction poster',
+  },
+  memoryBookPdf: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'Local A5 Memory Book PDF with year-in-review recap',
+  },
+} as const satisfies Record<string, FeatureFlagConfig>;
+
+export type FeatureKey = keyof typeof FEATURES;
+
+export interface EntitlementProvider {
+  hasEntitlement(tier: FeatureEntitlement): boolean;
+  isFeatureEnabled(key: FeatureKey): boolean;
+}
+
+class PermissiveEntitlementProvider implements EntitlementProvider {
+  hasEntitlement(_tier: FeatureEntitlement): boolean {
+    return true;
+  }
+
+  isFeatureEnabled(key: FeatureKey): boolean {
+    return FEATURES[key].enabled && this.hasEntitlement(FEATURES[key].entitlement);
+  }
+}
+
+let activeEntitlementProvider: EntitlementProvider = new PermissiveEntitlementProvider();
+
+export function getEntitlementProvider(): EntitlementProvider {
+  return activeEntitlementProvider;
+}
+
+export function setEntitlementProvider(provider: EntitlementProvider | null): void {
+  activeEntitlementProvider = provider ?? new PermissiveEntitlementProvider();
+}
+
+export function isFeatureEnabled(key: FeatureKey): boolean {
+  return activeEntitlementProvider.isFeatureEnabled(key);
+}
+
+export function canAccessEntitlement(tier: FeatureEntitlement): boolean {
+  return activeEntitlementProvider.hasEntitlement(tier);
+}

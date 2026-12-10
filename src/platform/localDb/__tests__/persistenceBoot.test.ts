@@ -2,8 +2,8 @@ import { InMemoryDatabase } from '../inMemoryDb';
 import { MIGRATIONS, runLocalMigrations } from '../migrations';
 import { LocalMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 
-describe('Local SQLite Migrations & Video/Media Schema (M001–M005)', () => {
-  it('applies all 5 migrations idempotently and supports video & media_source persistence', async () => {
+describe('Local SQLite Migrations & Video/Media Schema (M001–M008)', () => {
+  it('applies all migrations idempotently and supports video & media_source persistence', async () => {
     const db = new InMemoryDatabase();
     await runLocalMigrations(db);
     // Calling a second time must be idempotent
@@ -13,7 +13,14 @@ describe('Local SQLite Migrations & Video/Media Schema (M001–M005)', () => {
       'SELECT id, name FROM local_migrations ORDER BY id ASC',
     );
     expect(applied.length).toBe(MIGRATIONS.length);
-    expect(applied[applied.length - 1].name).toBe('005_local_first_media_and_video');
+    expect(applied.some((m) => m.name === '005_local_first_media_and_video')).toBe(true);
+    expect(applied.some((m) => m.name === '006_ai_ocr_and_insights_cache')).toBe(true);
+    expect(applied.some((m) => m.name === '008_memory_organization')).toBe(true);
+    expect(applied.some((m) => m.name === '009_fts5_and_ai_settings')).toBe(true);
+    expect(applied.some((m) => m.name === '010_voice_transcripts')).toBe(true);
+    expect(applied.some((m) => m.name === '011_retention_features')).toBe(true);
+    expect(applied.some((m) => m.name === '012_capture_and_packs')).toBe(true);
+    expect(applied[applied.length - 1].name).toBe('013_color_cache');
 
     const repo = new LocalMemoryRepository(db);
     const now = new Date().toISOString();

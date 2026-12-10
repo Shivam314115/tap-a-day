@@ -154,7 +154,7 @@ export function MapPreview({
               styles.placeTitle,
               {
                 color: theme.colors.onSurface,
-                fontFamily: theme.fonts.handwrittenNeat,
+                fontFamily: theme.fonts.uiSemiBold,
               },
             ]}
           >

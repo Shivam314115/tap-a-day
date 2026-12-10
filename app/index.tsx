@@ -10,11 +10,13 @@ import {
 } from '@/src/components';
 import { useAuthStore } from '@/src/features/auth';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
+import { isFeatureEnabled } from '@/src/config/features';
 
 export default function IndexScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { session, user, isInitialized } = useAuthStore();
+  const cloudAccountEnabled = isFeatureEnabled('cloudAccount');
 
   useEffect(() => {
     let mounted = true;
@@ -67,7 +69,7 @@ export default function IndexScreen() {
               styles.subtitle,
               {
                 color: theme.colors.onSurfaceMuted,
-                fontFamily: theme.fonts.handwritten,
+                fontFamily: theme.fonts.uiMedium,
               },
             ]}
           >
@@ -79,7 +81,11 @@ export default function IndexScreen() {
           <View style={styles.buttonWrapper}>
             <PrimaryButton
               title="Get Started"
-              onPress={() => router.push('/(auth)/welcome' as any)}
+              onPress={() =>
+                router.push(
+                  (cloudAccountEnabled ? '/(auth)/welcome' : '/(onboarding)/lock-setup') as any,
+                )
+              }
               accessibilityLabel="Get Started with Tap a Day"
             />
           </View>

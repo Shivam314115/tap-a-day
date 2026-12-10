@@ -33,13 +33,19 @@ Tactile digital notebook: warm off-white paper, thin pale blue `28dp` ruled hori
 - **Warm Sepia**: `#734222` (Light) / `#D9A782` (Dark)
 
 ## Typography (`src/theme/typography.ts` & `src/theme/fonts.ts`)
-- **UI**: `DM Sans` (`DMSans_400Regular`, `500Medium`, `600SemiBold`, `700Bold`)
-- **Journal Handwriting (user-selectable in Settings)**:
-  - `IndieFlower_400Regular` (default, casual)
-  - `ShadowsIntoLight_400Regular` (neat & delicate; also used for `"How do you feel today?"`)
-  - `DawningofaNewDay_400Regular` (expressive cursive titles)
+- **Unified Two-Font Rule**:
+  - **All UI Chrome (`DM Sans`)**: navigation headers, dates, subtitles, card timestamps, buttons, section titles, empty states, and modals use `DMSans_400Regular`, `500Medium`, `600SemiBold`, `700Bold`.
+  - **User Journal Writing & Reading (`journalFont.fontFamily`, selectable in Settings)**:
+    - `IndieFlower_400Regular` (default, casual)
+    - `ShadowsIntoLight_400Regular` (neat & delicate; also preserved on `"How do you feel today?"` in `write.tsx`)
+    - `DawningofaNewDay_400Regular` (expressive cursive cover/script)
 - **Ruled Line Metric**: `NOTEBOOK_LINE_HEIGHT = 28` (`includeFontPadding: false` on ruled editors/readers).
 - *Important*: Never pass `fontWeight: 'bold'` with 400-weight handwriting fonts (prevents Android system font fallback).
+
+## Paper & Ink Motion System (`src/theme/motion.ts`, `src/animation/`)
+- **Durations**: `instant: 100ms`, `fast: 150ms`, `normal: 220ms`, `deliberate: 300ms`, `expressive: 400ms`, `pageTransition: 320ms`.
+- **Metaphors**: tactile paper-press springs (`PrimaryButton`, `SecondaryButton`, `MemoryCard`, `PolaroidCard`, FAB), SVG hand-drawn ink circles (`AnimatedInkCircle`), rubber-stamp mood pops (`MoodChip`), ink save checkmarks (`AnimatedSaveStamp`), paper sheet swipe/slide modals (`AppBottomSheet`, `PhotoViewerModal`), and calm pencil loading marks (`AnimatedPencilLoader`).
+- **Reduced Motion**: Global `useReducedMotion()` (`AccessibilityInfo`) and subtle `src/platform/haptics/` integration.
 
 ## Mood Palette (`src/theme/moodPalette.ts`) & Compact->Expanded `MoodChip`
 - 8 moods (`happy`, `calm`, `excited`, `grateful`, `tired`, `sad`, `anxious`, `loved`) always pair **color + Ionicons glyph + label**.

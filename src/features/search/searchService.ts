@@ -6,6 +6,8 @@ import {
 } from '@/src/features/memories/localMemoryRepository';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { MoodType } from '@/src/theme';
+import { taskRepository } from '@/src/features/tasks/taskRepository';
+import { organizationRepository } from '@/src/features/organization/organizationRepository';
 
 export interface SearchFilters {
   query?: string;
@@ -14,6 +16,9 @@ export interface SearchFilters {
   mood?: MoodType;
   place?: string;
   isHighlightOnly?: boolean;
+  tag?: string;
+  collectionId?: string;
+  pinnedOnly?: boolean;
 }
 
 export interface SearchResult {
@@ -28,6 +33,8 @@ export interface SearchResult {
   has_video?: boolean;
   has_voice: boolean;
   is_offline_result?: boolean;
+  is_pinned?: boolean;
+  tags?: string[];
 }
 
 export interface DateStatusResult {
@@ -179,9 +186,14 @@ export class SearchService {
       isHighlightOnly: filters.isHighlightOnly,
     };
 
+    const sealedIds =
+      typeof localMemoryRepository.getActiveSealedMemoryIds === 'function'
+        ? await localMemoryRepository.getActiveSealedMemoryIds()
+        : new Set<string>();
     const localRows = await localMemoryRepository.searchMemories(localFilters);
-
-    return localRows.map((row) => ({
+    const results = localRows
+      .filter((row) => !sealedIds.has(row.id))
+      .map((row) => ({
       id: row.id,
       date: row.date,
       title: row.title,
@@ -193,7 +205,102 @@ export class SearchService {
       has_video: row.has_video ?? false,
       has_voice: row.has_voice,
       is_offline_result: true,
+      is_pinned: row.is_pinned ?? false,
     }));
+
+    const query = filters.query?.trim().toLocaleLowerCase();
+    if (query) {
+      const [tasks, taggedMemories] = await Promise.all([
+        taskRepository.getAllTasks(),
+        organizationRepository.getAllTaggedMemories(),
+      ]);
+      const candidates = new Map<
+        string,
+        { memoryId?: string; date?: string; snippet: string }
+      >();
+      tasks
+        .filter((task) => task.title.toLocaleLowerCase().includes(query))
+        .forEach((task) =>
+          candidates.set(`date:${task.memory_date}`, {
+            date: task.memory_date,
+            snippet: `Task: ${task.title}`,
+          }),
+        );
+      taggedMemories
+        .filter((entry) => entry.tag.toLocaleLowerCase().includes(query))
+        .forEach((entry) => {
+          const key = `memory:${entry.memoryId}`;
+          if (!candidates.has(key)) {
+            candidates.set(key, {
+              memoryId: entry.memoryId,
+              snippet: `Tag: ${entry.tag}`,
+            });
+          }
+        });
+
+      for (const candidate of candidates.values()) {
+        const memory = candidate.memoryId
+          ? await localMemoryRepository.getMemoryById(candidate.memoryId)
+          : candidate.date
+            ? await localMemoryRepository.getMemoryByDate(candidate.date)
+            : null;
+        if (!memory || sealedIds.has(memory.id) || results.some((result) => result.id === memory.id)) continue;
+        if (filters.date && memory.date !== filters.date) continue;
+        if (filters.year && !memory.date.startsWith(`${filters.year}-`)) continue;
+        if (filters.mood && memory.mood !== filters.mood) continue;
+        if (
+          filters.place &&
+          !memory.place_name?.toLocaleLowerCase().includes(filters.place.toLocaleLowerCase())
+        ) continue;
+        if (filters.isHighlightOnly && !memory.is_highlight) continue;
+
+        const items = await localMemoryRepository.getItemsByMemoryId(memory.id);
+        results.push({
+          id: memory.id,
+          date: memory.date,
+          title: memory.title,
+          mood: (memory.mood as MoodType) ?? null,
+          place_name: memory.place_name ?? null,
+          is_highlight: memory.is_highlight,
+          snippet: candidate.snippet,
+          has_photo: items.some((item) => item.item_type === 'photo'),
+          has_video: items.some((item) => item.item_type === 'video'),
+          has_voice: items.some((item) => item.item_type === 'voice'),
+          is_offline_result: true,
+          is_pinned: memory.is_pinned ?? false,
+        });
+      }
+    }
+
+    let filtered = results;
+    if (filters.tag) {
+      const tagged = await organizationRepository.getAllTaggedMemories();
+      const memoryIds = new Set(
+        tagged
+          .filter((entry) => entry.tag.toLocaleLowerCase() === filters.tag!.toLocaleLowerCase())
+          .map((entry) => entry.memoryId),
+      );
+      filtered = filtered.filter((result) => memoryIds.has(result.id));
+    }
+    if (filters.collectionId) {
+      const memoryIds = new Set(
+        await organizationRepository.getMemoryIdsForCollection(filters.collectionId),
+      );
+      filtered = filtered.filter((result) => memoryIds.has(result.id));
+    }
+    if (filters.pinnedOnly) {
+      const pinned = await Promise.all(
+        filtered.map(async (result) => ({
+          result,
+          memory: await localMemoryRepository.getMemoryById(result.id),
+        })),
+      );
+      filtered = pinned
+        .filter(({ memory }) => Boolean(memory?.is_pinned))
+        .map(({ result }) => ({ ...result, is_pinned: true }));
+    }
+
+    return filtered.sort((a, b) => b.date.localeCompare(a.date));
   }
 
   /**

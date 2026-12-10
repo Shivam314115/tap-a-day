@@ -1,11 +1,13 @@
-import React from 'react';
-import { StyleSheet, View, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, StyleSheet, View, Pressable } from 'react-native';
 import { useTheme } from '@/src/theme';
+import { isTestEnvironment, useReducedMotion } from '@/src/animation';
 
 export interface WaveformVisualizerProps {
   mode: 'live' | 'playback';
   metering?: number; // 0.0 to 1.0
   progress?: number; // 0.0 to 1.0 for playback
+  isActive?: boolean;
   onSeek?: (progress: number) => void;
   barCount?: number;
   height?: number;
@@ -15,11 +17,40 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
   mode,
   metering = 0.5,
   progress = 0,
+  isActive = mode === 'live',
   onSeek,
   barCount = 28,
   height = 48,
 }) => {
   const theme = useTheme();
+  const reducedMotion = useReducedMotion();
+  const [pulsePhase] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (!isActive || reducedMotion || isTestEnvironment()) {
+      pulsePhase.stopAnimation();
+      pulsePhase.setValue(0);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulsePhase, {
+          toValue: 1,
+          duration: theme.motion.duration.expressive,
+          easing: theme.motion.easing.linear,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pulsePhase, {
+          toValue: 0,
+          duration: theme.motion.duration.expressive,
+          easing: theme.motion.easing.linear,
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [isActive, pulsePhase, reducedMotion, theme.motion.duration.expressive, theme.motion.easing.linear]);
 
   const staticHeights = React.useMemo(() => {
     return Array.from({ length: barCount }, (_, i) => {
@@ -59,6 +90,20 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
 
         const barHeight = Math.max(4, Math.round(liveScale * height));
 
+        const isCurrentBar =
+          mode === 'playback' &&
+          isActive &&
+          Math.abs(barProgress - progress) < 1 / Math.max(barCount - 1, 1);
+
+        const barScaleY = isCurrentBar
+          ? pulsePhase.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.2] })
+          : mode === 'live' && isActive
+            ? pulsePhase.interpolate({
+                inputRange: [0, 1],
+                outputRange: index % 2 === 0 ? [0.88, 1.12] : [1.08, 0.9],
+              })
+            : 1;
+
         return (
           <Pressable
             key={index}
@@ -66,11 +111,12 @@ export const WaveformVisualizer: React.FC<WaveformVisualizerProps> = ({
             onPress={() => handleBarPress(index)}
             style={styles.barPressArea}
           >
-            <View
+            <Animated.View
               style={[
                 styles.bar,
                 {
                   height: barHeight,
+                  transform: [{ scaleY: barScaleY }],
                   backgroundColor:
                     isPast || mode === 'live'
                       ? theme.colors.notebook.violet

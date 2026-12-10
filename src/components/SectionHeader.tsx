@@ -30,7 +30,7 @@ export function SectionHeader({ title, actionText, onAction, style }: SectionHea
           styles.title,
           {
             color: theme.colors.onSurface,
-            fontFamily: theme.fonts.handwrittenNeat,
+            fontFamily: theme.fonts.uiBold,
           },
         ]}
       >

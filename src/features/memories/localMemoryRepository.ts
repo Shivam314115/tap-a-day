@@ -1,4 +1,8 @@
 import { localDb, ILocalDb } from '@/src/platform/localDb';
+import {
+  removeMemoryFromFts,
+  syncMemoryFts,
+} from '@/src/features/insights/ftsIndex';
 
 export interface LocalMemory {
   id: string;
@@ -10,6 +14,7 @@ export interface LocalMemory {
   latitude?: number | null;
   longitude?: number | null;
   is_highlight: boolean;
+  is_pinned?: boolean;
   sync_status: 'synced' | 'pending_insert' | 'pending_update' | 'pending_delete';
   created_at: string;
   updated_at: string;
@@ -17,6 +22,8 @@ export interface LocalMemory {
 
 export type LocalItemType = 'text' | 'photo' | 'video' | 'voice' | 'place';
 export type MediaSourceType = 'app_folder' | 'external_gallery';
+export type OcrStatusType = 'none' | 'pending' | 'done' | 'failed';
+export type TranscriptStatusType = 'none' | 'pending' | 'processing' | 'done' | 'failed';
 
 export interface LocalMemoryItem {
   id: string;
@@ -34,6 +41,16 @@ export interface LocalMemoryItem {
   external_asset_id?: string | null;
   thumbnail_path?: string | null;
   sha256?: string | null;
+  ocr_text?: string | null;
+  ocr_status?: OcrStatusType;
+  ocr_updated_at?: string | null;
+  ai_context?: string | null;
+  transcript_text?: string | null;
+  transcript_status?: TranscriptStatusType;
+  transcript_updated_at?: string | null;
+  pos_x?: number | null;
+  pos_y?: number | null;
+  item_meta?: string | null;
   order_index: number;
   sync_status: 'synced' | 'pending_insert' | 'pending_update' | 'pending_delete';
   created_at: string;
@@ -56,6 +73,7 @@ export interface LocalSearchResult {
   mood: string | null;
   place_name: string | null;
   is_highlight: boolean;
+  is_pinned?: boolean;
   snippet?: string | null;
   has_photo: boolean;
   has_video?: boolean;
@@ -65,9 +83,33 @@ export interface LocalSearchResult {
 export class LocalMemoryRepository {
   constructor(private db: ILocalDb = localDb) {}
 
+  getDatabase(): ILocalDb {
+    return this.db;
+  }
+
+  async getActiveSealedMemoryIds(todayStr?: string): Promise<Set<string>> {
+    try {
+      const d = todayStr ?? new Date().toISOString().slice(0, 10);
+      const rows = await this.db.getAllAsync<{
+        memory_id: string;
+        unlock_date: string;
+        unlocked_at: string | null;
+      }>(`SELECT memory_id, unlock_date, unlocked_at FROM local_capsules`);
+      const sealed = new Set<string>();
+      for (const r of rows) {
+        if (!r.unlocked_at && r.unlock_date > d) {
+          sealed.add(r.memory_id);
+        }
+      }
+      return sealed;
+    } catch {
+      return new Set<string>();
+    }
+  }
+
   async saveMemory(memory: LocalMemory): Promise<void> {
     await this.db.runAsync(
-      `INSERT OR REPLACE INTO local_memories (id, owner_id, date, title, mood, place_name, latitude, longitude, is_highlight, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO local_memories (id, owner_id, date, title, mood, place_name, latitude, longitude, is_highlight, is_pinned, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         memory.id,
         memory.owner_id,
@@ -78,11 +120,13 @@ export class LocalMemoryRepository {
         memory.latitude ?? null,
         memory.longitude ?? null,
         memory.is_highlight ? 1 : 0,
+        memory.is_pinned ? 1 : 0,
         memory.sync_status,
         memory.created_at,
         memory.updated_at,
       ],
     );
+    await syncMemoryFts(this.db, memory.id);
   }
 
   async getMemoryByDate(date: string): Promise<LocalMemory | null> {
@@ -102,6 +146,7 @@ export class LocalMemoryRepository {
       latitude: row.latitude ?? null,
       longitude: row.longitude ?? null,
       is_highlight: Boolean(row.is_highlight),
+      is_pinned: Boolean(row.is_pinned),
       sync_status: row.sync_status,
       created_at: row.created_at,
       updated_at: row.updated_at,
@@ -132,10 +177,15 @@ export class LocalMemoryRepository {
   }
 
   async getRecentMemories(limit = 10): Promise<LocalMemory[]> {
+    const sealedIds = await this.getActiveSealedMemoryIds();
+    const fetchLimit = limit + sealedIds.size;
     const rows = await this.db.getAllAsync<any>(
-      `SELECT * FROM local_memories ORDER BY date DESC LIMIT ${limit}`,
+      `SELECT * FROM local_memories ORDER BY date DESC LIMIT ${fetchLimit}`,
     );
-    return rows.map((row) => ({
+    return rows
+      .filter((row) => !sealedIds.has(row.id))
+      .slice(0, limit)
+      .map((row) => ({
       id: row.id,
       owner_id: row.owner_id,
       date: row.date,
@@ -208,8 +258,18 @@ export class LocalMemoryRepository {
   }
 
   async deleteMemory(id: string): Promise<void> {
+    await this.db.runAsync(`DELETE FROM local_memory_tags WHERE memory_id = ?`, [id]);
+    await this.db.runAsync(`DELETE FROM local_collection_memories WHERE memory_id = ?`, [id]);
     await this.db.runAsync(`DELETE FROM local_memory_items WHERE memory_id = ?`, [id]);
     await this.db.runAsync(`DELETE FROM local_memories WHERE id = ?`, [id]);
+    await removeMemoryFromFts(this.db, id);
+  }
+
+  async setPinned(id: string, isPinned: boolean): Promise<void> {
+    await this.db.runAsync(
+      `UPDATE local_memories SET is_pinned = ?, updated_at = ? WHERE id = ?`,
+      [isPinned ? 1 : 0, new Date().toISOString(), id],
+    );
   }
 
   private mapItemRow(row: any): LocalMemoryItem {
@@ -229,6 +289,16 @@ export class LocalMemoryRepository {
       external_asset_id: row.external_asset_id ?? null,
       thumbnail_path: row.thumbnail_path ?? null,
       sha256: row.sha256 ?? null,
+      ocr_text: row.ocr_text ?? null,
+      ocr_status: (row.ocr_status as OcrStatusType) ?? 'none',
+      ocr_updated_at: row.ocr_updated_at ?? null,
+      ai_context: row.ai_context ?? null,
+      transcript_text: row.transcript_text ?? null,
+      transcript_status: (row.transcript_status as TranscriptStatusType) ?? 'none',
+      transcript_updated_at: row.transcript_updated_at ?? null,
+      pos_x: typeof row.pos_x === 'number' ? row.pos_x : null,
+      pos_y: typeof row.pos_y === 'number' ? row.pos_y : null,
+      item_meta: row.item_meta ?? null,
       order_index: row.order_index ?? 0,
       sync_status: row.sync_status,
       created_at: row.created_at,
@@ -238,7 +308,7 @@ export class LocalMemoryRepository {
 
   async saveItem(item: LocalMemoryItem): Promise<void> {
     await this.db.runAsync(
-      `INSERT OR REPLACE INTO local_memory_items (id, memory_id, item_type, text_content, media_path, latitude, longitude, place_name, duration_sec, size_bytes, mime_type, media_source, external_asset_id, thumbnail_path, sha256, order_index, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO local_memory_items (id, memory_id, item_type, text_content, media_path, latitude, longitude, place_name, duration_sec, size_bytes, mime_type, media_source, external_asset_id, thumbnail_path, sha256, ocr_text, ocr_status, ocr_updated_at, ai_context, transcript_text, transcript_status, transcript_updated_at, pos_x, pos_y, item_meta, order_index, sync_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         item.id,
         item.memory_id,
@@ -255,11 +325,90 @@ export class LocalMemoryRepository {
         item.external_asset_id ?? null,
         item.thumbnail_path ?? null,
         item.sha256 ?? null,
+        item.ocr_text ?? null,
+        item.ocr_status ?? 'none',
+        item.ocr_updated_at ?? null,
+        item.ai_context ?? null,
+        item.transcript_text ?? null,
+        item.transcript_status ?? 'none',
+        item.transcript_updated_at ?? null,
+        item.pos_x ?? null,
+        item.pos_y ?? null,
+        item.item_meta ?? null,
         item.order_index,
         item.sync_status,
         item.created_at,
         item.updated_at,
       ],
+    );
+    await syncMemoryFts(this.db, item.memory_id);
+  }
+
+  async updateItemTranscript(
+    id: string,
+    transcriptText: string | null,
+    status: TranscriptStatusType,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db.runAsync(
+      `UPDATE local_memory_items SET transcript_text = ?, transcript_status = ?, transcript_updated_at = ?, updated_at = ? WHERE id = ?`,
+      [transcriptText, status, now, now, id],
+    );
+    const updated = await this.getItemById(id);
+    if (updated?.memory_id) {
+      await syncMemoryFts(this.db, updated.memory_id);
+    }
+  }
+
+  async getPendingVoiceItems(): Promise<LocalMemoryItem[]> {
+    const items = await this.getAllItems();
+    return items.filter(
+      (item) =>
+        item.item_type === 'voice' &&
+        Boolean(item.media_path) &&
+        (item.transcript_status === 'pending' ||
+          item.transcript_status === 'processing' ||
+          item.transcript_status === 'none' ||
+          !item.transcript_status),
+    );
+  }
+
+  async updateItemOcr(
+    id: string,
+    ocrText: string | null,
+    ocrStatus: OcrStatusType,
+    aiContext?: string | null,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db.runAsync(
+      `UPDATE local_memory_items SET ocr_text = ?, ocr_status = ?, ocr_updated_at = ?, ai_context = ?, updated_at = ? WHERE id = ?`,
+      [ocrText, ocrStatus, now, aiContext ?? null, now, id],
+    );
+    const updated = await this.getItemById(id);
+    if (updated?.memory_id) {
+      await syncMemoryFts(this.db, updated.memory_id);
+    }
+  }
+
+  async updateItemCanvasPosition(
+    id: string,
+    posX: number,
+    posY: number,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    await this.db.runAsync(
+      `UPDATE local_memory_items SET pos_x = ?, pos_y = ?, updated_at = ? WHERE id = ?`,
+      [Math.round(posX), Math.round(posY), now, id],
+    );
+  }
+
+  async getUnindexedPhotoItems(): Promise<LocalMemoryItem[]> {
+    const items = await this.getAllItems();
+    return items.filter(
+      (item) =>
+        item.item_type === 'photo' &&
+        Boolean(item.media_path) &&
+        (!item.ocr_status || item.ocr_status === 'none' || item.ocr_status === 'failed'),
     );
   }
 
@@ -269,6 +418,14 @@ export class LocalMemoryRepository {
       [memoryId],
     );
     return rows.map((row) => this.mapItemRow(row));
+  }
+
+  async getItemById(id: string): Promise<LocalMemoryItem | null> {
+    const row = await this.db.getFirstAsync<any>(
+      `SELECT * FROM local_memory_items WHERE id = ?`,
+      [id],
+    );
+    return row ? this.mapItemRow(row) : null;
   }
 
   async getAllItems(): Promise<LocalMemoryItem[]> {
@@ -288,7 +445,11 @@ export class LocalMemoryRepository {
   }
 
   async deleteItem(id: string): Promise<void> {
+    const existing = await this.getItemById(id);
     await this.db.runAsync(`DELETE FROM local_memory_items WHERE id = ?`, [id]);
+    if (existing?.memory_id) {
+      await syncMemoryFts(this.db, existing.memory_id);
+    }
   }
 
   async updateMemorySyncStatus(
@@ -346,18 +507,20 @@ export class LocalMemoryRepository {
     if (query && query.trim().length > 0) {
       const q = `%${query.trim()}%`;
       whereClauses.push(
-        '(m.title LIKE ? OR m.date LIKE ? OR m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content LIKE ? OR i.place_name LIKE ?)))',
+        '(m.title LIKE ? OR m.date LIKE ? OR m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content LIKE ? OR i.place_name LIKE ? OR i.ocr_text LIKE ? OR i.ai_context LIKE ? OR i.transcript_text LIKE ?)))',
       );
-      params.push(q, q, q, q, q);
+      params.push(q, q, q, q, q, q, q, q);
     }
 
     const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
     const sql = `SELECT m.* FROM local_memories m ${whereSql} ORDER BY m.date DESC`;
 
     const rows = await this.db.getAllAsync<any>(sql, params);
+    const sealedIds = await this.getActiveSealedMemoryIds();
 
     const results: LocalSearchResult[] = [];
     for (const row of rows) {
+      if (sealedIds.has(row.id)) continue;
       const items = await this.getItemsByMemoryId(row.id);
       let snippet: string | null = null;
       let hasPhoto = false;
@@ -369,16 +532,42 @@ export class LocalMemoryRepository {
         if (item.item_type === 'video') hasVideo = true;
         if (item.item_type === 'voice') hasVoice = true;
 
-        if (query && item.text_content && !snippet) {
-          const lowerText = item.text_content.toLowerCase();
+        if (query && !snippet) {
           const lowerQ = query.toLowerCase();
-          const matchIdx = lowerText.indexOf(lowerQ);
-          if (matchIdx !== -1) {
-            const start = Math.max(0, matchIdx - 20);
-            const end = Math.min(item.text_content.length, matchIdx + query.length + 40);
-            const prefix = start > 0 ? '...' : '';
-            const suffix = end < item.text_content.length ? '...' : '';
-            snippet = `${prefix}${item.text_content.substring(start, end).trim()}${suffix}`;
+          if (item.text_content) {
+            const lowerText = item.text_content.toLowerCase();
+            const matchIdx = lowerText.indexOf(lowerQ);
+            if (matchIdx !== -1) {
+              const start = Math.max(0, matchIdx - 20);
+              const end = Math.min(item.text_content.length, matchIdx + query.length + 40);
+              const prefix = start > 0 ? '...' : '';
+              const suffix = end < item.text_content.length ? '...' : '';
+              snippet = `${prefix}${item.text_content.substring(start, end).trim()}${suffix}`;
+            }
+          }
+          if (!snippet && (item.ai_context || item.ocr_text)) {
+            const visualText = item.ai_context || item.ocr_text || '';
+            const lowerVis = visualText.toLowerCase();
+            const visIdx = lowerVis.indexOf(lowerQ);
+            if (visIdx !== -1) {
+              const start = Math.max(0, visIdx - 16);
+              const end = Math.min(visualText.length, visIdx + query.length + 46);
+              const prefix = start > 0 ? '...' : '';
+              const suffix = end < visualText.length ? '...' : '';
+              snippet = `Photo context: ${prefix}${visualText.substring(start, end).trim()}${suffix}`;
+            }
+          }
+          if (!snippet && item.transcript_text) {
+            const trText = item.transcript_text;
+            const lowerTr = trText.toLowerCase();
+            const trIdx = lowerTr.indexOf(lowerQ);
+            if (trIdx !== -1) {
+              const start = Math.max(0, trIdx - 16);
+              const end = Math.min(trText.length, trIdx + query.length + 46);
+              const prefix = start > 0 ? '...' : '';
+              const suffix = end < trText.length ? '...' : '';
+              snippet = `Voice transcript: ${prefix}${trText.substring(start, end).trim()}${suffix}`;
+            }
           }
         }
       }

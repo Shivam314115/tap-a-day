@@ -11,12 +11,14 @@ Token values live in `docs/design/DESIGN_TOKENS.md`. This file defines theme org
 
 ## Shared Notebook Components (`src/components/`)
 - **Surfaces & Backgrounds**: `NotebookBackground`, `PaperSurface`, `PaperNote` (washi-tape sticky notes), `PaperDivider`
-- **Media & Cards**: `PolaroidCard`, `VideoMemoryCard`, `VoiceNoteCard`, `WaveformVisualizer`, `MemoryCard`, `MapPreview`
+- **Media & Cards**: `PolaroidCard`, `VideoMemoryCard`, `VoiceNoteCard`, `WaveformVisualizer`, `MemoryCard`, `MapPreview`, `PhotoViewerModal`
 - **Moods & Calendar**: `MoodChip`, `MoodDot`, `MoodBadge`, `CalendarDayCell`, `HeatmapCell`, `YearHeatmap`, `StreakPill`, `HandDrawnHighlight`
 - **Controls & Sheets**: `PrimaryButton`, `SecondaryButton`, `EmptyState`, `SectionHeader`, `AppBottomSheet`, `AddSheet`
+- **Motion Primitives (`src/animation/`)**: `useReducedMotion`, `usePressAnimation`, `useEntranceAnimation`, `useStampAnimation`, `useInkDrawProgress`, `AnimatedNotebookEntrance`, `AnimatedInkCircle`, `AnimatedSaveStamp`, `AnimatedPencilLoader`, `AnimatedDoodleCharacter`
 
 ## Rules
 1. Zero raw hex literals outside `src/theme/` (verified by `noHexOutsideTheme.test.ts`).
 2. Never pass `fontWeight` alongside 400-weight bundled handwriting fonts.
-3. Moods pair color + glyph (+ label in Detail/Story/Search). Heatmap never uses mood fills.
-4. Light & dark themes, reduced motion, and `>= 4.5:1` contrast verified via Jest (`contrast.test.ts`).
+3. Consistent 2-font rule: `DM Sans` for all UI chrome; user-chosen `journalFont` strictly for journal prose, prompts, titles, and captions.
+4. Moods pair color + glyph (+ label in Detail/Story/Search). Heatmap never uses mood fills.
+5. Light & dark themes, reduced motion (`AccessibilityInfo`), and `>= 4.5:1` contrast verified via Jest (`contrast.test.ts`).

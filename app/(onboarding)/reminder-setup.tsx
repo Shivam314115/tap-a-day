@@ -111,13 +111,13 @@ export default function ReminderSetupScreen() {
               { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            Step 3 of 3
+            Step 2 of 2
           </Text>
 
           <Text
             style={[
               styles.title,
-              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             When should we nudge you?

@@ -145,7 +145,7 @@ export default function LockScreen() {
                 styles.title,
                 {
                   color: theme.colors.onSurface,
-                  fontFamily: theme.fonts.handwrittenCursive,
+                  fontFamily: theme.fonts.uiBold,
                 },
               ]}
             >

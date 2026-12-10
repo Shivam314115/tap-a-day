@@ -28,6 +28,9 @@ import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { PLANS } from '@/src/config/plans';
 import { useAuthStore } from '@/src/features/auth';
 import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { voiceAsr } from '@/src/platform/voiceAsr';
+import { voiceTranscriptionQueue } from '@/src/features/voice/transcriptionQueue';
+import { isFeatureEnabled } from '@/src/config/features';
 
 function formatTimer(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -178,6 +181,10 @@ export default function VoiceScreen() {
         return;
       }
 
+      if (result.itemId && isFeatureEnabled('voiceTranscription') && voiceAsr.isSupported()) {
+        void voiceTranscriptionQueue.enqueueVoiceItem(result.itemId);
+      }
+
       router.replace({
         pathname: '/day/[date]' as any,
         params: { date: selectedDate },
@@ -221,7 +228,7 @@ export default function VoiceScreen() {
                 styles.headerTitle,
                 {
                   color: theme.colors.onSurface,
-                  fontFamily: theme.fonts.handwrittenNeat,
+                  fontFamily: theme.fonts.uiBold,
                 },
               ]}
             >
@@ -330,7 +337,7 @@ export default function VoiceScreen() {
                   styles.instructionText,
                   {
                     color: theme.colors.onSurfaceMuted,
-                    fontFamily: theme.fonts.handwritten,
+                    fontFamily: theme.fonts.ui,
                   },
                 ]}
               >
@@ -378,6 +385,7 @@ export default function VoiceScreen() {
                 <View style={styles.waveformWrapper}>
                   <WaveformVisualizer
                     mode="live"
+                    isActive={isRecording}
                     metering={isRecording ? metering : 0.2}
                     height={64}
                     barCount={30}
@@ -448,7 +456,7 @@ export default function VoiceScreen() {
               <Text
                 style={[
                   styles.previewHeading,
-                  { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
                 ]}
               >
                 Review Your Voice Note

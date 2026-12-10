@@ -1,7 +1,10 @@
 import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
-import SettingsScreen from '../(tabs)/settings';
+import ShelfScreen from '../(tabs)/settings';
+import SettingsScreen from '../settings-detail';
 import BackupScreen from '../backup';
+import { organizationRepository } from '@/src/features/organization/organizationRepository';
+import * as featuresConfig from '@/src/config/features';
 import { ThemeProvider, useJournalFontStore } from '@/src/theme';
 import { useAuthStore } from '@/src/features/auth';
 import { profileRepository } from '@/src/features/profile';
@@ -14,24 +17,71 @@ const mockPush = jest.fn();
 const mockReplace = jest.fn();
 const mockBack = jest.fn();
 
-jest.mock('expo-router', () => ({
-  useRouter: () => ({
-    push: mockPush,
-    replace: mockReplace,
-    back: mockBack,
-  }),
-}));
+jest.mock('expo-router', () => {
+  const ReactModule = jest.requireActual('react') as typeof import('react');
+  return {
+    useRouter: () => ({
+      push: mockPush,
+      replace: mockReplace,
+      back: mockBack,
+    }),
+    useFocusEffect: (cb: () => void | (() => void)) => {
+      ReactModule.useEffect(() => cb(), [cb]);
+    },
+  };
+});
 
-describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
+describe('Settings, Shelf & Backup Screens (T12.1–T12.4 + Phase 2.4)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(featuresConfig, 'isFeatureEnabled').mockImplementation((key) => {
+      if (key === 'cloudAccount') return false;
+      return true;
+    });
     useAuthStore.setState({
       user: { id: 'user-1', email: 'elena@example.com' } as any,
     });
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  describe('ShelfScreen (Phase 2.4)', () => {
+    it('renders collections as book volumes and navigates to settings via gear icon', async () => {
+      jest.spyOn(organizationRepository, 'listCollections').mockResolvedValue([
+        {
+          id: 'col-1',
+          name: 'Kyoto Trip',
+          normalized_name: 'kyoto trip',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          memory_count: 4,
+        },
+      ]);
+
+      const { getByText, getByLabelText } = await render(
+        <ThemeProvider>
+          <ShelfScreen />
+        </ThemeProvider>,
+      );
+
+      await waitFor(() => {
+        expect(getByText('Shelf')).toBeTruthy();
+        expect(getByText('Kyoto Trip')).toBeTruthy();
+        expect(getByText('4 entries')).toBeTruthy();
+        expect(getByLabelText('Open settings')).toBeTruthy();
+      });
+
+      await act(async () => {
+        fireEvent.press(getByLabelText('Open settings'));
+      });
+      expect(mockPush).toHaveBeenCalledWith('/settings-detail');
+    });
+  });
+
   describe('SettingsScreen (T12.1 AC: all links work)', () => {
-    it('renders profile card, reminder settings, app lock, backup link, and plan summary', async () => {
+    it('renders Settings screen test labels cleanly', async () => {
       jest.spyOn(profileRepository, 'getProfile').mockResolvedValue({
         data: {
           id: 'user-1',
@@ -45,7 +95,7 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
         error: null,
       });
 
-      const { getByText, getByLabelText } = await render(
+      const { getByText, getByLabelText, queryByText } = await render(
         <ThemeProvider>
           <SettingsScreen />
         </ThemeProvider>,
@@ -58,11 +108,12 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
         expect(getByText('App Lock (PIN)')).toBeTruthy();
         expect(getByText('Backup & Export')).toBeTruthy();
         expect(getByLabelText('Open Backup and Export screen')).toBeTruthy();
+        expect(getByLabelText('Personalize Daily Prompts and Interests')).toBeTruthy();
         expect(getByText('Storage Mode: Local-First')).toBeTruthy();
         expect(getByText('On-device storage in private Tap a Day folder')).toBeTruthy();
         expect(getByText('Appearance')).toBeTruthy();
         expect(getByText('About')).toBeTruthy();
-        expect(getByText('Sign Out')).toBeTruthy();
+        expect(queryByText('Sign Out')).toBeNull();
         expect(getByText('Delete Account & All Data')).toBeTruthy();
       });
     });
@@ -165,7 +216,8 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
       expect(saveSpy).toHaveBeenCalledWith(expect.any(String), 9, 0, true);
     });
 
-    it('handles Sign Out button tap (T12.1)', async () => {
+    it('handles Sign Out button tap when cloudAccount is enabled (T12.1)', async () => {
+      jest.spyOn(featuresConfig, 'isFeatureEnabled').mockReturnValue(true);
       const signOutSpy = jest
         .spyOn(useAuthStore.getState(), 'signOut')
         .mockResolvedValue();
@@ -228,7 +280,7 @@ describe('Settings & Backup Screens (T12.1, T12.2, T12.3, T12.4)', () => {
 
       expect(deleteSpy).toHaveBeenCalledWith('DELETE');
       await waitFor(() => {
-        expect(mockReplace).toHaveBeenCalledWith('/(auth)/welcome');
+        expect(mockReplace).toHaveBeenCalledWith('/');
       });
     });
   });

@@ -19,6 +19,7 @@ export interface JournalFontOption {
   fontFamily: string;
   fontSize: number;
   lineHeight: number;
+  baselineOffset: number;
 }
 
 export interface PenTipOption {
@@ -46,6 +47,7 @@ export const JOURNAL_FONT_OPTIONS: JournalFontOption[] = [
     fontFamily: fonts.handwritten,
     fontSize: 18,
     lineHeight: NOTEBOOK_LINE_HEIGHT,
+    baselineOffset: 4,
   },
   {
     id: 'shadows_into_light',
@@ -55,6 +57,7 @@ export const JOURNAL_FONT_OPTIONS: JournalFontOption[] = [
     fontFamily: fonts.handwrittenNeat,
     fontSize: 18,
     lineHeight: NOTEBOOK_LINE_HEIGHT,
+    baselineOffset: 4,
   },
   {
     id: 'dawning_of_a_new_day',
@@ -64,6 +67,7 @@ export const JOURNAL_FONT_OPTIONS: JournalFontOption[] = [
     fontFamily: fonts.handwrittenCursive,
     fontSize: 21,
     lineHeight: NOTEBOOK_LINE_HEIGHT,
+    baselineOffset: 6,
   },
 ];
 

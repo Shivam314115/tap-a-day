@@ -86,3 +86,35 @@ Rules: one milestone at a time; each task fits one session; tick a box only when
 - [x] **Local-First Persistence Fix**: Fixed `runLocalMigrations()` startup boot gate in `app/_layout.tsx`, removed native silent RAM fallback in `ExpoLocalDb`, added `useFocusEffect` reloads across `day/[date]`, `story/[date]`, and `year`, unified UUID generation, and decoupled active Supabase cloud storage uploads via `CLOUD_SYNC_IMPLEMENTED = false` (reserved for future Paid Cloud Sync Tier).
 - [x] **App Media Folder & Zero-Duplication Policy (`localMediaManager.ts`)**: Captured photos, videos, voice notes, and thumbnails stored under `tapaday_media/`; gallery attachments reference external assets (`external_gallery`) without copying or duplicating.
 - [x] **Video Support (`app/video.tsx`, `VideoMemoryCard.tsx`)**: Camera video recording, zero-copy gallery video linking, local thumbnails, native `expo-video` playback, and search/home integration.
+- [x] **Paper & Ink Motion System (`src/animation/`, `src/theme/motion.ts`) & Consistent Typography**: Centralized tactile paper-press, bottom sheet swipe/spring, SVG ink circle & checkmark stamps, `PhotoViewerModal` scale/swipe-down, `AnimatedPencilLoader`, `NotebookTabBar` active underline transitions, `useReducedMotion()` support, subtle `Vibration` haptics, and unified `DM Sans` UI + single user-selected `journalFont` across all screens.
+- [x] **Local-First On-Device AI, Photo OCR & Insights (`docs/LOCAL_AI_AND_INSIGHTS.md`)**: Migration `006` (`ocr_text`, `ocr_status`, `local_ai_summaries`), device RAM profiler, sequential `1280px` downscaled OCR service + search integration, deterministic SQLite stats (`statsService`), token-budgeted TF-IDF/TextRank RAG (`ragRetriever`, `summarizerEngine`), optional quantized GGUF SLM runtime (`src/platform/localAi/`), and `app/insights.tsx` UI.
+- [x] **Hardware Stabilization, Context-Aware OCR, Dynamic Pinch-Zoomable Journal Canvas, Today Mood Check-In, Habits/Checklists & Direct Video Captions (`docs/DYNAMIC_JOURNAL_CANVAS.md`, `docs/USER_API_SPEC.md`)**: Real `expo-device` RAM gating (`>= 8 GB` for 1.5B), 2-thread cool-down lifecycle for `Llama 3.2`, 2-arg `(uri, 'Latin')` ML Kit OCR fix + note-aware photo `ai_context`, Migration `007` (`pos_x`/`pos_y`/`ai_context`/`local_tasks`/`local_habits`), mood check-in moved to Today tab (`/(tabs)/home`), giant `960x1800` 2D-scrollable pinch-to-zoom sheet (`0.45x–2.5x`, no `+`/`-` zoom buttons) with draggable photos/videos/voice notes/floating notes, baseline-aligned cursive on `28dp` lines, bottom-most Pen/Tools dock, physical checkboxes/habits + User API snapshot export, and direct inside-video captions.
+
+## User-Requested Improvements
+- [x] UI/font consistency audit: UI typography uses the documented DM Sans tokens and journal prose uses the selected handwriting font; no unstyled `Text`/`TextInput` elements were found.
+- [x] Journal canvas and checklist improvements: direct tap-to-place editable notes, dynamic media positioning below the measured writing/checklist area, ruled-line snapping, collision avoidance, a vertically growing canvas, 48dp checklist controls, and resetting habit selection after each task.
+- [x] Local AI safety: remove Qwen 2.5 1.5B from the catalog and fail closed when device RAM is unknown; keep deterministic local summaries and Q&A available.
+- [x] Local OCR/SLM roadmap documented in `docs/LOCAL_AI_AND_INSIGHTS.md`.
+
+## Next User-Requested Feature Phases
+- [x] **Phase 1 — Fast capture entry point:** Android home-screen widget routes to the existing local note, photo, voice, and mood flows. Capture and save behavior remains inside the app's established local-first screens.
+- [x] **Phase 2 — Memory organization and search:** User tags, collections, pinning, checklist/tag/date/OCR search, and editable recognized OCR text.
+- [x] **Phase 3 — Reviewed local AI actions:** Reviewable summary/title/tag/task/date suggestions and AI-assisted drafts grounded in selected local sources. Local voice transcription remains deferred because no on-device ASR runtime/model is present.
+- [x] **Phase 4 — Tidy canvas action:** Deterministic spacing and collision layout, preserve writing boundaries, and an explicit undo path.
+- [x] **Phase 5 — Reflection, habit history, and portable privacy:** Existing user-controlled reminders plus non-shaming habit history, and local JSON archive restore alongside existing app lock and export. Restore imports journal metadata and references; it does not package app-owned media bytes.
+
+## Product Brief Phases (2026-12-08)
+
+The requested direction and phase acceptance notes live in [`docs/ROADMAP.md`](ROADMAP.md). This checklist records status without treating planned work as shipped.
+
+- [x] Phase 0 static route/schema/AI map documented (`docs/AUDIT.md`).
+- [ ] Phase 0 development seed utility and seeded migration validation.
+- [ ] Phase 0 named-device performance baseline.
+- [ ] Phase 1 AI failure reproduction, deterministic quality, grounded date-aware Q&A, context budgeting, timeout/cancel, model integrity, and QA fixture suite.
+- [ ] Phase 2 full media backup, Day-page spatial view, offline transcription, and offline-only onboarding/account cleanup.
+- [ ] Phase 3 retention features.
+- [ ] Phase 4 capture and self-expression features.
+- [ ] Phase 5 shareable export formats.
+- [ ] Phase 6 measured optimization.
+
+Do not check a phase until its acceptance criteria, tests, Android run (where hardware is available), documentation, and isolated commit are complete.

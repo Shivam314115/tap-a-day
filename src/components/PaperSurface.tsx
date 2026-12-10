@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, ViewStyle, StyleProp } from 'react-native';
+import { Animated, View, Text, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
+import { useEntranceAnimation } from '@/src/animation';
 
 export interface PaperSurfaceProps {
   children: React.ReactNode;
@@ -185,9 +186,14 @@ export function HandDrawnHighlight({
 }: HandDrawnHighlightProps) {
   const theme = useTheme();
   const isSmall = size === 'sm';
+  const revealStyle = useEntranceAnimation({
+    translateY: 0,
+    fromScale: 0.9,
+    duration: theme.motion.duration.normal,
+  });
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.highlightBadge,
         {
@@ -197,6 +203,7 @@ export function HandDrawnHighlight({
           paddingHorizontal: isSmall ? theme.spacing.sm : theme.spacing.md,
           paddingVertical: isSmall ? 3 : 5,
         },
+        revealStyle,
         style,
       ]}
     >
@@ -217,7 +224,7 @@ export function HandDrawnHighlight({
       >
         {label}
       </Text>
-    </View>
+    </Animated.View>
   );
 }
 

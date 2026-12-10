@@ -155,6 +155,304 @@ export const MIGRATIONS: LocalMigration[] = [
       `);
     },
   },
+  {
+    id: 6,
+    name: '006_ai_ocr_and_insights_cache',
+    up: async (db: ILocalDb) => {
+      const addColumnIfMissing = async (sql: string) => {
+        try {
+          await db.execAsync(sql);
+        } catch {
+          // Column may already exist on fresh installs
+        }
+      };
+
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN ocr_text TEXT;');
+      await addColumnIfMissing(
+        "ALTER TABLE local_memory_items ADD COLUMN ocr_status TEXT NOT NULL DEFAULT 'none';",
+      );
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN ocr_updated_at TEXT;');
+
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_ai_summaries (
+          id TEXT PRIMARY KEY,
+          period_type TEXT NOT NULL,
+          period_key TEXT NOT NULL,
+          summary_text TEXT NOT NULL,
+          source_fingerprint TEXT NOT NULL,
+          engine TEXT NOT NULL DEFAULT 'extractive',
+          model_id TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_memory_items_ocr_status ON local_memory_items(ocr_status);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_local_ai_summaries_period ON local_ai_summaries(period_type, period_key);
+      `);
+    },
+  },
+  {
+    id: 7,
+    name: '007_canvas_tasks_habits_and_image_context',
+    up: async (db: ILocalDb) => {
+      const addColumnIfMissing = async (sql: string) => {
+        try {
+          await db.execAsync(sql);
+        } catch {
+          // Column may already exist
+        }
+      };
+
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN ai_context TEXT;');
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN pos_x REAL;');
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN pos_y REAL;');
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN item_meta TEXT;');
+
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_tasks (
+          id TEXT PRIMARY KEY,
+          memory_date TEXT NOT NULL,
+          title TEXT NOT NULL,
+          is_completed INTEGER NOT NULL DEFAULT 0,
+          habit_key TEXT,
+          order_index INTEGER NOT NULL DEFAULT 0,
+          completed_at TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS local_habits (
+          id TEXT PRIMARY KEY,
+          habit_key TEXT NOT NULL UNIQUE,
+          label TEXT NOT NULL,
+          target_per_week INTEGER NOT NULL DEFAULT 7,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_tasks_date ON local_tasks(memory_date);
+        CREATE INDEX IF NOT EXISTS idx_local_tasks_habit ON local_tasks(habit_key);
+      `);
+    },
+  },
+  {
+    id: 8,
+    name: '008_memory_organization',
+    up: async (db: ILocalDb) => {
+      try {
+        await db.execAsync(
+          'ALTER TABLE local_memories ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0;',
+        );
+      } catch {
+        // The column may already exist on a database created from a newer schema.
+      }
+
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_tags (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          normalized_name TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS local_memory_tags (
+          id TEXT PRIMARY KEY,
+          memory_id TEXT NOT NULL,
+          tag_id TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS local_collections (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          normalized_name TEXT NOT NULL UNIQUE,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS local_collection_memories (
+          id TEXT PRIMARY KEY,
+          collection_id TEXT NOT NULL,
+          memory_id TEXT NOT NULL,
+          order_index INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_memory_tags_memory ON local_memory_tags(memory_id);
+        CREATE INDEX IF NOT EXISTS idx_local_memory_tags_tag ON local_memory_tags(tag_id);
+        CREATE INDEX IF NOT EXISTS idx_local_collection_memories_collection ON local_collection_memories(collection_id);
+        CREATE INDEX IF NOT EXISTS idx_local_collection_memories_memory ON local_collection_memories(memory_id);
+      `);
+    },
+  },
+  {
+    id: 9,
+    name: '009_fts5_and_ai_settings',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_app_settings (
+          key TEXT PRIMARY KEY,
+          value TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+
+      try {
+        await db.execAsync(`
+          CREATE VIRTUAL TABLE IF NOT EXISTS local_memory_fts USING fts5(
+            memory_id UNINDEXED,
+            date UNINDEXED,
+            title,
+            body_text,
+            ocr_text,
+            place_name,
+            mood,
+            tags_text,
+            tokenize='unicode61'
+          );
+        `);
+
+        // Backfill existing memories into FTS5 index
+        await db.execAsync(`
+          DELETE FROM local_memory_fts;
+          INSERT INTO local_memory_fts (memory_id, date, title, body_text, ocr_text, place_name, mood, tags_text)
+          SELECT
+            m.id,
+            m.date,
+            COALESCE(m.title, ''),
+            COALESCE((SELECT GROUP_CONCAT(i.text_content, ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND i.text_content IS NOT NULL), ''),
+            COALESCE((SELECT GROUP_CONCAT(COALESCE(i.ocr_text, '') || ' ' || COALESCE(i.ai_context, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.ocr_text IS NOT NULL OR i.ai_context IS NOT NULL)), ''),
+            COALESCE(m.place_name, ''),
+            COALESCE(m.mood, ''),
+            COALESCE((SELECT GROUP_CONCAT(t.name, ' ') FROM local_memory_tags mt JOIN local_tags t ON t.id = mt.tag_id WHERE mt.memory_id = m.id), '')
+          FROM local_memories m;
+        `);
+      } catch {
+        // InMemoryDatabase does not implement FTS5 virtual tables; BM25 JS fallback handles test mocks cleanly.
+      }
+    },
+  },
+  {
+    id: 10,
+    name: '010_voice_transcripts',
+    up: async (db: ILocalDb) => {
+      const addColumnIfMissing = async (sql: string) => {
+        try {
+          await db.execAsync(sql);
+        } catch {
+          // Column may already exist
+        }
+      };
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN transcript_text TEXT;');
+      await addColumnIfMissing(
+        "ALTER TABLE local_memory_items ADD COLUMN transcript_status TEXT NOT NULL DEFAULT 'none';",
+      );
+      await addColumnIfMissing('ALTER TABLE local_memory_items ADD COLUMN transcript_updated_at TEXT;');
+      await db.execAsync(
+        `CREATE INDEX IF NOT EXISTS idx_local_memory_items_transcript_status ON local_memory_items(transcript_status);`,
+      );
+    },
+  },
+  {
+    id: 11,
+    name: '011_retention_features',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_capsules (
+          id TEXT PRIMARY KEY,
+          memory_id TEXT NOT NULL UNIQUE,
+          unlock_date TEXT NOT NULL,
+          sealed_at TEXT NOT NULL,
+          unlocked_at TEXT,
+          hint TEXT,
+          notification_id TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_capsules_unlock_date ON local_capsules(unlock_date);
+
+        CREATE TABLE IF NOT EXISTS local_chapters (
+          id TEXT PRIMARY KEY,
+          title TEXT NOT NULL,
+          start_date TEXT NOT NULL,
+          end_date TEXT NOT NULL,
+          preset_key TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS local_cringe_proud (
+          id TEXT PRIMARY KEY,
+          memory_id TEXT NOT NULL UNIQUE,
+          verdict TEXT NOT NULL,
+          reviewed_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS local_seals (
+          seal_key TEXT PRIMARY KEY,
+          unlocked_at TEXT NOT NULL,
+          trigger_memory_id TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS local_focus_sessions (
+          id TEXT PRIMARY KEY,
+          date TEXT NOT NULL,
+          duration_sec INTEGER NOT NULL,
+          label TEXT,
+          photo_uri TEXT,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS local_geofence_regions (
+          id TEXT PRIMARY KEY,
+          place_name TEXT NOT NULL,
+          latitude REAL NOT NULL,
+          longitude REAL NOT NULL,
+          radius_m INTEGER NOT NULL DEFAULT 150,
+          enabled INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    id: 12,
+    name: '012_capture_and_packs',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_inbox_items (
+          id TEXT PRIMARY KEY,
+          source_kind TEXT NOT NULL,
+          content_type TEXT NOT NULL,
+          raw_text TEXT,
+          url TEXT,
+          url_host TEXT,
+          url_provider TEXT,
+          user_title TEXT,
+          media_path TEXT,
+          ocr_text TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          filed_date TEXT,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_inbox_status ON local_inbox_items(status);
+
+        CREATE TABLE IF NOT EXISTS local_aesthetic_packs (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          manifest_json TEXT NOT NULL,
+          is_active INTEGER NOT NULL DEFAULT 0,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    id: 13,
+    name: '013_color_cache',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_photo_colors (
+          item_id TEXT PRIMARY KEY,
+          memory_date TEXT NOT NULL,
+          dominant_color TEXT NOT NULL,
+          r INTEGER NOT NULL,
+          g INTEGER NOT NULL,
+          b INTEGER NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_photo_colors_date ON local_photo_colors(memory_date);
+      `);
+    },
+  },
 ];
 
 export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {

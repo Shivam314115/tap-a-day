@@ -7,10 +7,12 @@ import { NotebookBackground } from '@/src/components';
 import { authRepository } from '@/src/features/auth/authRepository';
 import { supabase } from '@/src/lib/supabase';
 import { useAuthStore } from '@/src/features/auth/authStore';
+import { isFeatureEnabled } from '@/src/config/features';
 
 export default function AuthCallbackScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const cloudAccountEnabled = isFeatureEnabled('cloudAccount');
   const params = useLocalSearchParams<{
     code?: string;
     access_token?: string;
@@ -22,6 +24,9 @@ export default function AuthCallbackScreen() {
 
     async function handleCallback() {
       try {
+        if (!cloudAccountEnabled) {
+          return;
+        }
         if (params.code) {
           const res = await supabase.auth.exchangeCodeForSession(params.code);
           if (res.data.session) {
@@ -53,7 +58,7 @@ export default function AuthCallbackScreen() {
     return () => {
       isMounted = false;
     };
-  }, [params, router]);
+  }, [cloudAccountEnabled, params, router]);
 
   return (
     <NotebookBackground variant="subtlePaper">

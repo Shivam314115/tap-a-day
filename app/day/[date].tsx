@@ -1,18 +1,26 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   Text,
   View,
   ScrollView,
   Pressable,
-  Image,
+  TextInput,
   ActivityIndicator,
   Alert,
+  Modal,
 } from 'react-native';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { format, parseISO, isFuture } from 'date-fns';
+import { addDays, addMonths, addYears, format, parseISO, isFuture } from 'date-fns';
+import {
+  CAPSULE_HONESTY_DISCLOSURE,
+  capsulesRepository,
+  LocalCapsule,
+} from '@/src/features/retention/capsulesRepository';
+import { haptics } from '@/src/platform/haptics';
+import { isPaperSoundMuted, playPageTurnFeedback } from '@/src/features/capture';
 import {
   useTheme,
   useJournalFont,
@@ -25,10 +33,27 @@ import {
   VideoMemoryCard,
   MapPreview,
   NotebookBackground,
+  NotebookChecklist,
   PolaroidCard,
   HandDrawnHighlight,
   PaperDivider,
+  PhotoViewerModal,
+  DayCanvasView,
 } from '@/src/components';
+import { voiceAsr } from '@/src/platform/voiceAsr';
+import { voiceTranscriptionQueue } from '@/src/features/voice/transcriptionQueue';
+import { isFeatureEnabled } from '@/src/config/features';
+import {
+  taskRepository,
+  LocalTask,
+} from '@/src/features/tasks/taskRepository';
+import { ocrService } from '@/src/features/ocr/ocrService';
+import { generateImageContext } from '@/src/features/ocr/imageContextGenerator';
+import {
+  AnimatedDoodleCharacter,
+  AnimatedNotebookEntrance,
+  AnimatedPencilLoader,
+} from '@/src/animation';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -49,6 +74,7 @@ import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { organizationRepository } from '@/src/features/organization/organizationRepository';
 
 export default function DayScreen() {
   const theme = useTheme();
@@ -61,27 +87,82 @@ export default function DayScreen() {
 
   const [memory, setMemory] = useState<LocalMemory | null>(null);
   const [items, setItems] = useState<LocalMemoryItem[]>([]);
+  const [tasks, setTasks] = useState<LocalTask[]>([]);
+  const [memoryTags, setMemoryTags] = useState<string[]>([]);
   const [uploads, setUploads] = useState<LocalMediaUpload[]>([]);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState(true);
+  const [scanningPhotoId, setScanningPhotoId] = useState<string | null>(null);
+  const [ocrEdits, setOcrEdits] = useState<Record<string, string>>({});
+  const [savingOcrId, setSavingOcrId] = useState<string | null>(null);
+  const [transcriptEdits, setTranscriptEdits] = useState<Record<string, string>>({});
+  const [savingTranscriptId, setSavingTranscriptId] = useState<string | null>(null);
+  const [transcribingId, setTranscribingId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'page' | 'list'>('list');
+  const userToggledViewRef = useRef(false);
+  const [sealedCapsule, setSealedCapsule] = useState<LocalCapsule | null>(null);
+  const [isCapsuleModalOpen, setIsCapsuleModalOpen] = useState(false);
+  const [capsuleUnlockDate, setCapsuleUnlockDate] = useState(() =>
+    format(addMonths(new Date(), 3), 'yyyy-MM-dd'),
+  );
+  const [capsuleHint, setCapsuleHint] = useState('');
+  const [isSealingCapsule, setIsSealingCapsule] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<{
     id: string;
     uri: string;
     caption?: string | null;
   } | null>(null);
 
+  const voiceTranscriptionAvailable =
+    isFeatureEnabled('voiceTranscription') && voiceAsr.isSupported();
+  const canvasDayViewEnabled = isFeatureEnabled('dayCanvasViewer');
+  const timeCapsulesEnabled = isFeatureEnabled('timeCapsules');
+
+  useEffect(() => {
+    userToggledViewRef.current = false;
+  }, [dateStr]);
+
   const loadData = useCallback(async () => {
     try {
-      const mem = await localMemoryRepository.getMemoryByDate(dateStr);
+      const [mem, dayTasks] = await Promise.all([
+        localMemoryRepository.getMemoryByDate(dateStr),
+        taskRepository.getTasksByDate(dateStr),
+      ]);
       setMemory(mem);
+      setTasks(dayTasks);
 
       if (mem) {
-        const [loadedItems, loadedUploads] = await Promise.all([
+        if (timeCapsulesEnabled && typeof capsulesRepository.unlockDueCapsules === 'function') {
+          await capsulesRepository.unlockDueCapsules().catch(() => {});
+          const sealState = await capsulesRepository
+            .isMemorySealed(mem.id)
+            .catch(() => ({ sealed: false, capsule: null }));
+          if (sealState.sealed && sealState.capsule) {
+            setSealedCapsule(sealState.capsule);
+            setItems([]);
+            setUploads([]);
+            setMemoryTags([]);
+            setTasks([]);
+            return;
+          }
+        }
+        setSealedCapsule(null);
+
+        const [loadedItems, loadedUploads, loadedTags] = await Promise.all([
           localMemoryRepository.getItemsByMemoryId(mem.id),
           photoUploadQueue.getUploadsForMemory(mem.id),
+          organizationRepository.getTagsForMemory(mem.id),
         ]);
         setItems(loadedItems);
         setUploads(loadedUploads);
+        setMemoryTags(loadedTags);
+
+        if (!userToggledViewRef.current && canvasDayViewEnabled) {
+          const hasSavedCanvasLayout = loadedItems.some(
+            (i) => typeof i.pos_x === 'number' && typeof i.pos_y === 'number',
+          );
+          setViewMode(hasSavedCanvasLayout ? 'page' : 'list');
+        }
 
         if (isCloudSyncEnabled()) {
           const remoteMediaItems = loadedItems.filter(
@@ -112,21 +193,28 @@ export default function DayScreen() {
           }
         }
       } else {
+        setSealedCapsule(null);
         setItems([]);
         setUploads([]);
       }
     } finally {
       setIsLoading(false);
     }
-  }, [dateStr]);
+  }, [dateStr, canvasDayViewEnabled, timeCapsulesEnabled]);
 
   useFocusEffect(
     useCallback(() => {
       void loadData();
-      const unsubscribe = photoUploadQueue.subscribe(() => {
+      const unsubUploads = photoUploadQueue.subscribe(() => {
         void loadData();
       });
-      return unsubscribe;
+      const unsubTranscripts = voiceTranscriptionQueue.subscribe(() => {
+        void loadData();
+      });
+      return () => {
+        unsubUploads();
+        unsubTranscripts();
+      };
     }, [loadData]),
   );
 
@@ -144,8 +232,122 @@ export default function DayScreen() {
     setMemory(updated);
   };
 
+  const handleSaveOcrCorrection = async (item: LocalMemoryItem) => {
+    const correctedText = ocrEdits[item.id] ?? item.ocr_text ?? '';
+    if (savingOcrId === item.id || correctedText === (item.ocr_text ?? '')) return;
+    setSavingOcrId(item.id);
+    try {
+      const cleaned = correctedText.trim() || null;
+      const aiContext = await generateImageContext({
+        photoCaption: item.text_content,
+        ocrText: cleaned,
+        memory,
+        siblingItems: items,
+      });
+      await localMemoryRepository.updateItemOcr(
+        item.id,
+        cleaned,
+        'done',
+        aiContext,
+      );
+      await loadData();
+    } finally {
+      setSavingOcrId(null);
+    }
+  };
+
+  const handleSaveTranscript = async (item: LocalMemoryItem) => {
+    const edited = transcriptEdits[item.id] ?? item.transcript_text ?? '';
+    if (savingTranscriptId === item.id || edited === (item.transcript_text ?? '')) return;
+    setSavingTranscriptId(item.id);
+    try {
+      await localMemoryRepository.updateItemTranscript(
+        item.id,
+        edited.trim() || null,
+        'done',
+      );
+      await loadData();
+    } finally {
+      setSavingTranscriptId(null);
+    }
+  };
+
+  const handleTranscribeVoiceItem = async (item: LocalMemoryItem) => {
+    if (!voiceTranscriptionAvailable || transcribingId === item.id) return;
+    setTranscribingId(item.id);
+    try {
+      await voiceTranscriptionQueue.enqueueVoiceItem(item.id);
+      await loadData();
+    } finally {
+      setTranscribingId(null);
+    }
+  };
+
+  const handleSealCapsule = async () => {
+    if (!memory || isSealingCapsule) return;
+    setIsSealingCapsule(true);
+    try {
+      const res = await capsulesRepository.sealMemory({
+        memoryId: memory.id,
+        unlockDate: capsuleUnlockDate.trim(),
+        hint: capsuleHint.trim() || null,
+      });
+      if (!res.success) {
+        Alert.alert('Time Capsule', res.error || 'Could not seal time capsule.');
+        return;
+      }
+      setIsCapsuleModalOpen(false);
+      setCapsuleHint('');
+      await loadData();
+    } finally {
+      setIsSealingCapsule(false);
+    }
+  };
+
+  const handleTogglePinned = async () => {
+    if (!memory || isLocked) return;
+    const isPinned = !memory.is_pinned;
+    await localMemoryRepository.setPinned(memory.id, isPinned);
+    setMemory({ ...memory, is_pinned: isPinned, updated_at: new Date().toISOString() });
+  };
+
   const handleRetryUpload = async (uploadId: string) => {
     await photoUploadQueue.retryUpload(uploadId);
+  };
+
+  const handleToggleTask = async (taskId: string) => {
+    if (isLocked) return;
+    await taskRepository.toggleTask(taskId);
+    await loadData();
+  };
+
+  const handleAddTask = async (title: string, habitKey: string | null) => {
+    if (isLocked) return;
+    await taskRepository.createTask({ date: dateStr, title, habitKey });
+    await loadData();
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    if (isLocked) return;
+    await taskRepository.deleteTask(taskId);
+    await loadData();
+  };
+
+  const handleScanPhotoContext = async (itemId: string, imageUri: string) => {
+    if (scanningPhotoId) return;
+    setScanningPhotoId(itemId);
+    try {
+      const res = await ocrService.scanPhotoItem(itemId, imageUri);
+      if (res.status === 'unavailable') {
+        Alert.alert(
+          'OCR Unavailable',
+          res.error || 'Text recognition requires the Android/iOS build with ML Kit.',
+        );
+      }
+      await loadData();
+    } finally {
+      setScanningPhotoId(null);
+    }
   };
 
   const photoItems = items.filter((i) => i.item_type === 'photo');
@@ -286,7 +488,7 @@ export default function DayScreen() {
                 styles.headerDate,
                 {
                   color: theme.colors.onSurface,
-                  fontFamily: theme.fonts.handwrittenNeat,
+                  fontFamily: theme.fonts.uiBold,
                 },
               ]}
             >
@@ -297,6 +499,65 @@ export default function DayScreen() {
           <View style={styles.headerRightActions}>
             {memory ? (
               <>
+                {!isLocked && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={memory.is_pinned ? 'Unpin memory' : 'Pin memory'}
+                    style={({ pressed }) => [
+                      styles.iconButton,
+                      { opacity: pressed ? 0.6 : 1 },
+                    ]}
+                    onPress={() => void handleTogglePinned()}
+                  >
+                    <Ionicons
+                      name={memory.is_pinned ? 'bookmark' : 'bookmark-outline'}
+                      size={20}
+                      color={memory.is_pinned ? theme.colors.primary : theme.colors.onSurfaceMuted}
+                    />
+                  </Pressable>
+                )}
+
+                {memoryTags.length > 0 && (
+                  <View style={styles.memoryTags}>
+                    {memoryTags.map((tag) => (
+                      <View
+                        key={tag}
+                        style={[
+                          styles.memoryTag,
+                          {
+                            backgroundColor: theme.colors.surfaceVariant,
+                            borderColor: theme.colors.outline,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={{
+                            color: theme.colors.onSurfaceMuted,
+                            fontFamily: theme.fonts.uiMedium,
+                            fontSize: 12,
+                          }}
+                        >
+                          #{tag}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {!isLocked && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add memory to a collection"
+                    style={({ pressed }) => [
+                      styles.iconButton,
+                      { opacity: pressed ? 0.6 : 1 },
+                    ]}
+                    onPress={() =>
+                      router.push({ pathname: '/collections' as any, params: { date: dateStr } })
+                    }
+                  >
+                    <Ionicons name="albums-outline" size={20} color={theme.colors.notebook.violet} />
+                  </Pressable>
+                )}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Memory Story"
@@ -318,12 +579,48 @@ export default function DayScreen() {
                   />
                 </Pressable>
 
+                {!sealedCapsule && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Open Shareable Export Studio"
+                    style={({ pressed }) => [
+                      styles.iconButton,
+                      { opacity: pressed ? 0.6 : 1 },
+                    ]}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/export-studio' as any,
+                        params: { date: dateStr, tab: 'page_card' },
+                      })
+                    }
+                  >
+                    <Ionicons name="share-outline" size={20} color={theme.colors.primary} />
+                  </Pressable>
+                )}
+
                 {isLocked ? (
                   <View style={styles.iconButton}>
                     <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
                   </View>
                 ) : (
                   <>
+                    {timeCapsulesEnabled && !sealedCapsule && (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Seal entry in Time Capsule"
+                        style={({ pressed }) => [
+                          styles.iconButton,
+                          { opacity: pressed ? 0.6 : 1 },
+                        ]}
+                        onPress={() => setIsCapsuleModalOpen(true)}
+                      >
+                        <Ionicons
+                          name="hourglass-outline"
+                          size={20}
+                          color={theme.colors.notebook.violet}
+                        />
+                      </Pressable>
+                    )}
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={
@@ -402,32 +699,66 @@ export default function DayScreen() {
 
           {isLoading ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={theme.colors.primary} />
+              <AnimatedPencilLoader color={theme.colors.primary} label="Opening page..." />
+            </View>
+          ) : sealedCapsule ? (
+            <View
+              style={[
+                styles.emptyContainer,
+                {
+                  marginTop: 24,
+                  marginHorizontal: 16,
+                  padding: 20,
+                  borderRadius: theme.radii.md,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outline,
+                  backgroundColor: theme.colors.surface,
+                  gap: 10,
+                },
+              ]}
+            >
+              <Ionicons name="hourglass-outline" size={38} color={theme.colors.notebook.violet} />
+              <Text style={[styles.emptyTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }]}>
+                Time Capsule Sealed
+              </Text>
+              <Text style={[styles.emptySubtitle, { color: theme.colors.primary, fontFamily: theme.fonts.uiSemiBold }]}>
+                Unlocks on {sealedCapsule.unlock_date}
+              </Text>
+              {sealedCapsule.hint ? (
+                <Text style={[styles.emptySubtitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.ui }]}>
+                  Hint: {sealedCapsule.hint}
+                </Text>
+              ) : null}
+              <Text style={[styles.emptySubtitle, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
+                {CAPSULE_HONESTY_DISCLOSURE}
+              </Text>
             </View>
           ) : !memory && items.length === 0 ? (
             <View style={styles.emptyContainer}>
-              <View
-                style={[
-                  styles.emptyIconCircle,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="calendar-outline"
-                  size={34}
-                  color={theme.colors.notebook.violet}
-                />
-              </View>
+              <AnimatedDoodleCharacter>
+                <View
+                  style={[
+                    styles.emptyIconCircle,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="calendar-outline"
+                    size={34}
+                    color={theme.colors.notebook.violet}
+                  />
+                </View>
+              </AnimatedDoodleCharacter>
               <Text
                 style={[
                   styles.emptyTitle,
                   {
                     color: theme.colors.onSurface,
-                    fontFamily: theme.fonts.handwrittenNeat,
+                    fontFamily: theme.fonts.uiBold,
                   },
                 ]}
               >
@@ -641,46 +972,142 @@ export default function DayScreen() {
                   </Pressable>
                 </View>
               )}
+
+              {tasks.length > 0 && (
+                <View style={styles.checklistEmptyWrap}>
+                  <NotebookChecklist
+                    tasks={tasks}
+                    editable={!isLocked}
+                    onToggleTask={(taskId) => void handleToggleTask(taskId)}
+                    onAddTask={(title, habitKey) =>
+                      void handleAddTask(title, habitKey)
+                    }
+                    onDeleteTask={(taskId) => void handleDeleteTask(taskId)}
+                  />
+                </View>
+              )}
             </View>
           ) : (
-            <View style={styles.dayDetails}>
-              {/* Handwritten Date Annotation + Mood & Highlight Stamps */}
-              <View style={styles.pageMetaHeader}>
-                <Text
-                  style={[
-                    styles.pageDateAnnotation,
-                    {
-                      color: theme.colors.primary,
-                      fontFamily: theme.fonts.handwrittenNeat,
-                    },
-                  ]}
-                >
-                  {formattedDate}
-                </Text>
+            <AnimatedNotebookEntrance translateY={10}>
+              <View style={styles.dayDetails}>
+                {/* Handwritten Date Annotation + Mood & Highlight Stamps */}
+                <View style={styles.pageMetaHeader}>
+                  <Text
+                    style={[
+                      styles.pageDateAnnotation,
+                      {
+                        color: theme.colors.primary,
+                        fontFamily: theme.fonts.uiSemiBold,
+                      },
+                    ]}
+                  >
+                    {formattedDate}
+                  </Text>
 
-                <View style={styles.stampsRow}>
-                  {memory?.mood && (
-                    <MoodBadge mood={memory.mood as MoodType} size="md" />
-                  )}
-                  {memory?.is_highlight && <HandDrawnHighlight size="md" />}
+                  <View style={styles.stampsRow}>
+                    {canvasDayViewEnabled && (
+                      <View
+                        style={[
+                          styles.viewModeToggle,
+                          {
+                            backgroundColor: theme.colors.surfaceVariant,
+                            borderColor: theme.colors.outline,
+                            borderRadius: theme.radii.sm,
+                          },
+                        ]}
+                      >
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Page view"
+                          accessibilityState={{ selected: viewMode === 'page' }}
+                          onPress={() => {
+                            userToggledViewRef.current = true;
+                            haptics.light();
+                            void isPaperSoundMuted().then((m) => playPageTurnFeedback(m));
+                            setViewMode('page');
+                          }}
+                          style={[
+                            styles.viewModePill,
+                            viewMode === 'page' && { backgroundColor: theme.colors.primary },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontFamily: theme.fonts.uiSemiBold,
+                              color:
+                                viewMode === 'page'
+                                  ? theme.colors.onPrimary
+                                  : theme.colors.onSurfaceMuted,
+                            }}
+                          >
+                            Page
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="List view"
+                          accessibilityState={{ selected: viewMode === 'list' }}
+                          onPress={() => {
+                            userToggledViewRef.current = true;
+                            haptics.light();
+                            void isPaperSoundMuted().then((m) => playPageTurnFeedback(m));
+                            setViewMode('list');
+                          }}
+                          style={[
+                            styles.viewModePill,
+                            viewMode === 'list' && { backgroundColor: theme.colors.primary },
+                          ]}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 12,
+                              fontFamily: theme.fonts.uiSemiBold,
+                              color:
+                                viewMode === 'list'
+                                  ? theme.colors.onPrimary
+                                  : theme.colors.onSurfaceMuted,
+                            }}
+                          >
+                            List
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
+                    {memory?.mood && (
+                      <MoodBadge mood={memory.mood as MoodType} size="md" />
+                    )}
+                    {memory?.is_highlight && <HandDrawnHighlight size="md" />}
+                  </View>
                 </View>
-              </View>
 
-              {/* Title in expressive handwritten typography */}
-              {memory?.title && (
-                <Text
-                  style={[
-                    styles.memoryTitle,
-                    {
-                      color: journalFont.inkColor,
-                      fontFamily: theme.fonts.handwrittenCursive,
-                      includeFontPadding: false,
-                    },
-                  ]}
-                >
-                  {memory.title}
-                </Text>
-              )}
+                {canvasDayViewEnabled && viewMode === 'page' && memory ? (
+                  <DayCanvasView
+                    memory={memory}
+                    items={items}
+                    tasks={tasks}
+                    tags={memoryTags}
+                    uploads={uploads}
+                    signedUrls={signedUrls}
+                    onPressPhoto={(photo) => setSelectedPhoto(photo)}
+                  />
+                ) : (
+                  <>
+                {/* Title in user-chosen handwritten typography */}
+                {memory?.title && (
+                  <Text
+                    style={[
+                      styles.memoryTitle,
+                      {
+                        color: journalFont.inkColor,
+                        fontFamily: journalFont.fontFamily,
+                        includeFontPadding: false,
+                      },
+                    ]}
+                  >
+                    {memory.title}
+                  </Text>
+                )}
 
               {/* Continuous Diary Writing directly on ruled paper */}
               {textItems.map((item) => (
@@ -734,6 +1161,7 @@ export default function DayScreen() {
                         fontFamily: journalFont.fontFamily,
                         fontSize: journalFont.fontSize,
                         lineHeight: NOTEBOOK_LINE_HEIGHT,
+                        paddingTop: journalFont.baselineOffset,
                         letterSpacing: journalFont.penTip.letterSpacing,
                         includeFontPadding: false,
                       },
@@ -743,6 +1171,19 @@ export default function DayScreen() {
                   </Text>
                 </View>
               ))}
+
+              {/* Notebook Checklist & Habits */}
+              {(tasks.length > 0 || !isLocked) && (
+                <NotebookChecklist
+                  tasks={tasks}
+                  editable={!isLocked}
+                  onToggleTask={(taskId) => void handleToggleTask(taskId)}
+                  onAddTask={(title, habitKey) =>
+                    void handleAddTask(title, habitKey)
+                  }
+                  onDeleteTask={(taskId) => void handleDeleteTask(taskId)}
+                />
+              )}
 
               {/* Photos Gallery as Scrapbook Polaroids */}
               {photoItems.length > 0 && (
@@ -772,24 +1213,24 @@ export default function DayScreen() {
                       const isFailed = upload?.status === 'failed';
 
                       return (
-                        <PolaroidCard
-                          key={item.id}
-                          imageUri={imageSourceUri}
-                          caption={item.text_content}
-                          dateLabel={formattedDate}
-                          aspectRatio={16 / 10}
-                          accessibilityLabel={
-                            item.text_content || 'View Photo in Full Screen'
-                          }
-                          onPress={() => {
-                            if (imageSourceUri) {
-                              setSelectedPhoto({
-                                id: item.id,
-                                uri: imageSourceUri,
-                                caption: item.text_content,
-                              });
+                        <View key={item.id}>
+                          <PolaroidCard
+                            imageUri={imageSourceUri}
+                            caption={item.text_content}
+                            dateLabel={formattedDate}
+                            aspectRatio={16 / 10}
+                            accessibilityLabel={
+                              item.text_content || 'View Photo in Full Screen'
                             }
-                          }}
+                            onPress={() => {
+                              if (imageSourceUri) {
+                                setSelectedPhoto({
+                                  id: item.id,
+                                  uri: imageSourceUri,
+                                  caption: item.text_content,
+                                });
+                              }
+                            }}
                           placeholder={
                             <View style={styles.placeholderImage}>
                               <ActivityIndicator
@@ -903,7 +1344,140 @@ export default function DayScreen() {
                               </View>
                             ) : undefined
                           }
-                        />
+                          />
+                          {(item.ai_context || item.ocr_text) ? (
+                            <View
+                              style={{
+                                marginTop: 6,
+                                paddingHorizontal: 10,
+                                paddingVertical: 8,
+                                backgroundColor: theme.colors.surface,
+                                borderColor: theme.colors.outline,
+                                borderWidth: 1,
+                                borderRadius: theme.radii.sm,
+                                gap: 6,
+                              }}
+                            >
+                              {item.ai_context ? (
+                                <View>
+                                  <Text
+                                    style={{
+                                      fontSize: 11,
+                                      color: theme.colors.primary,
+                                      fontFamily: theme.fonts.uiBold,
+                                      marginBottom: 2,
+                                    }}
+                                  >
+                                    IMAGE CONTEXT (AI + NOTES)
+                                  </Text>
+                                  <Text
+                                    style={{
+                                      fontSize: 13,
+                                      lineHeight: 18,
+                                      color: theme.colors.onSurface,
+                                      fontFamily: theme.fonts.ui,
+                                    }}
+                                  >
+                                    {item.ai_context}
+                                  </Text>
+                                </View>
+                              ) : null}
+
+                              {item.ocr_text ? (
+                                <View>
+                                  <Text
+                                    style={{
+                                      fontSize: 11,
+                                      color: theme.colors.primary,
+                                      fontFamily: theme.fonts.uiBold,
+                                      marginBottom: 2,
+                                    }}
+                                  >
+                                    SCANNED TEXT (OCR)
+                                  </Text>
+                                  <TextInput
+                                    accessibilityLabel="Correct recognized photo text"
+                                    multiline
+                                    editable={!isLocked}
+                                    value={ocrEdits[item.id] ?? item.ocr_text}
+                                    onChangeText={(value) =>
+                                      setOcrEdits((current) => ({ ...current, [item.id]: value }))
+                                    }
+                                    style={[
+                                      styles.ocrEditInput,
+                                      {
+                                        color: theme.colors.onSurfaceMuted,
+                                        backgroundColor: theme.colors.background,
+                                        borderColor: theme.colors.outline,
+                                        fontFamily: theme.fonts.ui,
+                                      },
+                                    ]}
+                                  />
+                                  {!isLocked && (ocrEdits[item.id] ?? item.ocr_text) !== item.ocr_text && (
+                                    <Pressable
+                                      accessibilityRole="button"
+                                      accessibilityLabel="Save corrected OCR text"
+                                      disabled={savingOcrId === item.id}
+                                      onPress={() => void handleSaveOcrCorrection(item)}
+                                      style={({ pressed }) => [
+                                        styles.ocrSaveButton,
+                                        {
+                                          backgroundColor: theme.colors.primary,
+                                          opacity: pressed || savingOcrId === item.id ? 0.7 : 1,
+                                        },
+                                      ]}
+                                    >
+                                      <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiSemiBold, fontSize: 12 }}>
+                                        Save corrected text
+                                      </Text>
+                                    </Pressable>
+                                  )}
+                                </View>
+                              ) : null}
+                            </View>
+                          ) : imageSourceUri ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel="Scan photo text and build context"
+                              onPress={() =>
+                                void handleScanPhotoContext(item.id, imageSourceUri)
+                              }
+                              disabled={scanningPhotoId === item.id}
+                              style={({ pressed }) => [
+                                {
+                                  marginTop: 6,
+                                  paddingHorizontal: 10,
+                                  paddingVertical: 7,
+                                  backgroundColor: theme.colors.surface,
+                                  borderColor: theme.colors.outline,
+                                  borderWidth: 1,
+                                  borderRadius: theme.radii.sm,
+                                  flexDirection: 'row',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                  opacity: pressed ? 0.75 : 1,
+                                },
+                              ]}
+                            >
+                              <Ionicons
+                                name="scan-outline"
+                                size={14}
+                                color={theme.colors.primary}
+                              />
+                              <Text
+                                style={{
+                                  fontSize: 12,
+                                  color: theme.colors.primary,
+                                  fontFamily: theme.fonts.uiSemiBold,
+                                }}
+                              >
+                                {scanningPhotoId === item.id
+                                  ? 'Scanning photo & building context...'
+                                  : 'Scan Photo & Build Context'}
+                              </Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
                       );
                     })}
                   </View>
@@ -975,21 +1549,137 @@ export default function DayScreen() {
                       });
 
                       return (
-                        <VoiceNoteCard
-                          key={item.id}
-                          uri={audioSourceUri || ''}
-                          durationSec={item.duration_sec || 15}
-                          caption={item.text_content}
-                          uploadStatus={upload?.status || 'synced'}
-                          onRetryUpload={
-                            upload ? () => handleRetryUpload(upload.id) : undefined
-                          }
-                          onDelete={
-                            isLocked
-                              ? undefined
-                              : () => handleDeleteItem(item.id, 'voice note')
-                          }
-                        />
+                        <View key={item.id} style={{ gap: 6 }}>
+                          <VoiceNoteCard
+                            uri={audioSourceUri || ''}
+                            durationSec={item.duration_sec || 15}
+                            caption={item.text_content}
+                            uploadStatus={upload?.status || 'synced'}
+                            onRetryUpload={
+                              upload ? () => handleRetryUpload(upload.id) : undefined
+                            }
+                            onDelete={
+                              isLocked
+                                ? undefined
+                                : () => handleDeleteItem(item.id, 'voice note')
+                            }
+                          />
+                          {(voiceTranscriptionAvailable || Boolean(item.transcript_text)) && (
+                            <View
+                              style={{
+                                padding: 10,
+                                borderRadius: theme.radii.sm,
+                                borderWidth: 1,
+                                borderColor: theme.colors.outline,
+                                backgroundColor: theme.colors.surface,
+                                gap: 6,
+                              }}
+                            >
+                              <View
+                                style={{
+                                  flexDirection: 'row',
+                                  justifyContent: 'space-between',
+                                  alignItems: 'center',
+                                }}
+                              >
+                                <Text
+                                  style={{
+                                    fontSize: 11,
+                                    color: theme.colors.primary,
+                                    fontFamily: theme.fonts.uiBold,
+                                  }}
+                                >
+                                  VOICE TRANSCRIPT
+                                </Text>
+                                {voiceTranscriptionAvailable && !isLocked && (
+                                  <Pressable
+                                    accessibilityRole="button"
+                                    accessibilityLabel={
+                                      item.transcript_text
+                                        ? 'Re-transcribe voice note'
+                                        : 'Transcribe voice note'
+                                    }
+                                    disabled={transcribingId === item.id}
+                                    onPress={() => void handleTranscribeVoiceItem(item)}
+                                    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 }}
+                                  >
+                                    <Text
+                                      style={{
+                                        fontSize: 12,
+                                        color: theme.colors.primary,
+                                        fontFamily: theme.fonts.uiSemiBold,
+                                      }}
+                                    >
+                                      {transcribingId === item.id ||
+                                      item.transcript_status === 'pending'
+                                        ? 'Transcribing...'
+                                        : item.transcript_text
+                                          ? 'Re-transcribe'
+                                          : 'Transcribe on-device'}
+                                    </Text>
+                                  </Pressable>
+                                )}
+                              </View>
+                              {(item.transcript_text !== null && item.transcript_text !== undefined) ||
+                              transcriptEdits[item.id] !== undefined ? (
+                                <>
+                                  <TextInput
+                                    accessibilityLabel="Edit voice transcript"
+                                    multiline
+                                    editable={!isLocked}
+                                    value={transcriptEdits[item.id] ?? item.transcript_text ?? ''}
+                                    onChangeText={(value) =>
+                                      setTranscriptEdits((prev) => ({ ...prev, [item.id]: value }))
+                                    }
+                                    style={[
+                                      styles.ocrEditInput,
+                                      {
+                                        color: theme.colors.onSurface,
+                                        backgroundColor: theme.colors.background,
+                                        borderColor: theme.colors.outline,
+                                        fontFamily: theme.fonts.ui,
+                                      },
+                                    ]}
+                                  />
+                                  {!isLocked &&
+                                    (transcriptEdits[item.id] ?? item.transcript_text ?? '') !==
+                                      (item.transcript_text ?? '') && (
+                                      <Pressable
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Save voice transcript"
+                                        disabled={savingTranscriptId === item.id}
+                                        onPress={() => void handleSaveTranscript(item)}
+                                        style={[
+                                          styles.ocrSaveButton,
+                                          { backgroundColor: theme.colors.primary },
+                                        ]}
+                                      >
+                                        <Text
+                                          style={{
+                                            color: theme.colors.onPrimary,
+                                            fontFamily: theme.fonts.uiSemiBold,
+                                            fontSize: 12,
+                                          }}
+                                        >
+                                          Save transcript
+                                        </Text>
+                                      </Pressable>
+                                    )}
+                                </>
+                              ) : item.transcript_status === 'pending' ? (
+                                <Text
+                                  style={{
+                                    fontSize: 12,
+                                    color: theme.colors.onSurfaceMuted,
+                                    fontFamily: theme.fonts.ui,
+                                  }}
+                                >
+                                  Queued for offline transcription...
+                                </Text>
+                              ) : null}
+                            </View>
+                          )}
+                        </View>
                       );
                     })}
                   </View>
@@ -1198,85 +1888,131 @@ export default function DayScreen() {
                   </View>
                 </>
               )}
-            </View>
+                  </>
+                )}
+              </View>
+            </AnimatedNotebookEntrance>
           )}
             </View>
           </NotebookBackground>
         </ScrollView>
 
         {/* Expanded Photo Preview Modal */}
-        {selectedPhoto && (
-          <View
-            style={[
-              styles.modalOverlay,
-              { backgroundColor: theme.colors.background },
-            ]}
-          >
-            <SafeAreaView style={styles.modalSafeArea}>
-              <View style={styles.modalHeader}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close photo preview"
-                  style={({ pressed }) => [
-                    styles.iconButton,
-                    { opacity: pressed ? 0.6 : 1 },
-                  ]}
-                  onPress={() => setSelectedPhoto(null)}
-                >
-                  <Ionicons name="close" size={28} color={theme.colors.onSurface} />
-                </Pressable>
+        <PhotoViewerModal
+          visible={Boolean(selectedPhoto)}
+          uri={selectedPhoto?.uri ?? null}
+          caption={selectedPhoto?.caption}
+          closeAccessibilityLabel="Close photo preview"
+          onClose={() => setSelectedPhoto(null)}
+          onDelete={() => {
+            if (!selectedPhoto) return;
+            const photoId = selectedPhoto.id;
+            setSelectedPhoto(null);
+            void handleDeleteItem(photoId, 'photo');
+          }}
+        />
 
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Delete this photo"
-                  style={({ pressed }) => [
-                    styles.iconButton,
-                    { opacity: pressed ? 0.6 : 1 },
-                  ]}
-                  onPress={() => {
-                    const photoId = selectedPhoto.id;
-                    setSelectedPhoto(null);
-                    void handleDeleteItem(photoId, 'photo');
-                  }}
-                >
-                  <Ionicons name="trash-outline" size={24} color={theme.colors.danger} />
-                </Pressable>
-              </View>
-
-              <View style={styles.modalBody}>
-                <Image
-                  source={{ uri: selectedPhoto.uri }}
-                  style={styles.modalImage}
-                  resizeMode="contain"
-                />
-                {selectedPhoto.caption && (
-                  <View
-                    style={[
-                      styles.modalCaptionContainer,
-                      {
-                        backgroundColor: theme.colors.surface,
-                        borderColor: theme.colors.outline,
-                        borderRadius: theme.radii.sm,
-                      },
-                    ]}
+        {/* Time Capsule Modal (Phase 3.4) */}
+        <Modal
+          visible={isCapsuleModalOpen}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setIsCapsuleModalOpen(false)}
+        >
+          <View style={[styles.modalOverlay, { backgroundColor: theme.colors.backdrop, justifyContent: 'center', padding: 18 }]}>
+            <View
+              style={{
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outline,
+                borderWidth: 1,
+                borderRadius: theme.radii.md,
+                padding: 18,
+                gap: 10,
+              }}
+            >
+              <Text style={{ fontSize: 18, color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }}>
+                Seal Time Capsule
+              </Text>
+              <Text style={{ fontSize: 12, lineHeight: 18, color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }}>
+                {CAPSULE_HONESTY_DISCLOSURE}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {[
+                  { label: '+30 days', d: format(addDays(new Date(), 30), 'yyyy-MM-dd') },
+                  { label: '+6 months', d: format(addMonths(new Date(), 6), 'yyyy-MM-dd') },
+                  { label: '+1 year', d: format(addYears(new Date(), 1), 'yyyy-MM-dd') },
+                ].map((opt) => (
+                  <Pressable
+                    key={opt.label}
+                    accessibilityRole="button"
+                    onPress={() => setCapsuleUnlockDate(opt.d)}
+                    style={{
+                      minHeight: 44,
+                      paddingHorizontal: 10,
+                      justifyContent: 'center',
+                      borderWidth: 1,
+                      borderColor: capsuleUnlockDate === opt.d ? theme.colors.primary : theme.colors.outline,
+                      borderRadius: theme.radii.sm,
+                      backgroundColor: capsuleUnlockDate === opt.d ? theme.colors.primary : theme.colors.background,
+                    }}
                   >
                     <Text
-                      style={[
-                        styles.modalCaptionText,
-                        {
-                          color: theme.colors.onSurface,
-                          fontFamily: journalFont.fontFamily,
-                        },
-                      ]}
+                      style={{
+                        fontSize: 12,
+                        fontFamily: theme.fonts.uiSemiBold,
+                        color: capsuleUnlockDate === opt.d ? theme.colors.onPrimary : theme.colors.onSurface,
+                      }}
                     >
-                      {selectedPhoto.caption}
+                      {opt.label}
                     </Text>
-                  </View>
-                )}
+                  </Pressable>
+                ))}
               </View>
-            </SafeAreaView>
+              <TextInput
+                accessibilityLabel="Time capsule unlock date YYYY-MM-DD"
+                value={capsuleUnlockDate}
+                onChangeText={setCapsuleUnlockDate}
+                placeholder="YYYY-MM-DD"
+                placeholderTextColor={theme.colors.onSurfaceMuted}
+                style={[styles.ocrEditInput, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background }]}
+              />
+              <TextInput
+                accessibilityLabel="Optional capsule hint"
+                value={capsuleHint}
+                onChangeText={setCapsuleHint}
+                placeholder="Optional note or hint shown while sealed"
+                placeholderTextColor={theme.colors.onSurfaceMuted}
+                style={[styles.ocrEditInput, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background }]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm seal time capsule"
+                disabled={isSealingCapsule}
+                onPress={() => void handleSealCapsule()}
+                style={{
+                  minHeight: 44,
+                  borderRadius: theme.radii.sm,
+                  backgroundColor: theme.colors.primary,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 14 }}>
+                  {isSealingCapsule ? 'Sealing...' : `Seal until ${capsuleUnlockDate}`}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setIsCapsuleModalOpen(false)}
+                style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
+                  Cancel
+                </Text>
+              </Pressable>
+            </View>
           </View>
-        )}
+        </Modal>
     </SafeAreaView>
   );
 }
@@ -1311,6 +2047,7 @@ const styles = StyleSheet.create({
   headerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 2,
   },
   scrollView: {
     flex: 1,
@@ -1344,6 +2081,10 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
     alignItems: 'center',
     gap: 12,
+  },
+  checklistEmptyWrap: {
+    width: '100%',
+    marginTop: 12,
   },
   emptyIconCircle: {
     width: 68,
@@ -1420,6 +2161,38 @@ const styles = StyleSheet.create({
   memoryTitle: {
     fontSize: 30,
     lineHeight: 38,
+  },
+  memoryTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  memoryTag: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+  },
+  ocrEditInput: {
+    minHeight: 60,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlignVertical: 'top',
+  },
+  ocrSaveButton: {
+    alignSelf: 'flex-start',
+    minHeight: 38,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    marginTop: 6,
   },
   ruledNoteBlock: {
     position: 'relative',
@@ -1505,6 +2278,19 @@ const styles = StyleSheet.create({
   voiceSection: {
     gap: 10,
     marginTop: 4,
+  },
+  viewModeToggle: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    padding: 2,
+    gap: 2,
+  },
+  viewModePill: {
+    minHeight: 44,
+    paddingHorizontal: 10,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: 6,
   },
   voiceList: {
     gap: 10,

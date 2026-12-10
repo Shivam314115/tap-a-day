@@ -24,6 +24,25 @@ export interface INotifications {
     title: string,
     body: string,
   ): Promise<string>;
+  scheduleDateNotificationAsync?(
+    triggerDate: Date,
+    title: string,
+    body: string,
+    data?: Record<string, unknown>,
+  ): Promise<string>;
+  scheduleIdentifiedDailyNotificationAsync?(
+    hour: number,
+    minute: number,
+    title: string,
+    body: string,
+    data?: Record<string, unknown>,
+  ): Promise<string>;
+  cancelScheduledNotificationAsync?(id: string): Promise<void>;
+  presentImmediateNotificationAsync?(
+    title: string,
+    body: string,
+    data?: Record<string, unknown>,
+  ): Promise<void>;
   cancelAllScheduledNotificationsAsync(): Promise<void>;
   getAllScheduledNotificationsAsync(): Promise<Notifications.NotificationRequest[]>;
 }
@@ -108,6 +127,79 @@ class NativeNotifications implements INotifications {
       return await Notifications.getAllScheduledNotificationsAsync();
     } catch {
       return [];
+    }
+  }
+
+  async scheduleDateNotificationAsync(
+    triggerDate: Date,
+    title: string,
+    body: string,
+    data?: Record<string, unknown>,
+  ): Promise<string> {
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
+      return `local-date-notif-${triggerDate.getTime()}`;
+    }
+    try {
+      const id = await Notifications.scheduleNotificationAsync({
+        content: { title, body, data, sound: true },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DATE,
+          date: triggerDate,
+        },
+      });
+      return id;
+    } catch {
+      return `fallback-date-notif-${triggerDate.getTime()}`;
+    }
+  }
+
+  async scheduleIdentifiedDailyNotificationAsync(
+    hour: number,
+    minute: number,
+    title: string,
+    body: string,
+    data?: Record<string, unknown>,
+  ): Promise<string> {
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') {
+      return `local-daily-${hour}-${minute}`;
+    }
+    try {
+      const id = await Notifications.scheduleNotificationAsync({
+        content: { title, body, data, sound: true },
+        trigger: {
+          type: Notifications.SchedulableTriggerInputTypes.DAILY,
+          hour,
+          minute,
+        },
+      });
+      return id;
+    } catch {
+      return `fallback-daily-${hour}-${minute}`;
+    }
+  }
+
+  async cancelScheduledNotificationAsync(id: string): Promise<void> {
+    if (!id || (Platform.OS !== 'ios' && Platform.OS !== 'android')) return;
+    try {
+      await Notifications.cancelScheduledNotificationAsync(id);
+    } catch {
+      // Ignored
+    }
+  }
+
+  async presentImmediateNotificationAsync(
+    title: string,
+    body: string,
+    data?: Record<string, unknown>,
+  ): Promise<void> {
+    if (Platform.OS !== 'ios' && Platform.OS !== 'android') return;
+    try {
+      await Notifications.scheduleNotificationAsync({
+        content: { title, body, data, sound: true },
+        trigger: null,
+      });
+    } catch {
+      // Ignored
     }
   }
 }

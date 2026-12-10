@@ -31,7 +31,7 @@ describe('Lock Screens UI (T3.3)', () => {
       );
 
       expect(getByText('Protect your journal')).toBeTruthy();
-      expect(getByText('Step 2 of 3')).toBeTruthy();
+      expect(getByText('Step 1 of 2')).toBeTruthy();
       expect(getByPlaceholderText('Enter 4-digit PIN')).toBeTruthy();
       expect(getByPlaceholderText('Re-enter your 4-digit PIN')).toBeTruthy();
       expect(getByText('Set PIN & Continue')).toBeTruthy();

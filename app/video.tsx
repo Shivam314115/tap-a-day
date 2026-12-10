@@ -5,14 +5,13 @@ import {
   View,
   ScrollView,
   Pressable,
-  TextInput,
   ActivityIndicator,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
-import { useTheme, useJournalFont } from '@/src/theme';
+import { useTheme } from '@/src/theme';
 import {
   NotebookBackground,
   PaperSurface,
@@ -27,7 +26,6 @@ import { isMemoryDateLocked } from '@/src/utils/dateLimits';
 
 export default function VideoScreen() {
   const theme = useTheme();
-  const journalFont = useJournalFont();
   const router = useRouter();
   const params = useLocalSearchParams<{ date?: string }>();
   const { user } = useAuthStore();
@@ -169,7 +167,7 @@ export default function VideoScreen() {
             <Text
               style={[
                 styles.headerTitle,
-                { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
               ]}
             >
               Add Video
@@ -225,7 +223,7 @@ export default function VideoScreen() {
               <Text
                 style={[
                   styles.pickerHeading,
-                  { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
                 ]}
               >
                 Capture or Attach a Video
@@ -298,6 +296,11 @@ export default function VideoScreen() {
                 uri={pickedVideo.uri}
                 durationSec={pickedVideo.durationSec}
                 mediaSource={origin === 'gallery' ? 'external_gallery' : 'app_folder'}
+                editableCaption={{
+                  value: caption,
+                  onChangeText: setCaption,
+                  placeholder: 'What happened in this clip?',
+                }}
               />
 
               <Pressable
@@ -315,32 +318,6 @@ export default function VideoScreen() {
                   Choose another video
                 </Text>
               </Pressable>
-
-              <PaperSurface style={styles.captionCard}>
-                <Text
-                  style={[
-                    styles.captionLabel,
-                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiBold },
-                  ]}
-                >
-                  CAPTION
-                </Text>
-                <TextInput
-                  style={[
-                    styles.captionInput,
-                    {
-                      color: journalFont.inkColor,
-                      fontFamily: journalFont.fontFamily,
-                    },
-                  ]}
-                  placeholder="What happened in this clip?"
-                  placeholderTextColor={theme.colors.onSurfaceMuted}
-                  value={caption}
-                  onChangeText={setCaption}
-                  multiline
-                  maxLength={280}
-                />
-              </PaperSurface>
 
               <Pressable
                 accessibilityRole="button"

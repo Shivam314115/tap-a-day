@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, TextInput, Pressable, StyleSheet } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useJournalFont } from '@/src/theme';
+import { AnimatedNotebookEntrance } from '@/src/animation';
 import { PaperSurface } from './PaperSurface';
 
 export interface VideoMemoryCardProps {
@@ -11,6 +12,11 @@ export interface VideoMemoryCardProps {
   caption?: string | null;
   mediaSource?: 'app_folder' | 'external_gallery' | string;
   onDelete?: () => void;
+  editableCaption?: {
+    value: string;
+    onChangeText: (text: string) => void;
+    placeholder?: string;
+  };
 }
 
 function formatDuration(sec?: number | null): string {
@@ -26,6 +32,7 @@ export const VideoMemoryCard: React.FC<VideoMemoryCardProps> = ({
   caption,
   mediaSource = 'app_folder',
   onDelete,
+  editableCaption,
 }) => {
   const theme = useTheme();
   const journalFont = useJournalFont();
@@ -41,7 +48,8 @@ export const VideoMemoryCard: React.FC<VideoMemoryCardProps> = ({
       : 'Saved in app folder';
 
   return (
-    <PaperSurface shadowLevel="polaroid" style={styles.card}>
+    <AnimatedNotebookEntrance translateY={10}>
+      <PaperSurface shadowLevel="polaroid" style={styles.card}>
       <View
         style={[
           styles.videoFrame,
@@ -117,22 +125,53 @@ export const VideoMemoryCard: React.FC<VideoMemoryCardProps> = ({
             <Ionicons name="trash-outline" size={16} color={theme.colors.danger} />
           </Pressable>
         )}
-      </View>
 
-      <View style={styles.footer}>
-        {caption ? (
-          <Text
+        {/* Direct caption inside the video frame itself */}
+        {(editableCaption || caption) ? (
+          <View
             style={[
-              styles.captionText,
+              styles.insideCaptionOverlay,
               {
-                color: journalFont.inkColor,
-                fontFamily: journalFont.fontFamily,
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.sm,
               },
             ]}
           >
-            {caption}
-          </Text>
+            {editableCaption ? (
+              <TextInput
+                value={editableCaption.value}
+                onChangeText={editableCaption.onChangeText}
+                placeholder={editableCaption.placeholder || 'Write a caption inside this video...'}
+                placeholderTextColor={theme.colors.onSurfaceMuted}
+                maxLength={280}
+                style={[
+                  styles.insideCaptionInput,
+                  {
+                    color: journalFont.inkColor,
+                    fontFamily: journalFont.fontFamily,
+                  },
+                ]}
+              />
+            ) : (
+              <Text
+                numberOfLines={2}
+                style={[
+                  styles.captionText,
+                  {
+                    color: journalFont.inkColor,
+                    fontFamily: journalFont.fontFamily,
+                  },
+                ]}
+              >
+                {caption}
+              </Text>
+            )}
+          </View>
         ) : null}
+      </View>
+
+      <View style={styles.footer}>
 
         <View style={styles.originRow}>
           <Ionicons
@@ -150,7 +189,8 @@ export const VideoMemoryCard: React.FC<VideoMemoryCardProps> = ({
           </Text>
         </View>
       </View>
-    </PaperSurface>
+      </PaperSurface>
+    </AnimatedNotebookEntrance>
   );
 };
 
@@ -202,6 +242,22 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  insideCaptionOverlay: {
+    position: 'absolute',
+    left: 10,
+    right: 10,
+    bottom: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    opacity: 0.94,
+  },
+  insideCaptionInput: {
+    fontSize: 16,
+    lineHeight: 22,
+    paddingVertical: 2,
+    includeFontPadding: false,
   },
   footer: {
     paddingTop: 10,

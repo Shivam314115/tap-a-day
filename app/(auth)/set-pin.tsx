@@ -101,7 +101,7 @@ export default function SetPinScreen() {
           <Text
             style={[
               styles.title,
-              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             Set or Change PIN

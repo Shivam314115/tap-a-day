@@ -6,6 +6,7 @@ import { searchService } from '@/src/features/search/searchService';
 const mockPush = jest.fn();
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({}),
   useRouter: () => ({
     push: mockPush,
   }),

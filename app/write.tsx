@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   StyleSheet,
   Text,
@@ -9,8 +9,9 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  Modal,
 } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
@@ -21,33 +22,89 @@ import {
   NOTEBOOK_LINE_HEIGHT,
 } from '@/src/theme';
 import {
-  MoodChip,
   NotebookBackground,
   PaperNote,
   HandDrawnHighlight,
+  DraggablePolaroid,
+  DraggableVideoCard,
+  DraggableVoiceCard,
+  DraggableInkNote,
+  NotebookChecklist,
 } from '@/src/components';
+import { AnimatedNotebookEntrance, AnimatedSaveStamp, useReducedMotion } from '@/src/animation';
+import { haptics } from '@/src/platform/haptics';
 import { draftRepository } from '@/src/features/drafts/draftRepository';
 import {
   localMemoryRepository,
   LocalMemory,
   LocalMemoryItem,
 } from '@/src/features/memories/localMemoryRepository';
+import { taskRepository, LocalTask } from '@/src/features/tasks/taskRepository';
+import {
+  CanvasPositionedItem,
+  layoutCanvasItems,
+  tidyCanvasItems,
+} from '@/src/features/memories/canvasLayout';
+import { photoUploadQueue } from '@/src/features/photos/photoUploadQueue';
+import { imagePicker } from '@/src/platform/imagePicker';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import { crypto } from '@/src/platform/crypto';
 import { useAuthStore } from '@/src/features/auth';
 import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { organizationRepository } from '@/src/features/organization/organizationRepository';
+import Svg, { Path } from 'react-native-svg';
+import {
+  createStickerFromImage,
+  DrawingStroke,
+  eraseStrokesNearPoint,
+  pointsToSvgPath,
+} from '@/src/features/capture';
+import { runJournalAiAction, JournalAiAction } from '@/src/features/aiActions/journalAiActions';
+import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
+import { localAiManager } from '@/src/platform/localAi';
+import { isFeatureEnabled } from '@/src/config/features';
+import { DAY_TEMPLATES, DayTemplateSpec } from '@/src/features/retention/chaptersAndTemplates';
+import { findRelatedMemories, RelatedMemoryMatch } from '@/src/features/retention/echoesAndLetters';
+import { capsulesRepository } from '@/src/features/retention/capsulesRepository';
+import { localDb } from '@/src/platform/localDb';
 
-const MOODS: MoodType[] = [
-  'happy',
-  'calm',
-  'excited',
-  'grateful',
-  'tired',
-  'sad',
-  'anxious',
-  'loved',
-];
+interface CanvasPhotoItem {
+  id: string;
+  uri: string;
+  caption?: string | null;
+  x: number;
+  y: number;
+}
+
+interface FloatingNoteItem {
+  id: string;
+  text: string;
+  x: number;
+  y: number;
+}
+
+interface CanvasVideoItem {
+  id: string;
+  thumbnailUri?: string | null;
+  caption?: string | null;
+  durationSec?: number | null;
+  x: number;
+  y: number;
+}
+
+interface CanvasVoiceItem {
+  id: string;
+  caption?: string | null;
+  durationSec?: number | null;
+  x: number;
+  y: number;
+}
+
+// Expansive physical OneNote-style sheet dimensions so scrolling and
+// placing photos, videos, voice memos, and floating notes never feels cramped
+export const SHEET_BASE_WIDTH = 960;
+export const SHEET_BASE_HEIGHT = 1800;
 
 export default function WriteScreen({
   autosaveDebounceMs = process.env.NODE_ENV === 'test' ? 0 : 400,
@@ -65,6 +122,31 @@ export default function WriteScreen({
   const isLocked = isMemoryDateLocked(selectedDate);
 
   const [title, setTitle] = useState('');
+  const [tagsText, setTagsText] = useState('');
+  const [isAiModalOpen, setIsAiModalOpen] = useState(false);
+  const [aiAction, setAiAction] = useState<JournalAiAction>('draft');
+  const [aiUseNotes, setAiUseNotes] = useState(true);
+  const [aiUseOcr, setAiUseOcr] = useState(false);
+  const [aiUseChecklist, setAiUseChecklist] = useState(false);
+  const [aiResultText, setAiResultText] = useState('');
+  const [aiEngineLabel, setAiEngineLabel] = useState('');
+  const [isGeneratingAiResult, setIsGeneratingAiResult] = useState(false);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const smartFeaturesEnabled = useAiSettingsStore((s) => s.smartFeaturesEnabled);
+  const [isTemplatesModalOpen, setIsTemplatesModalOpen] = useState(false);
+  const [isRelatedModalOpen, setIsRelatedModalOpen] = useState(false);
+  const [relatedMemories, setRelatedMemories] = useState<RelatedMemoryMatch[]>([]);
+  const [loadingRelated, setLoadingRelated] = useState(false);
+  const [savedDrawings, setSavedDrawings] = useState<
+    { id: string; x: number; y: number; width: number; height: number; strokes: DrawingStroke[] }[]
+  >([]);
+  const [isDrawingOpen, setIsDrawingOpen] = useState(false);
+  const [drawingTool, setDrawingTool] = useState<'pen' | 'eraser'>('pen');
+  const [drawingStrokes, setDrawingStrokes] = useState<DrawingStroke[]>([]);
+  const [redoStrokes, setRedoStrokes] = useState<DrawingStroke[]>([]);
+  const [activeStrokePoints, setActiveStrokePoints] = useState<{ x: number; y: number }[]>([]);
+  const activePointsRef = useRef<{ x: number; y: number }[]>([]);
+  const reducedMotion = useReducedMotion();
   const [textContent, setTextContent] = useState('');
   const [selectedMood, setSelectedMood] = useState<MoodType | null>(null);
   const [isHighlight, setIsHighlight] = useState(false);
@@ -72,15 +154,113 @@ export default function WriteScreen({
   const [draftStatus, setDraftStatus] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isPenTrayOpen, setIsPenTrayOpen] = useState(true);
+  const [zoomScale, setZoomScale] = useState(1);
+  const [tasks, setTasks] = useState<LocalTask[]>([]);
+  const [showChecklist, setShowChecklist] = useState(false);
+  const [canvasPhotos, setCanvasPhotos] = useState<CanvasPhotoItem[]>([]);
+  const [canvasVideos, setCanvasVideos] = useState<CanvasVideoItem[]>([]);
+  const [canvasVoices, setCanvasVoices] = useState<CanvasVoiceItem[]>([]);
+  const [floatingNotes, setFloatingNotes] = useState<FloatingNoteItem[]>([]);
+  const [isDraggingCanvasItem, setIsDraggingCanvasItem] = useState(false);
+  const [isPinching, setIsPinching] = useState(false);
+  const [tidyUndoSnapshot, setTidyUndoSnapshot] = useState<CanvasPositionedItem[] | null>(null);
+  const [writingColumnHeight, setWritingColumnHeight] = useState(0);
+  const [isPlacingNote, setIsPlacingNote] = useState(false);
   const [selection, setSelection] = useState<{ start: number; end: number }>({
     start: 0,
     end: 0,
   });
 
+  const pinchInitialDistRef = useRef<number | null>(null);
+  const pinchInitialScaleRef = useRef<number>(1);
   const bodyInputRef = useRef<any>(null);
   const isInitialLoadRef = useRef(true);
   const autosaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isMountedRef = useRef(true);
+
+  const minimumCanvasItemY =
+    NOTEBOOK_LINE_HEIGHT + writingColumnHeight + NOTEBOOK_LINE_HEIGHT;
+  const allCanvasItems = useMemo<CanvasPositionedItem[]>(
+    () => [
+      ...canvasPhotos.map(({ id, x, y }) => ({ id, kind: 'photo' as const, x, y })),
+      ...canvasVideos.map(({ id, x, y }) => ({ id, kind: 'video' as const, x, y })),
+      ...canvasVoices.map(({ id, x, y }) => ({ id, kind: 'voice' as const, x, y })),
+      ...floatingNotes.map(({ id, x, y }) => ({ id, kind: 'note' as const, x, y })),
+    ],
+    [canvasPhotos, canvasVideos, canvasVoices, floatingNotes],
+  );
+
+  const applyCanvasPositions = (positions: CanvasPositionedItem[]) => {
+    const positionById = new Map(positions.map((item) => [item.id, item]));
+    setCanvasPhotos((current) => current.map((item) => {
+      const position = positionById.get(item.id);
+      return position ? { ...item, x: position.x, y: position.y } : item;
+    }));
+    setCanvasVideos((current) => current.map((item) => {
+      const position = positionById.get(item.id);
+      return position ? { ...item, x: position.x, y: position.y } : item;
+    }));
+    setCanvasVoices((current) => current.map((item) => {
+      const position = positionById.get(item.id);
+      return position ? { ...item, x: position.x, y: position.y } : item;
+    }));
+    setFloatingNotes((current) => current.map((item) => {
+      const position = positionById.get(item.id);
+      return position ? { ...item, x: position.x, y: position.y } : item;
+    }));
+  };
+
+  const handleTidyCanvas = () => {
+    if (tidyUndoSnapshot) {
+      applyCanvasPositions(tidyUndoSnapshot);
+      setTidyUndoSnapshot(null);
+      return;
+    }
+    setTidyUndoSnapshot(allCanvasItems.map((item) => ({ ...item })));
+    applyCanvasPositions(tidyCanvasItems(allCanvasItems, minimumCanvasItemY));
+  };
+  const laidOutCanvasItems = useMemo(
+    () => layoutCanvasItems(allCanvasItems, minimumCanvasItemY),
+    [allCanvasItems, minimumCanvasItemY],
+  );
+  const sheetHeight = Math.max(
+    SHEET_BASE_HEIGHT,
+    minimumCanvasItemY + NOTEBOOK_LINE_HEIGHT * 4,
+    ...laidOutCanvasItems.map((item) => item.y + 200),
+  );
+  const canvasPositionById = useMemo(
+    () => new Map(laidOutCanvasItems.map((item) => [item.id, item])),
+    [laidOutCanvasItems],
+  );
+
+  useEffect(() => {
+    const positions = canvasPositionById;
+    const persistChangedPositions = <T extends { id: string; x: number; y: number }>(
+      items: T[],
+    ) => {
+      for (const item of items) {
+        const position = positions.get(item.id);
+        if (position && (position.x !== item.x || position.y !== item.y)) {
+          void localMemoryRepository.updateItemCanvasPosition(
+            item.id,
+            position.x,
+            position.y,
+          );
+        }
+      }
+    };
+
+    persistChangedPositions(canvasPhotos);
+    persistChangedPositions(canvasVideos);
+    persistChangedPositions(canvasVoices);
+    persistChangedPositions(floatingNotes);
+  }, [
+    canvasPositionById,
+    canvasPhotos,
+    canvasVideos,
+    canvasVoices,
+    floatingNotes,
+  ]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -98,6 +278,96 @@ export default function WriteScreen({
 
     async function restoreExistingData() {
       try {
+        try {
+          const dayTasks = await taskRepository.getTasksByDate(selectedDate);
+          if (isMounted && dayTasks.length > 0) {
+            setTasks(dayTasks);
+            setShowChecklist(true);
+          }
+        } catch {
+          // Ignore when tasks repository isn't mocked in isolated screen tests
+        }
+
+        const memory = await localMemoryRepository.getMemoryByDate(selectedDate);
+        if (memory && isMounted) {
+          try {
+            const memoryTags = await organizationRepository.getTagsForMemory(memory.id);
+            if (isMounted) setTagsText(memoryTags.join(', '));
+          } catch {
+            // Organization tables may be unavailable in isolated route tests.
+          }
+          const items = await localMemoryRepository.getItemsByMemoryId(memory.id);
+          const photos = items
+            .filter((i) => i.item_type === 'photo' && i.media_path)
+            .map((p, idx) => ({
+              id: p.id,
+              uri: p.media_path!,
+              caption: p.text_content,
+              x: p.pos_x ?? 420 + (idx % 2) * 185,
+              y: p.pos_y ?? 42 + Math.floor(idx / 2) * 190,
+            }));
+          if (photos.length > 0) setCanvasPhotos(photos);
+
+          const videos = items
+            .filter((i) => i.item_type === 'video')
+            .map((v, idx) => ({
+              id: v.id,
+              thumbnailUri: v.thumbnail_path ?? null,
+              caption: v.text_content,
+              durationSec: v.duration_sec ?? null,
+              x: v.pos_x ?? 430 + (idx % 2) * 185,
+              y: v.pos_y ?? 260 + idx * 175,
+            }));
+          if (videos.length > 0) setCanvasVideos(videos);
+
+          const voices = items
+            .filter((i) => i.item_type === 'voice')
+            .map((a, idx) => ({
+              id: a.id,
+              caption: a.text_content,
+              durationSec: a.duration_sec ?? null,
+              x: a.pos_x ?? 430,
+              y: a.pos_y ?? 480 + idx * 96,
+            }));
+          if (voices.length > 0) setCanvasVoices(voices);
+
+          const floatNotes = items
+            .filter(
+              (i) => i.item_type === 'text' && i.item_meta?.includes('floating_note'),
+            )
+            .map((n, idx) => ({
+              id: n.id,
+              text: n.text_content || '',
+              x: n.pos_x ?? 480,
+              y: n.pos_y ?? 120 + idx * 110,
+            }));
+          if (floatNotes.length > 0) setFloatingNotes(floatNotes);
+
+          const drawings = items
+            .filter((i) => i.item_meta?.includes('"drawing"'))
+            .map((d) => {
+              try {
+                const parsed = JSON.parse(d.item_meta || '{}') as {
+                  width?: number;
+                  height?: number;
+                  strokes?: DrawingStroke[];
+                };
+                return {
+                  id: d.id,
+                  x: d.pos_x ?? 46,
+                  y: d.pos_y ?? 340,
+                  width: parsed.width ?? 320,
+                  height: parsed.height ?? 240,
+                  strokes: Array.isArray(parsed.strokes) ? parsed.strokes : [],
+                };
+              } catch {
+                return null;
+              }
+            })
+            .filter((x): x is NonNullable<typeof x> => Boolean(x));
+          if (drawings.length > 0) setSavedDrawings(drawings);
+        }
+
         const draft = await draftRepository.getDraftByDate(selectedDate);
         if (draft && isMounted) {
           if (draft.title) setTitle(draft.title);
@@ -109,14 +379,15 @@ export default function WriteScreen({
           return;
         }
 
-        const memory = await localMemoryRepository.getMemoryByDate(selectedDate);
         if (memory && isMounted) {
           if (memory.title) setTitle(memory.title);
           if (memory.mood) setSelectedMood(memory.mood as MoodType);
           setIsHighlight(memory.is_highlight);
 
           const items = await localMemoryRepository.getItemsByMemoryId(memory.id);
-          const textItem = items.find((i) => i.item_type === 'text');
+          const textItem = items.find(
+            (i) => i.item_type === 'text' && !i.item_meta?.includes('floating_note'),
+          );
           if (textItem?.text_content) {
             setTextContent(textItem.text_content);
           }
@@ -130,11 +401,69 @@ export default function WriteScreen({
 
     return () => {
       isMounted = false;
+      aiAbortRef.current?.abort();
       if (autosaveTimeoutRef.current) {
         clearTimeout(autosaveTimeoutRef.current);
       }
     };
   }, [selectedDate]);
+
+  // Reload canvas media when returning from voice/video recorders
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      async function refreshCanvasMedia() {
+        try {
+          const memory = await localMemoryRepository.getMemoryByDate(selectedDate);
+          if (!memory || !active) return;
+          if (memory.mood) setSelectedMood(memory.mood as MoodType);
+          const items = await localMemoryRepository.getItemsByMemoryId(memory.id);
+          if (!active) return;
+
+          setCanvasPhotos(
+            items
+              .filter((i) => i.item_type === 'photo' && i.media_path)
+              .map((p, idx) => ({
+                id: p.id,
+                uri: p.media_path!,
+                caption: p.text_content,
+                x: p.pos_x ?? 420 + (idx % 2) * 185,
+                y: p.pos_y ?? 42 + Math.floor(idx / 2) * 190,
+              })),
+          );
+          setCanvasVideos(
+            items
+              .filter((i) => i.item_type === 'video')
+              .map((v, idx) => ({
+                id: v.id,
+                thumbnailUri: v.thumbnail_path ?? null,
+                caption: v.text_content,
+                durationSec: v.duration_sec ?? null,
+                x: v.pos_x ?? 430 + (idx % 2) * 185,
+                y: v.pos_y ?? 260 + idx * 175,
+              })),
+          );
+          setCanvasVoices(
+            items
+              .filter((i) => i.item_type === 'voice')
+              .map((a, idx) => ({
+                id: a.id,
+                caption: a.text_content,
+                durationSec: a.duration_sec ?? null,
+                x: a.pos_x ?? 430,
+                y: a.pos_y ?? 480 + idx * 96,
+              })),
+          );
+        } catch {
+          // Graceful fallback
+        }
+      }
+      void refreshCanvasMedia();
+      return () => {
+        active = false;
+      };
+    }, [selectedDate]),
+  );
 
   // Autosave draft on content change
   const triggerAutosave = useCallback(() => {
@@ -204,6 +533,121 @@ export default function WriteScreen({
     });
   };
 
+  const handleGenerateAiResult = async () => {
+    if (isGeneratingAiResult) return;
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    setIsGeneratingAiResult(true);
+    setAiEngineLabel('Working on this device...');
+    try {
+      const ocrText: string[] = [];
+      if (aiUseOcr) {
+        for (const photo of canvasPhotos) {
+          const item = await localMemoryRepository.getItemById(photo.id);
+          if (item?.ocr_text?.trim()) ocrText.push(item.ocr_text);
+        }
+      }
+      const result = await runJournalAiAction(
+        aiAction,
+        {
+          typedNotes: aiUseNotes ? [textContent] : [],
+          ocrText,
+          checklistItems: aiUseChecklist ? tasks.map((task) => task.title) : [],
+        },
+        {
+          entryDate: selectedDate,
+          signal: controller.signal,
+          onProgress: (stage) => {
+            if (!controller.signal.aborted && isMountedRef.current) {
+              setAiEngineLabel(
+                stage === 'loading'
+                  ? 'Working: loading local model...'
+                  : stage === 'generating'
+                    ? 'Working: drafting suggestion...'
+                    : 'Finishing...',
+              );
+            }
+          },
+        },
+      );
+      if (!isMountedRef.current) return;
+      setAiResultText(result.text);
+      setAiEngineLabel(
+        result.status === 'disabled'
+          ? 'Smart features paused in Settings'
+          : result.engine === 'local_slm'
+            ? `Ready · On-device (${result.modelId})`
+            : `${result.statusMessage} · review before applying`,
+      );
+    } catch (error) {
+      if (isMountedRef.current) {
+        setAiEngineLabel('Failed to generate suggestion. Your note is untouched.');
+      }
+      Alert.alert(
+        'AI helper unavailable',
+        error instanceof Error ? error.message : 'Could not read the selected journal sources.',
+      );
+    } finally {
+      if (aiAbortRef.current === controller) {
+        aiAbortRef.current = null;
+      }
+      if (isMountedRef.current) {
+        setIsGeneratingAiResult(false);
+      }
+    }
+  };
+
+  const handleCancelAiResult = () => {
+    aiAbortRef.current?.abort();
+    void localAiManager.cancelActiveInference();
+    setIsGeneratingAiResult(false);
+    setAiEngineLabel('Cancelled.');
+  };
+
+  const handleApplyAiResult = async () => {
+    if (!aiResultText.trim()) return;
+    if (aiAction === 'title_tags') {
+      const suggestedTitle = aiResultText.match(/^Title:\s*(.+)$/im)?.[1]?.trim();
+      const suggestedTags = aiResultText.match(/^Tags:\s*(.*)$/im)?.[1];
+      if (suggestedTitle) setTitle(suggestedTitle.slice(0, 100));
+      if (suggestedTags) {
+        setTagsText(
+          suggestedTags
+            .split(',')
+            .map((tag) => tag.trim().replace(/^#/, ''))
+            .filter(Boolean)
+            .join(', '),
+        );
+      }
+      if (!suggestedTitle && !suggestedTags) {
+        setTextContent((current) => `${current.trim()}\n\n${aiResultText.trim()}`.trim());
+      }
+    } else if (aiAction === 'tasks_dates') {
+      const taskLines = aiResultText.match(/^\s*[•*-]\s+(.+)$/gm) ?? [];
+      const possibleTasks = taskLines
+        .map((line) => line.replace(/^\s*[•*-]\s+/, '').trim())
+        .filter((line) => line && !/^none found$/i.test(line));
+      if (possibleTasks.length > 0) {
+        const existing = new Set(tasks.map((task) => task.title.toLowerCase()));
+        for (const taskTitle of possibleTasks) {
+          if (existing.has(taskTitle.toLowerCase())) continue;
+          const task = await taskRepository.createTask({
+            date: selectedDate,
+            title: taskTitle,
+            orderIndex: tasks.length + possibleTasks.indexOf(taskTitle),
+          });
+          setTasks((current) => [...current, task]);
+        }
+      } else {
+        setTextContent((current) => `${current.trim()}\n\n${aiResultText.trim()}`.trim());
+      }
+    } else {
+      setTextContent((current) => `${current.trim()}\n\n${aiResultText.trim()}`.trim());
+    }
+    setIsAiModalOpen(false);
+  };
+
   const handleSave = async () => {
     if (isLocked) {
       Alert.alert(
@@ -213,10 +657,20 @@ export default function WriteScreen({
       return;
     }
 
-    if (!selectedMood && !title.trim() && !textContent.trim()) {
+    if (
+      !selectedMood &&
+      !title.trim() &&
+      !tagsText.trim() &&
+      !textContent.trim() &&
+      canvasPhotos.length === 0 &&
+      canvasVideos.length === 0 &&
+      canvasVoices.length === 0 &&
+      floatingNotes.length === 0 &&
+      tasks.length === 0
+    ) {
       Alert.alert(
         'Empty Memory',
-        'Please select a mood or write something before saving.',
+        'Please write something or attach a photo, video, voice note, or task before saving.',
       );
       return;
     }
@@ -233,17 +687,22 @@ export default function WriteScreen({
         owner_id: user?.id || 'offline_user',
         date: selectedDate,
         title: title.trim() || null,
-        mood: selectedMood || null,
+        mood: selectedMood || existingMem?.mood || null,
         place_name: existingMem?.place_name || null,
         latitude: existingMem?.latitude ?? null,
         longitude: existingMem?.longitude ?? null,
         is_highlight: isHighlight,
+        is_pinned: existingMem?.is_pinned ?? false,
         sync_status: 'pending_insert',
         created_at: existingMem?.created_at || now,
         updated_at: now,
       };
 
       await localMemoryRepository.saveMemory(memoryRecord);
+      await organizationRepository.setMemoryTags(
+        memoryId,
+        tagsText.split(',').map((tag) => tag.trim()).filter(Boolean),
+      );
 
       await syncQueueRepository.enqueue({
         entity_type: 'memory',
@@ -256,7 +715,9 @@ export default function WriteScreen({
         const existingItems = existingMem
           ? await localMemoryRepository.getItemsByMemoryId(existingMem.id)
           : [];
-        const existingTextItem = existingItems.find((i) => i.item_type === 'text');
+        const existingTextItem = existingItems.find(
+          (i) => i.item_type === 'text' && !i.item_meta?.includes('floating_note'),
+        );
 
         const itemId = existingTextItem?.id || crypto.generateUUID();
         const itemRecord: LocalMemoryItem = {
@@ -284,13 +745,376 @@ export default function WriteScreen({
         });
       }
 
+      // Persist freeform "Write Anywhere" floating ink notes if created
+      for (let i = 0; i < floatingNotes.length; i++) {
+        const fn = floatingNotes[i];
+        if (!fn.text.trim()) continue;
+        await localMemoryRepository.saveItem({
+          id: fn.id,
+          memory_id: memoryId,
+          item_type: 'text',
+          text_content: fn.text.trim(),
+          media_path: null,
+          latitude: null,
+          longitude: null,
+          place_name: null,
+          pos_x: fn.x,
+          pos_y: fn.y,
+          item_meta: JSON.stringify({ kind: 'floating_note' }),
+          order_index: i + 10,
+          sync_status: 'synced',
+          created_at: now,
+          updated_at: now,
+        });
+      }
+
       await draftRepository.deleteDraft(selectedDate);
       void syncWorker.triggerSync();
+      haptics.success();
       router.back();
     } catch {
       Alert.alert('Save Error', 'Failed to save memory. Please try again.');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const ensureWritableMemory = async (): Promise<LocalMemory> => {
+    let mem = await localMemoryRepository.getMemoryByDate(selectedDate);
+    if (!mem) {
+      const now = new Date().toISOString();
+      mem = {
+        id: crypto.generateUUID(),
+        owner_id: user?.id || 'offline_user',
+        date: selectedDate,
+        title: title.trim() || null,
+        mood: selectedMood || null,
+        is_highlight: isHighlight,
+        sync_status: 'synced',
+        created_at: now,
+        updated_at: now,
+      };
+      await localMemoryRepository.saveMemory(mem);
+    }
+    return mem;
+  };
+
+  const handleAddCanvasPhoto = async () => {
+    if (isLocked) return;
+    haptics.selection();
+    try {
+      const picked = await imagePicker.launchImageLibraryAsync();
+      if (!picked?.uri) return;
+
+      const mem = await ensureWritableMemory();
+
+      const queued = await photoUploadQueue.queuePhoto({
+        ownerId: user?.id || 'local_user',
+        memoryId: mem.id,
+        uri: picked.uri,
+        origin: 'gallery',
+        assetId: picked.assetId ?? null,
+        fileSize: picked.fileSize,
+        mimeType: picked.mimeType,
+      });
+
+      if (queued.success && queued.itemId) {
+        const nextX = 420 + (canvasPhotos.length % 2) * 185;
+        const nextY = 42 + Math.floor(canvasPhotos.length / 2) * 190;
+        await localMemoryRepository.updateItemCanvasPosition(queued.itemId, nextX, nextY);
+        setCanvasPhotos((prev) => [
+          ...prev,
+          { id: queued.itemId!, uri: queued.localUri || picked.uri, x: nextX, y: nextY },
+        ]);
+      }
+    } catch {
+      Alert.alert('Photo Notice', 'Could not attach photo onto sheet.');
+    }
+  };
+
+  const handleAddCanvasVideo = async () => {
+    if (isLocked) return;
+    haptics.selection();
+    try {
+      const picked = await imagePicker.launchVideoLibraryAsync({ maxDurationSec: 300 });
+      if (!picked?.uri) return;
+
+      let mem = await localMemoryRepository.getMemoryByDate(selectedDate);
+      const now = new Date().toISOString();
+      if (!mem) {
+        mem = {
+          id: crypto.generateUUID(),
+          owner_id: user?.id || 'offline_user',
+          date: selectedDate,
+          title: title.trim() || null,
+          mood: selectedMood || null,
+          is_highlight: isHighlight,
+          sync_status: 'synced',
+          created_at: now,
+          updated_at: now,
+        };
+        await localMemoryRepository.saveMemory(mem);
+      }
+
+      const queued = await photoUploadQueue.queueVideo({
+        ownerId: user?.id || 'local_user',
+        memoryId: mem.id,
+        uri: picked.uri,
+        durationSec: picked.durationSec ?? null,
+        origin: 'gallery',
+        assetId: picked.assetId ?? null,
+        fileSize: picked.fileSize,
+        mimeType: picked.mimeType,
+      });
+
+      if (queued.success && queued.itemId) {
+        const nextX = 430 + (canvasVideos.length % 2) * 185;
+        const nextY = 260 + canvasVideos.length * 175;
+        await localMemoryRepository.updateItemCanvasPosition(queued.itemId, nextX, nextY);
+        setCanvasVideos((prev) => [
+          ...prev,
+          {
+            id: queued.itemId!,
+            thumbnailUri: queued.thumbnailPath ?? null,
+            durationSec: picked.durationSec ?? null,
+            x: nextX,
+            y: nextY,
+          },
+        ]);
+      }
+    } catch {
+      Alert.alert('Video Notice', 'Could not attach video onto sheet.');
+    }
+  };
+
+  const handleAddCanvasVoice = () => {
+    if (isLocked) return;
+    haptics.selection();
+    router.push({
+      pathname: '/voice' as any,
+      params: { date: selectedDate },
+    });
+  };
+
+  const handleAddFloatingNote = () => {
+    if (isLocked) return;
+    haptics.selection();
+    setIsPlacingNote(true);
+  };
+
+  const handlePlaceFloatingNote = (x: number, y: number) => {
+    setFloatingNotes((prev) => [
+      ...prev,
+      { id: crypto.generateUUID(), text: '', x: x - 88, y: y - 32 },
+    ]);
+    setIsPlacingNote(false);
+  };
+
+  const handleAddTask = async (taskTitle: string, habitKey: string | null) => {
+    const created = await taskRepository.createTask({
+      date: selectedDate,
+      title: taskTitle,
+      habitKey,
+      orderIndex: tasks.length,
+    });
+    setTasks((prev) => [...prev, created]);
+  };
+
+  const handleToggleTask = async (taskId: string) => {
+    const updated = await taskRepository.toggleTask(taskId);
+    if (updated) {
+      setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+    }
+  };
+
+  const handleAddStickerCutout = async () => {
+    if (isLocked || !isFeatureEnabled('stickerCutouts')) return;
+    try {
+      const picked = await imagePicker.launchImageLibraryAsync();
+      if (!picked?.uri) return;
+      haptics.selection();
+      const mem = await ensureWritableMemory();
+      const { uri: stickerUri } = await createStickerFromImage({
+        sourceUri: picked.uri,
+      });
+      const itemId = crypto.generateUUID();
+      const now = new Date().toISOString();
+      const nextX = 430 + (canvasPhotos.length % 2) * 185;
+      const nextY = 80 + canvasPhotos.length * 160;
+      await localMemoryRepository.saveItem({
+        id: itemId,
+        memory_id: mem.id,
+        item_type: 'photo',
+        text_content: 'Sticker cutout',
+        media_path: stickerUri,
+        media_source: 'app_folder',
+        latitude: null,
+        longitude: null,
+        place_name: null,
+        pos_x: nextX,
+        pos_y: nextY,
+        item_meta: JSON.stringify({ kind: 'sticker', width: 132, height: 132, rotationDeg: -2, zIndex: 8 }),
+        order_index: canvasPhotos.length,
+        sync_status: 'synced',
+        created_at: now,
+        updated_at: now,
+      });
+      setCanvasPhotos((prev) => [
+        ...prev,
+        { id: itemId, uri: stickerUri, caption: 'Sticker cutout', x: nextX, y: nextY },
+      ]);
+    } catch {
+      Alert.alert('Sticker Cutout', 'Could not create cutout sticker.');
+    }
+  };
+
+  const drawingPenWidth =
+    journalFont.penTip.id === 'marker' ? 6 : journalFont.penTip.id === 'gel' ? 3.5 : 2;
+
+  const handleStrokeGrant = (x: number, y: number) => {
+    if (drawingTool === 'eraser') {
+      setDrawingStrokes((prev) => eraseStrokesNearPoint(prev, x, y, 18));
+    } else {
+      const pt = [{ x, y }];
+      activePointsRef.current = pt;
+      setActiveStrokePoints(pt);
+    }
+  };
+
+  const handleStrokeMove = (x: number, y: number) => {
+    if (drawingTool === 'eraser') {
+      setDrawingStrokes((prev) => eraseStrokesNearPoint(prev, x, y, 18));
+    } else {
+      const next = [...activePointsRef.current, { x, y }];
+      activePointsRef.current = next;
+      setActiveStrokePoints(next);
+    }
+  };
+
+  const handleStrokeRelease = () => {
+    if (drawingTool === 'pen' && activePointsRef.current.length > 0) {
+      const d = pointsToSvgPath(activePointsRef.current);
+      const pts = [...activePointsRef.current];
+      setDrawingStrokes((prev) => [
+        ...prev,
+        { d, color: journalFont.inkColor, strokeWidth: drawingPenWidth, points: pts },
+      ]);
+      setRedoStrokes([]);
+      activePointsRef.current = [];
+      setActiveStrokePoints([]);
+    }
+  };
+
+  const handleSaveDrawingToCanvas = async () => {
+    if (isLocked || drawingStrokes.length === 0) {
+      setIsDrawingOpen(false);
+      return;
+    }
+    const mem = await ensureWritableMemory();
+    const itemId = crypto.generateUUID();
+    const now = new Date().toISOString();
+    const width = 320;
+    const height = 240;
+    const posX = 46;
+    const posY = Math.max(320, minimumCanvasItemY);
+    const strokesPayload = drawingStrokes.map(({ d, color, strokeWidth }) => ({
+      d,
+      color,
+      strokeWidth,
+    }));
+    await localMemoryRepository.saveItem({
+      id: itemId,
+      memory_id: mem.id,
+      item_type: 'photo',
+      text_content: 'Ink drawing',
+      media_path: null,
+      latitude: null,
+      longitude: null,
+      place_name: null,
+      pos_x: posX,
+      pos_y: posY,
+      item_meta: JSON.stringify({
+        kind: 'drawing',
+        width,
+        height,
+        zIndex: 10,
+        strokes: strokesPayload,
+      }),
+      order_index: savedDrawings.length,
+      sync_status: 'synced',
+      created_at: now,
+      updated_at: now,
+    });
+    setSavedDrawings((prev) => [
+      ...prev,
+      { id: itemId, x: posX, y: posY, width, height, strokes: strokesPayload },
+    ]);
+    setDrawingStrokes([]);
+    setRedoStrokes([]);
+    setIsDrawingOpen(false);
+    haptics.success();
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    await taskRepository.deleteTask(taskId);
+    setTasks((prev) => prev.filter((t) => t.id !== taskId));
+  };
+
+  const handleApplyDayTemplate = async (spec: DayTemplateSpec) => {
+    if (isLocked) return;
+    haptics.selection();
+    if (!title.trim()) setTitle(spec.suggestedTitle);
+    setTextContent((prev) =>
+      prev.trim() ? `${prev.trimEnd()}\n\n${spec.bodyTemplate}` : spec.bodyTemplate,
+    );
+    if (!selectedMood) setSelectedMood(spec.suggestedMood);
+    const existingTagTokens = tagsText
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const mergedTags = Array.from(new Set([...existingTagTokens, ...spec.suggestedTags]));
+    setTagsText(mergedTags.join(', '));
+    setShowChecklist(true);
+    for (const defaultTask of spec.checklistDefaults) {
+      if (!tasks.some((t) => t.title.toLowerCase() === defaultTask.toLowerCase())) {
+        await handleAddTask(defaultTask, null);
+      }
+    }
+    setIsTemplatesModalOpen(false);
+  };
+
+  const handleOpenRelatedMemories = async () => {
+    setIsRelatedModalOpen(true);
+    setLoadingRelated(true);
+    try {
+      const [allMemories, allItems, sealedIds, existingMem] = await Promise.all([
+        localMemoryRepository.getAllMemories(),
+        localMemoryRepository.getAllItems(),
+        capsulesRepository.getSealedMemoryIds(),
+        localMemoryRepository.getMemoryByDate(selectedDate),
+      ]);
+      const itemsMap = new Map<string, LocalMemoryItem[]>();
+      for (const it of allItems) {
+        const list = itemsMap.get(it.memory_id);
+        if (list) list.push(it);
+        else itemsMap.set(it.memory_id, [it]);
+      }
+      const queryDraft = [title, textContent, tagsText].filter(Boolean).join(' ');
+      const matches = await findRelatedMemories({
+        db: localDb,
+        currentMemoryId: existingMem?.id ?? null,
+        currentDate: selectedDate,
+        draftText: queryDraft,
+        allMemories,
+        itemsByMemoryId: itemsMap,
+        sealedMemoryIds: sealedIds,
+        limit: 4,
+      });
+      setRelatedMemories(matches);
+    } catch {
+      setRelatedMemories([]);
+    } finally {
+      setLoadingRelated(false);
     }
   };
 
@@ -329,7 +1153,7 @@ export default function WriteScreen({
                 styles.dateTitle,
                 {
                   color: theme.colors.onSurface,
-                  fontFamily: theme.fonts.handwrittenNeat,
+                  fontFamily: theme.fonts.uiBold,
                 },
               ]}
               numberOfLines={1}
@@ -337,25 +1161,65 @@ export default function WriteScreen({
               {formattedDate}
             </Text>
             {draftStatus && (
-              <Text
-                style={[
-                  styles.draftStatusText,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                ]}
-              >
-                {draftStatus}
-              </Text>
+              draftStatus === 'Draft saved' ? (
+                <AnimatedSaveStamp visible label="Draft saved" />
+              ) : (
+                <Text
+                  style={[
+                    styles.draftStatusText,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  {draftStatus}
+                </Text>
+              )
             )}
           </View>
 
           <View style={styles.topRightActions}>
+            {!isLocked && isFeatureEnabled('templatesAndFocus') && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open day templates"
+                onPress={() => setIsTemplatesModalOpen(true)}
+                style={styles.highlightIconBtn}
+              >
+                <Ionicons name="document-text-outline" size={20} color={theme.colors.onSurface} />
+              </Pressable>
+            )}
+            {isFeatureEnabled('echoes') && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open related memories"
+                onPress={() => void handleOpenRelatedMemories()}
+                style={styles.highlightIconBtn}
+              >
+                <Ionicons name="albums-outline" size={20} color={theme.colors.primary} />
+              </Pressable>
+            )}
+            {!isLocked && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open local AI writing tools"
+                onPress={() => {
+                  setAiResultText('');
+                  setIsAiModalOpen(true);
+                }}
+                style={styles.highlightIconBtn}
+              >
+                <Ionicons name="sparkles-outline" size={20} color={theme.colors.notebook.violet} />
+              </Pressable>
+            )}
             {!isLocked && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
                   isHighlight ? 'Memory highlighted' : 'Mark as highlight'
                 }
-                onPress={() => setIsHighlight(!isHighlight)}
+                onPress={() => {
+                  haptics.selection();
+                  setIsHighlight(!isHighlight);
+                }}
                 style={styles.highlightIconBtn}
               >
                 {isHighlight ? (
@@ -435,311 +1299,1163 @@ export default function WriteScreen({
           </View>
         )}
 
-        {/* The Scrollable Notebook Page itself */}
+        {/* Clean Sticky Prompt Above Ruled Sheet (keeps ruled lines phase-aligned) */}
+        {promptBanner && (
+          <View style={styles.promptBannerOuter}>
+            <PaperNote withTape accentEdge="pink" style={styles.promptBannerWrapper}>
+              <View style={styles.promptBannerRow}>
+                <Text
+                  style={[
+                    styles.promptBannerText,
+                    {
+                      color: theme.colors.onSurface,
+                      fontFamily: journalFont.fontFamily,
+                    },
+                  ]}
+                >
+                  &ldquo;{promptBanner}&rdquo;
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Dismiss prompt banner"
+                  onPress={() => setPromptBanner(null)}
+                  style={styles.dismissPromptButton}
+                >
+                  <Ionicons
+                    name="close"
+                    size={16}
+                    color={theme.colors.onSurfaceMuted}
+                  />
+                </Pressable>
+              </View>
+            </PaperNote>
+          </View>
+        )}
+
+        {/* Huge OneNote-Style 2D Scrollable & Pinch-Zoomable Physical Sheet */}
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollOuterContent}
           keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+          scrollEnabled={!isDraggingCanvasItem && !isPinching}
+          nestedScrollEnabled
+          showsVerticalScrollIndicator
         >
-          <NotebookBackground
-            variant="fullNotebook"
-            marginLeft={34}
-            style={styles.notebookPage}
+          <ScrollView
+            horizontal
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            scrollEnabled={!isDraggingCanvasItem && !isPinching}
+            showsHorizontalScrollIndicator
+            contentContainerStyle={{
+              width: Math.round(SHEET_BASE_WIDTH * zoomScale),
+              height: Math.round(sheetHeight * zoomScale),
+            }}
           >
-            <View style={styles.pageContent}>
-              {/* Clean Sticky Note (no sparkle, no "Prompt" heading) */}
-              {promptBanner && (
-                <PaperNote withTape accentEdge="pink" style={styles.promptBannerWrapper}>
-                  <View style={styles.promptBannerRow}>
-                    <Text
+            <View
+              testID="journal-pinch-canvas"
+              accessibilityLabel="Pinchable notebook paper canvas"
+              onStartShouldSetResponderCapture={(e) =>
+                (e.nativeEvent.touches?.length ?? 0) >= 2
+              }
+              onMoveShouldSetResponderCapture={(e) =>
+                (e.nativeEvent.touches?.length ?? 0) >= 2
+              }
+              onResponderGrant={(e) => {
+                const touches = e.nativeEvent.touches;
+                if (touches && touches.length >= 2) {
+                  pinchInitialDistRef.current = Math.hypot(
+                    touches[0].pageX - touches[1].pageX,
+                    touches[0].pageY - touches[1].pageY,
+                  );
+                  pinchInitialScaleRef.current = zoomScale;
+                  setIsPinching(true);
+                }
+              }}
+              onResponderMove={(e) => {
+                const touches = e.nativeEvent.touches;
+                if (touches && touches.length >= 2) {
+                  const dist = Math.hypot(
+                    touches[0].pageX - touches[1].pageX,
+                    touches[0].pageY - touches[1].pageY,
+                  );
+                  if (pinchInitialDistRef.current && pinchInitialDistRef.current > 10) {
+                    const ratio = dist / pinchInitialDistRef.current;
+                    const next = Math.min(
+                      2.5,
+                      Math.max(0.45, pinchInitialScaleRef.current * ratio),
+                    );
+                    setZoomScale(Math.round(next * 100) / 100);
+                  } else {
+                    pinchInitialDistRef.current = dist;
+                    pinchInitialScaleRef.current = zoomScale;
+                  }
+                }
+              }}
+              onResponderRelease={() => {
+                pinchInitialDistRef.current = null;
+                setIsPinching(false);
+              }}
+              onResponderTerminate={() => {
+                pinchInitialDistRef.current = null;
+                setIsPinching(false);
+              }}
+              style={[
+                styles.sheetScaledBox,
+                {
+                  width: SHEET_BASE_WIDTH,
+                  height: sheetHeight,
+                  transform: [
+                    { translateX: (SHEET_BASE_WIDTH * (zoomScale - 1)) / 2 },
+                    { translateY: (sheetHeight * (zoomScale - 1)) / 2 },
+                    { scale: zoomScale },
+                  ],
+                },
+              ]}
+            >
+              <NotebookBackground
+                variant="fullNotebook"
+                marginLeft={34}
+                style={{ ...styles.notebookPage, height: sheetHeight }}
+              >
+                <View
+                  testID="journal-page-content"
+                  style={[styles.pageContent, { height: sheetHeight }]}
+                  onStartShouldSetResponderCapture={() => isPlacingNote}
+                  onResponderRelease={(event) => {
+                    if (isPlacingNote) {
+                      handlePlaceFloatingNote(
+                        event.nativeEvent.locationX,
+                        event.nativeEvent.locationY,
+                      );
+                    }
+                  }}
+                >
+                  <View
+                    style={styles.writingColumn}
+                    onLayout={(event) =>
+                      setWritingColumnHeight(event.nativeEvent.layout.height)
+                    }
+                  >
+                    {/* Title Input aligned ON ruled line */}
+                    <TextInput
                       style={[
-                        styles.promptBannerText,
+                        styles.titleInput,
                         {
-                          color: theme.colors.onSurface,
-                          fontFamily: theme.fonts.handwritten,
+                          color: journalFont.inkColor,
+                          fontFamily: journalFont.fontFamily,
+                          paddingTop: journalFont.baselineOffset,
+                          borderBottomColor: theme.colors.notebook.notebookBlue,
                         },
                       ]}
-                    >
-                      &ldquo;{promptBanner}&rdquo;
-                    </Text>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Dismiss prompt banner"
-                      onPress={() => setPromptBanner(null)}
-                      style={styles.dismissPromptButton}
-                    >
-                      <Ionicons
-                        name="close"
-                        size={16}
-                        color={theme.colors.onSurfaceMuted}
+                      placeholder="Title (optional)"
+                      placeholderTextColor={theme.colors.onSurfaceMuted}
+                      value={title}
+                      onChangeText={setTitle}
+                      maxLength={100}
+                      returnKeyType="next"
+                      editable={!isLocked}
+                    />
+
+                    <TextInput
+                      accessibilityLabel="Memory tags"
+                      style={[
+                        styles.tagsInput,
+                        {
+                          color: theme.colors.onSurfaceMuted,
+                          fontFamily: theme.fonts.ui,
+                          borderBottomColor: theme.colors.outline,
+                        },
+                      ]}
+                      placeholder="Tags · family, travel, ideas"
+                      placeholderTextColor={theme.colors.onSurfaceMuted}
+                      value={tagsText}
+                      onChangeText={setTagsText}
+                      maxLength={240}
+                      returnKeyType="done"
+                      editable={!isLocked}
+                    />
+
+                    {/* Body Editor baseline-aligned cleanly ON 28dp lines (cursive & print) */}
+                    <TextInput
+                      ref={bodyInputRef}
+                      style={[
+                        styles.bodyInput,
+                        {
+                          color: journalFont.inkColor,
+                          fontFamily: journalFont.fontFamily,
+                          fontSize: journalFont.fontSize,
+                          lineHeight: NOTEBOOK_LINE_HEIGHT,
+                          paddingTop: journalFont.baselineOffset,
+                          letterSpacing: journalFont.penTip.letterSpacing,
+                        },
+                      ]}
+                      placeholder="What happened today? Pinch anywhere to zoom, scroll freely, or drag photos, videos & voice memos onto the sheet..."
+                      placeholderTextColor={theme.colors.onSurfaceMuted}
+                      value={textContent}
+                      onChangeText={setTextContent}
+                      onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
+                      multiline
+                      scrollEnabled={false}
+                      textAlignVertical="top"
+                      editable={!isLocked}
+                    />
+
+                    {/* Physical Notebook To-Do Checklist & Habits */}
+                    {(showChecklist || tasks.length > 0) && (
+                      <NotebookChecklist
+                        tasks={tasks}
+                        editable={!isLocked}
+                        onToggleTask={(id) => void handleToggleTask(id)}
+                        onAddTask={(tTitle, habit) => void handleAddTask(tTitle, habit)}
+                        onDeleteTask={(id) => void handleDeleteTask(id)}
                       />
-                    </Pressable>
+                    )}
                   </View>
-                </PaperNote>
-              )}
 
-              {/* Pen Selection Tool & Ink Color Tray (replaces Bold/Italic/Heading) */}
-              {!isLocked && (
-                <View style={styles.penBarContainer}>
-                  <View style={styles.penBarHeaderRow}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Toggle pen selection tool"
-                      onPress={() => setIsPenTrayOpen(!isPenTrayOpen)}
-                      style={({ pressed }) => [
-                        styles.penToolToggle,
-                        {
-                          backgroundColor: theme.colors.surface,
-                          borderColor: theme.colors.outline,
-                          borderRadius: theme.radii.full,
-                          opacity: pressed ? 0.8 : 1,
-                        },
-                      ]}
+                  {/* Movable Scrapbook Polaroid Photos */}
+                  {canvasPhotos.map((photo) => (
+                    <DraggablePolaroid
+                      key={photo.id}
+                      id={photo.id}
+                      uri={photo.uri}
+                      caption={photo.caption}
+                      x={canvasPositionById.get(photo.id)?.x ?? photo.x}
+                      y={canvasPositionById.get(photo.id)?.y ?? photo.y}
+                      zoomScale={zoomScale}
+                      editable={!isLocked}
+                      onDragStateChange={setIsDraggingCanvasItem}
+                      onMoveEnd={(id, nx, ny) => {
+                        setCanvasPhotos((prev) =>
+                          prev.map((p) => (p.id === id ? { ...p, x: nx, y: ny } : p)),
+                        );
+                      }}
+                      onDelete={(id) => {
+                        setCanvasPhotos((prev) => prev.filter((p) => p.id !== id));
+                        void localMemoryRepository.deleteItem(id);
+                      }}
+                    />
+                  ))}
+
+                  {/* Movable Video Clip Cards */}
+                  {canvasVideos.map((vid) => (
+                    <DraggableVideoCard
+                      key={vid.id}
+                      id={vid.id}
+                      thumbnailUri={vid.thumbnailUri}
+                      caption={vid.caption}
+                      durationSec={vid.durationSec}
+                      x={canvasPositionById.get(vid.id)?.x ?? vid.x}
+                      y={canvasPositionById.get(vid.id)?.y ?? vid.y}
+                      zoomScale={zoomScale}
+                      editable={!isLocked}
+                      onDragStateChange={setIsDraggingCanvasItem}
+                      onMoveEnd={(id, nx, ny) => {
+                        setCanvasVideos((prev) =>
+                          prev.map((v) => (v.id === id ? { ...v, x: nx, y: ny } : v)),
+                        );
+                      }}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/day/[date]' as any,
+                          params: { date: selectedDate },
+                        })
+                      }
+                      onDelete={(id) => {
+                        setCanvasVideos((prev) => prev.filter((v) => v.id !== id));
+                        void localMemoryRepository.deleteItem(id);
+                      }}
+                    />
+                  ))}
+
+                  {/* Movable Voice Memo Cards */}
+                  {canvasVoices.map((voice) => (
+                    <DraggableVoiceCard
+                      key={voice.id}
+                      id={voice.id}
+                      caption={voice.caption}
+                      durationSec={voice.durationSec}
+                      x={canvasPositionById.get(voice.id)?.x ?? voice.x}
+                      y={canvasPositionById.get(voice.id)?.y ?? voice.y}
+                      zoomScale={zoomScale}
+                      editable={!isLocked}
+                      onDragStateChange={setIsDraggingCanvasItem}
+                      onMoveEnd={(id, nx, ny) => {
+                        setCanvasVoices((prev) =>
+                          prev.map((a) => (a.id === id ? { ...a, x: nx, y: ny } : a)),
+                        );
+                      }}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/day/[date]' as any,
+                          params: { date: selectedDate },
+                        })
+                      }
+                      onDelete={(id) => {
+                        setCanvasVoices((prev) => prev.filter((a) => a.id !== id));
+                        void localMemoryRepository.deleteItem(id);
+                      }}
+                    />
+                  ))}
+
+                  {/* Floating "Write Anywhere & Everywhere" Ink Notes */}
+                  {floatingNotes.map((note) => (
+                    <DraggableInkNote
+                      key={note.id}
+                      id={note.id}
+                      text={note.text}
+                      x={canvasPositionById.get(note.id)?.x ?? note.x}
+                      y={canvasPositionById.get(note.id)?.y ?? note.y}
+                      zoomScale={zoomScale}
+                      editable={!isLocked}
+                      onDragStateChange={setIsDraggingCanvasItem}
+                      onChangeText={(id, val) =>
+                        setFloatingNotes((prev) =>
+                          prev.map((n) => (n.id === id ? { ...n, text: val } : n)),
+                        )
+                      }
+                      onMoveEnd={(id, nx, ny) => {
+                        setFloatingNotes((prev) =>
+                          prev.map((n) => (n.id === id ? { ...n, x: nx, y: ny } : n)),
+                        );
+                      }}
+                      onDelete={(id) => {
+                        setFloatingNotes((prev) => prev.filter((n) => n.id !== id));
+                        void localMemoryRepository.deleteItem(id);
+                      }}
+                    />
+                  ))}
+
+                  {/* Vector Freehand Drawings Saved on Sheet (Phase 4.6) */}
+                  {savedDrawings.map((drawing) => (
+                    <View
+                      key={drawing.id}
+                      pointerEvents="none"
+                      style={{
+                        position: 'absolute',
+                        left: drawing.x,
+                        top: drawing.y,
+                        width: drawing.width,
+                        height: drawing.height,
+                      }}
                     >
-                      <Ionicons
-                        name="pencil"
-                        size={14}
-                        color={journalFont.inkColor}
-                      />
-                      <Text
-                        style={[
-                          styles.penToolLabel,
-                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
-                        ]}
-                      >
-                        Pen · {journalFont.penTip.label}
-                      </Text>
-                      <View
-                        style={[
-                          styles.activeInkPreviewDot,
-                          {
-                            backgroundColor: journalFont.inkColor,
-                            borderColor: theme.colors.inkOutline,
-                            borderRadius: theme.radii.full,
-                          },
-                        ]}
-                      />
-                    </Pressable>
+                      <Svg width={drawing.width} height={drawing.height}>
+                        {drawing.strokes.map((s, idx) => (
+                          <Path
+                            key={`${drawing.id}-st-${idx}`}
+                            d={s.d}
+                            stroke={s.color}
+                            strokeWidth={s.strokeWidth}
+                            fill="none"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        ))}
+                      </Svg>
+                    </View>
+                  ))}
+                </View>
+              </NotebookBackground>
+            </View>
+          </ScrollView>
+        </ScrollView>
 
-                    <View style={styles.listQuoteGroup}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Format bullet list"
-                        onPress={() => applyListOrQuote('- ')}
-                        style={[
-                          styles.miniToolBtn,
-                          {
-                            backgroundColor: theme.colors.surface,
-                            borderColor: theme.colors.outline,
-                            borderRadius: theme.radii.sm,
-                          },
-                        ]}
-                      >
-                        <Ionicons name="list" size={16} color={theme.colors.onSurface} />
-                      </Pressable>
+        {/* Bottom Dock: Pen Selection & Notebook Media Tools (Mood moved to Today tab) */}
+        <View
+          style={[
+            styles.bottomControlsDock,
+            {
+              backgroundColor: theme.colors.surface,
+              borderTopColor: theme.colors.outline,
+            },
+          ]}
+        >
+          {isPlacingNote && (
+            <View style={styles.notePlacementHint}>
+              <Text
+                style={{
+                  color: theme.colors.onSurface,
+                  fontFamily: theme.fonts.uiMedium,
+                  fontSize: 13,
+                }}
+              >
+                Tap the paper where you want to write.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel note placement"
+                onPress={() => setIsPlacingNote(false)}
+                hitSlop={8}
+              >
+                <Text
+                  style={{
+                    color: theme.colors.primary,
+                    fontFamily: theme.fonts.uiSemiBold,
+                    fontSize: 13,
+                  }}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+            </View>
+          )}
+          {!isLocked && (
+            <View style={styles.penBarContainer}>
+              {isPenTrayOpen && (
+                <AnimatedNotebookEntrance translateY={4}>
+                  <View
+                    style={[
+                      styles.penTray,
+                      theme.shadows.paper,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    {/* Pen Tips */}
+                    <View style={styles.penTipsRow}>
+                      {journalFont.penTipOptions.map((tip) => {
+                        const isSelected = journalFont.penTipId === tip.id;
+                        return (
+                          <Pressable
+                            key={tip.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Select ${tip.label} pen`}
+                            accessibilityState={{ selected: isSelected }}
+                            onPress={() => void journalFont.setPenTip(tip.id)}
+                            style={[
+                              styles.penTipPill,
+                              {
+                                backgroundColor: isSelected
+                                  ? theme.colors.primary
+                                  : theme.colors.surface,
+                                borderColor: isSelected
+                                  ? theme.colors.inkOutline
+                                  : theme.colors.outline,
+                                borderRadius: theme.radii.full,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.penTipText,
+                                {
+                                  color: isSelected
+                                    ? theme.colors.onPrimary
+                                    : theme.colors.onSurface,
+                                  fontFamily: theme.fonts.uiMedium,
+                                },
+                              ]}
+                            >
+                              {tip.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
 
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Format quote"
-                        onPress={() => applyListOrQuote('> ')}
-                        style={[
-                          styles.miniToolBtn,
-                          {
-                            backgroundColor: theme.colors.surface,
-                            borderColor: theme.colors.outline,
-                            borderRadius: theme.radii.sm,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name="chatbox-ellipses-outline"
-                          size={15}
-                          color={theme.colors.onSurface}
-                        />
-                      </Pressable>
+                    {/* Ink Color Swatches */}
+                    <View style={styles.inkColorsRow}>
+                      {journalFont.inkColorOptions.map((colorOpt) => {
+                        const swatchHex =
+                          theme.colors.notebook.inkColors[colorOpt.id];
+                        const isSelected = journalFont.inkColorId === colorOpt.id;
+                        return (
+                          <Pressable
+                            key={colorOpt.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Select ink color ${colorOpt.label}`}
+                            accessibilityState={{ selected: isSelected }}
+                            onPress={() => void journalFont.setInkColor(colorOpt.id)}
+                            style={[
+                              styles.inkSwatchOuter,
+                              {
+                                borderColor: isSelected
+                                  ? theme.colors.primary
+                                  : theme.colors.outline,
+                                borderWidth: isSelected ? 2 : 1,
+                                borderRadius: theme.radii.full,
+                              },
+                            ]}
+                          >
+                            <View
+                              style={[
+                                styles.inkSwatchInner,
+                                {
+                                  backgroundColor: swatchHex,
+                                  borderRadius: theme.radii.full,
+                                },
+                              ]}
+                            />
+                          </Pressable>
+                        );
+                      })}
                     </View>
                   </View>
+                </AnimatedNotebookEntrance>
+              )}
 
-                  {isPenTrayOpen && (
-                    <View
+              <View style={styles.penBarHeaderRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Toggle pen selection tool"
+                  onPress={() => setIsPenTrayOpen(!isPenTrayOpen)}
+                  style={({ pressed }) => [
+                    styles.penToolToggle,
+                    {
+                      backgroundColor: theme.colors.background,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="pencil"
+                    size={14}
+                    color={journalFont.inkColor}
+                  />
+                  <Text
+                    style={[
+                      styles.penToolLabel,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                    ]}
+                  >
+                    Pen · {journalFont.penTip.label}
+                  </Text>
+                  <View
+                    style={[
+                      styles.activeInkPreviewDot,
+                      {
+                        backgroundColor: journalFont.inkColor,
+                        borderColor: theme.colors.inkOutline,
+                        borderRadius: theme.radii.full,
+                      },
+                    ]}
+                  />
+                </Pressable>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.listQuoteGroup}
+                >
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Format bullet list"
+                    onPress={() => applyListOrQuote('- ')}
+                    style={[
+                      styles.miniToolBtn,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="list" size={16} color={theme.colors.onSurface} />
+                  </Pressable>
+
+                  {allCanvasItems.length > 0 && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={tidyUndoSnapshot ? 'Undo tidy page' : 'Tidy page'}
+                      testID={tidyUndoSnapshot ? 'undo-tidy-page' : 'tidy-page'}
+                      onPress={handleTidyCanvas}
                       style={[
-                        styles.penTray,
-                        theme.shadows.paper,
+                        styles.miniToolBtn,
                         {
-                          backgroundColor: theme.colors.surface,
+                          backgroundColor: theme.colors.background,
                           borderColor: theme.colors.outline,
                           borderRadius: theme.radii.sm,
                         },
                       ]}
                     >
-                      {/* Pen Tips */}
-                      <View style={styles.penTipsRow}>
-                        {journalFont.penTipOptions.map((tip) => {
-                          const isSelected = journalFont.penTipId === tip.id;
-                          return (
-                            <Pressable
-                              key={tip.id}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Select ${tip.label} pen`}
-                              accessibilityState={{ selected: isSelected }}
-                              onPress={() => void journalFont.setPenTip(tip.id)}
-                              style={[
-                                styles.penTipPill,
-                                {
-                                  backgroundColor: isSelected
-                                    ? theme.colors.primary
-                                    : theme.colors.background,
-                                  borderColor: isSelected
-                                    ? theme.colors.inkOutline
-                                    : theme.colors.outline,
-                                  borderRadius: theme.radii.full,
-                                },
-                              ]}
-                            >
-                              <Text
-                                style={[
-                                  styles.penTipText,
-                                  {
-                                    color: isSelected
-                                      ? theme.colors.onPrimary
-                                      : theme.colors.onSurface,
-                                    fontFamily: theme.fonts.uiMedium,
-                                  },
-                                ]}
-                              >
-                                {tip.label}
-                              </Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-
-                      {/* Ink Color Swatches */}
-                      <View style={styles.inkColorsRow}>
-                        {journalFont.inkColorOptions.map((colorOpt) => {
-                          const swatchHex =
-                            theme.colors.notebook.inkColors[colorOpt.id];
-                          const isSelected = journalFont.inkColorId === colorOpt.id;
-                          return (
-                            <Pressable
-                              key={colorOpt.id}
-                              accessibilityRole="button"
-                              accessibilityLabel={`Select ink color ${colorOpt.label}`}
-                              accessibilityState={{ selected: isSelected }}
-                              onPress={() => void journalFont.setInkColor(colorOpt.id)}
-                              style={[
-                                styles.inkSwatchOuter,
-                                {
-                                  borderColor: isSelected
-                                    ? theme.colors.primary
-                                    : theme.colors.outline,
-                                  borderWidth: isSelected ? 2 : 1,
-                                  borderRadius: theme.radii.full,
-                                },
-                              ]}
-                            >
-                              <View
-                                style={[
-                                  styles.inkSwatchInner,
-                                  {
-                                    backgroundColor: swatchHex,
-                                    borderRadius: theme.radii.full,
-                                  },
-                                ]}
-                              />
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </View>
+                      <Ionicons
+                        name={tidyUndoSnapshot ? 'arrow-undo-outline' : 'sparkles-outline'}
+                        size={16}
+                        color={theme.colors.notebook.violet}
+                      />
+                    </Pressable>
                   )}
-                </View>
-              )}
 
-              {/* Title Input aligned to ruled lines */}
-              <TextInput
-                style={[
-                  styles.titleInput,
-                  {
-                    color: journalFont.inkColor,
-                    fontFamily: journalFont.fontFamily,
-                    borderBottomColor: theme.colors.notebook.notebookBlue,
-                  },
-                ]}
-                placeholder="Title (optional)"
-                placeholderTextColor={theme.colors.onSurfaceMuted}
-                value={title}
-                onChangeText={setTitle}
-                maxLength={100}
-                returnKeyType="next"
-                editable={!isLocked}
-              />
-
-              {/* Multiline Body Editor aligned strictly to 28dp horizontal lines */}
-              <TextInput
-                ref={bodyInputRef}
-                style={[
-                  styles.bodyInput,
-                  {
-                    color: journalFont.inkColor,
-                    fontFamily: journalFont.fontFamily,
-                    fontSize: journalFont.fontSize,
-                    lineHeight: NOTEBOOK_LINE_HEIGHT,
-                    letterSpacing: journalFont.penTip.letterSpacing,
-                  },
-                ]}
-                placeholder="What happened today? Write your memories, reflections, or moments worth holding onto..."
-                placeholderTextColor={theme.colors.onSurfaceMuted}
-                value={textContent}
-                onChangeText={setTextContent}
-                onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
-                multiline
-                scrollEnabled={false}
-                textAlignVertical="top"
-                editable={!isLocked}
-              />
-
-              {/* Mood Selection positioned cleanly at the foot of the notebook page */}
-              <View
-                style={[
-                  styles.moodFooterSection,
-                  { borderTopColor: theme.colors.notebook.notebookBlue },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.moodQuestionText,
-                    {
-                      color: theme.colors.onSurface,
-                      fontFamily: theme.fonts.handwrittenNeat,
-                    },
-                  ]}
-                >
-                  How do you feel today?
-                </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.moodScroll}
-                >
-                  {MOODS.map((mood) => (
-                    <MoodChip
-                      key={mood}
-                      mood={mood}
-                      isSelected={selectedMood === mood}
-                      onPress={() =>
-                        !isLocked && setSelectedMood(selectedMood === mood ? null : mood)
-                      }
-                      style={styles.moodChipSpacing}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Format quote"
+                    onPress={() => applyListOrQuote('> ')}
+                    style={[
+                      styles.miniToolBtn,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="chatbox-ellipses-outline"
+                      size={15}
+                      color={theme.colors.onSurface}
                     />
-                  ))}
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Toggle notebook checklist"
+                    onPress={() => setShowChecklist((v) => !v)}
+                    style={[
+                      styles.miniToolBtn,
+                      {
+                        backgroundColor: showChecklist
+                          ? theme.colors.primary
+                          : theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="checkbox-outline"
+                      size={16}
+                      color={showChecklist ? theme.colors.onPrimary : theme.colors.onSurface}
+                    />
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add Polaroid photo to sheet"
+                    onPress={() => void handleAddCanvasPhoto()}
+                    style={[
+                      styles.miniToolBtn,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="image-outline" size={16} color={theme.colors.onSurface} />
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add video clip to sheet"
+                    onPress={() => void handleAddCanvasVideo()}
+                    style={[
+                      styles.miniToolBtn,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="videocam-outline" size={16} color={theme.colors.onSurface} />
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add voice memo to sheet"
+                    onPress={handleAddCanvasVoice}
+                    style={[
+                      styles.miniToolBtn,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons name="mic-outline" size={16} color={theme.colors.onSurface} />
+                  </Pressable>
+
+                  {isFeatureEnabled('freehandDrawing') && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Freehand draw on canvas"
+                      onPress={() => {
+                        setDrawingStrokes([]);
+                        setRedoStrokes([]);
+                        setIsDrawingOpen(true);
+                      }}
+                      style={[
+                        styles.miniToolBtn,
+                        {
+                          backgroundColor: theme.colors.background,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="brush-outline" size={16} color={theme.colors.primary} />
+                    </Pressable>
+                  )}
+
+                  {isFeatureEnabled('stickerCutouts') && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Create sticker cutout from photo"
+                      onPress={() => void handleAddStickerCutout()}
+                      style={[
+                        styles.miniToolBtn,
+                        {
+                          backgroundColor: theme.colors.background,
+                          borderColor: theme.colors.outline,
+                          borderRadius: theme.radii.sm,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="cut-outline" size={16} color={theme.colors.notebook.violet} />
+                    </Pressable>
+                  )}
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Add floating note anywhere"
+                    onPress={handleAddFloatingNote}
+                    style={[
+                      styles.miniToolBtn,
+                      {
+                        backgroundColor: isPlacingNote
+                          ? theme.colors.primary
+                          : theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="document-text-outline"
+                      size={15}
+                      color={isPlacingNote ? theme.colors.onPrimary : theme.colors.onSurface}
+                    />
+                  </Pressable>
                 </ScrollView>
               </View>
             </View>
-          </NotebookBackground>
-        </ScrollView>
+          )}
+        </View>
       </KeyboardAvoidingView>
+      <Modal
+        visible={isAiModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => {
+          handleCancelAiResult();
+          setIsAiModalOpen(false);
+        }}
+      >
+        <View style={[styles.aiModalBackdrop, { backgroundColor: theme.colors.backdrop }]}>
+          <View style={[styles.aiModalCard, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outline, borderRadius: theme.radii.md }]}>
+            <Text style={[styles.aiModalTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }]}>Local journal helper</Text>
+            <Text style={[styles.aiModalSubtitle, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>Choose the action and sources. Review every suggestion before applying it.</Text>
+
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.aiActionRow}>
+              {([
+                ['draft', 'Draft'],
+                ['summary', 'Summary'],
+                ['title_tags', 'Title + tags'],
+                ['tasks_dates', 'Tasks + dates'],
+              ] as [JournalAiAction, string][]).map(([action, label]) => (
+                <Pressable
+                  key={action}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: aiAction === action }}
+                  onPress={() => setAiAction(action)}
+                  style={[styles.aiActionChip, { backgroundColor: aiAction === action ? theme.colors.primary : theme.colors.background, borderColor: theme.colors.outline }]}
+                >
+                  <Text style={{ color: aiAction === action ? theme.colors.onPrimary : theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>{label}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            {([
+              ['notes', 'Use typed notes', aiUseNotes, setAiUseNotes],
+              ['ocr', 'Use recognized text from attached photos', aiUseOcr, setAiUseOcr],
+              ['tasks', 'Use checklist items', aiUseChecklist, setAiUseChecklist],
+            ] as const).map(([key, label, checked, setter]) => (
+              <Pressable
+                key={key}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked }}
+                onPress={() => setter(!checked)}
+                style={styles.aiSourceRow}
+              >
+                <Ionicons name={checked ? 'checkbox' : 'square-outline'} size={20} color={checked ? theme.colors.primary : theme.colors.onSurfaceMuted} />
+                <Text style={{ flex: 1, color: theme.colors.onSurface, fontFamily: theme.fonts.ui, fontSize: 13 }}>{label}</Text>
+              </Pressable>
+            ))}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isGeneratingAiResult ? 'Generating local suggestion' : 'Generate local suggestion'}
+              disabled={isGeneratingAiResult || !smartFeaturesEnabled}
+              onPress={() => void handleGenerateAiResult()}
+              style={[styles.aiGenerateButton, { backgroundColor: theme.colors.notebook.violet, borderRadius: theme.radii.sm, opacity: isGeneratingAiResult || !smartFeaturesEnabled ? 0.65 : 1 }]}
+            >
+              <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiSemiBold, fontSize: 14 }}>
+                {!smartFeaturesEnabled
+                  ? 'Smart features off in Settings'
+                  : isGeneratingAiResult
+                    ? 'Thinking on this device…'
+                    : 'Generate suggestion'}
+              </Text>
+            </Pressable>
+
+            {isGeneratingAiResult && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel AI generation"
+                onPress={handleCancelAiResult}
+                style={styles.aiCancelButton}
+              >
+                <Text style={{ color: theme.colors.danger, fontFamily: theme.fonts.uiSemiBold, fontSize: 13 }}>
+                  Cancel
+                </Text>
+              </Pressable>
+            )}
+
+            {aiEngineLabel && !aiResultText ? (
+              <Text style={[styles.aiEngineLabel, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
+                {aiEngineLabel}
+              </Text>
+            ) : null}
+
+            {aiResultText ? (
+              <>
+                <Text style={[styles.aiEngineLabel, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>{aiEngineLabel}</Text>
+                <TextInput
+                  accessibilityLabel="Review and edit AI suggestion"
+                  value={aiResultText}
+                  onChangeText={setAiResultText}
+                  multiline
+                  style={[styles.aiResultInput, { color: theme.colors.onSurface, backgroundColor: theme.colors.background, borderColor: theme.colors.outline, fontFamily: theme.fonts.ui }]}
+                />
+                <Pressable accessibilityRole="button" onPress={() => void handleApplyAiResult()} style={[styles.aiApplyButton, { backgroundColor: theme.colors.primary, borderRadius: theme.radii.sm }]}>
+                  <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiSemiBold, fontSize: 14 }}>Apply reviewed suggestion</Text>
+                </Pressable>
+              </>
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                handleCancelAiResult();
+                setIsAiModalOpen(false);
+              }}
+              style={styles.aiCancelButton}
+            >
+              <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>Close</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Day Templates Modal (Phase 3.7) */}
+      <Modal
+        visible={isTemplatesModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsTemplatesModalOpen(false)}
+      >
+        <View style={[styles.aiModalBackdrop, { backgroundColor: theme.colors.backdrop }]}>
+          <View
+            style={[
+              styles.aiModalCard,
+              theme.shadows.sheet,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Text style={[styles.aiModalTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }]}>
+              Day Templates
+            </Text>
+            <Text style={[styles.aiModalSubtitle, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
+              Tap a starter layout to append its prompts, mood, tags, and checklist to this draft.
+            </Text>
+            <ScrollView style={{ maxHeight: 340 }}>
+              <View style={{ gap: 10 }}>
+                {DAY_TEMPLATES.map((tpl) => (
+                  <Pressable
+                    key={tpl.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Apply ${tpl.label} template`}
+                    onPress={() => void handleApplyDayTemplate(tpl)}
+                    style={[
+                      {
+                        borderWidth: 1,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                        backgroundColor: theme.colors.background,
+                        padding: 12,
+                        gap: 4,
+                      },
+                    ]}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Ionicons name={tpl.icon as any} size={18} color={theme.colors.primary} />
+                      <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold, fontSize: 15 }}>
+                        {tpl.label}
+                      </Text>
+                    </View>
+                    <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui, fontSize: 12 }}>
+                      {tpl.suggestedTags.map((t) => `#${t}`).join(' · ')}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </ScrollView>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setIsTemplatesModalOpen(false)}
+              style={styles.aiCancelButton}
+            >
+              <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
+                Close
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Related Memories Panel Modal (Phase 3.2) */}
+      <Modal
+        visible={isRelatedModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsRelatedModalOpen(false)}
+      >
+        <View style={[styles.aiModalBackdrop, { backgroundColor: theme.colors.backdrop }]}>
+          <View
+            style={[
+              styles.aiModalCard,
+              theme.shadows.sheet,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Text style={[styles.aiModalTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }]}>
+              Related Memories
+            </Text>
+            <Text style={[styles.aiModalSubtitle, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
+              Matched locally via FTS5 & TF-IDF against your current writing.
+            </Text>
+            {loadingRelated ? (
+              <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui, fontSize: 13 }}>
+                Searching your journal...
+              </Text>
+            ) : relatedMemories.length === 0 ? (
+              <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui, fontSize: 13 }}>
+                Write a few words first to find echoing days from your archive.
+              </Text>
+            ) : (
+              <ScrollView style={{ maxHeight: 320 }}>
+                <View style={{ gap: 10 }}>
+                  {relatedMemories.map((match) => (
+                    <Pressable
+                      key={match.memoryId}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open related memory from ${match.date}`}
+                      onPress={() => {
+                        setIsRelatedModalOpen(false);
+                        router.push({ pathname: '/day/[date]' as any, params: { date: match.date } });
+                      }}
+                      style={{
+                        borderWidth: 1,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                        backgroundColor: theme.colors.background,
+                        padding: 12,
+                        gap: 4,
+                      }}
+                    >
+                      <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiBold, fontSize: 12 }}>
+                        {match.date}{match.title ? ` · ${match.title}` : ''}
+                      </Text>
+                      <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.ui, fontSize: 13 }}>
+                        {match.snippet}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </ScrollView>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setIsRelatedModalOpen(false)}
+              style={styles.aiCancelButton}
+            >
+              <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
+                Close
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Freehand Vector Drawing Modal (Phase 4.6) */}
+      <Modal
+        visible={isDrawingOpen}
+        transparent
+        animationType={reducedMotion ? 'none' : 'fade'}
+        onRequestClose={() => setIsDrawingOpen(false)}
+      >
+        <View style={[styles.aiModalBackdrop, { backgroundColor: theme.colors.backdrop }]}>
+          <View
+            style={[
+              styles.aiModalCard,
+              theme.shadows.sheet,
+              {
+                backgroundColor: theme.colors.surface,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.md,
+              },
+            ]}
+          >
+            <Text style={[styles.aiModalTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }]}>
+              Freehand Ink Sketch
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Select Pen tool"
+                onPress={() => setDrawingTool('pen')}
+                style={[
+                  styles.aiActionChip,
+                  {
+                    backgroundColor: drawingTool === 'pen' ? theme.colors.primary : theme.colors.background,
+                    borderColor: theme.colors.outline,
+                  },
+                ]}
+              >
+                <Text style={{ color: drawingTool === 'pen' ? theme.colors.onPrimary : theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold, fontSize: 12 }}>
+                  Pen ({drawingPenWidth}px)
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Select Eraser tool"
+                onPress={() => setDrawingTool('eraser')}
+                style={[
+                  styles.aiActionChip,
+                  {
+                    backgroundColor: drawingTool === 'eraser' ? theme.colors.primary : theme.colors.background,
+                    borderColor: theme.colors.outline,
+                  },
+                ]}
+              >
+                <Text style={{ color: drawingTool === 'eraser' ? theme.colors.onPrimary : theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold, fontSize: 12 }}>
+                  Eraser
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Undo last stroke"
+                onPress={() => {
+                  if (drawingStrokes.length === 0) return;
+                  const last = drawingStrokes[drawingStrokes.length - 1];
+                  setDrawingStrokes((prev) => prev.slice(0, -1));
+                  setRedoStrokes((prev) => [...prev, last]);
+                }}
+                style={[styles.aiActionChip, { backgroundColor: theme.colors.background, borderColor: theme.colors.outline }]}
+              >
+                <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+                  Undo
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Redo stroke"
+                onPress={() => {
+                  if (redoStrokes.length === 0) return;
+                  const next = redoStrokes[redoStrokes.length - 1];
+                  setRedoStrokes((prev) => prev.slice(0, -1));
+                  setDrawingStrokes((prev) => [...prev, next]);
+                }}
+                style={[styles.aiActionChip, { backgroundColor: theme.colors.background, borderColor: theme.colors.outline }]}
+              >
+                <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+                  Redo
+                </Text>
+              </Pressable>
+            </View>
+
+            <View
+              onStartShouldSetResponder={() => true}
+              onMoveShouldSetResponder={() => true}
+              onResponderGrant={(e) =>
+                handleStrokeGrant(e.nativeEvent.locationX, e.nativeEvent.locationY)
+              }
+              onResponderMove={(e) =>
+                handleStrokeMove(e.nativeEvent.locationX, e.nativeEvent.locationY)
+              }
+              onResponderRelease={handleStrokeRelease}
+              style={{
+                width: 320,
+                height: 240,
+                alignSelf: 'center',
+                borderWidth: 1,
+                borderColor: theme.colors.outline,
+                backgroundColor: theme.colors.notebook.paper,
+                borderRadius: theme.radii.sm,
+                overflow: 'hidden',
+              }}
+            >
+              <Svg width={320} height={240}>
+                {drawingStrokes.map((s, idx) => (
+                  <Path
+                    key={`sketch-${idx}`}
+                    d={s.d}
+                    stroke={s.color}
+                    strokeWidth={s.strokeWidth}
+                    fill="none"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))}
+                {activeStrokePoints.length > 0 && (
+                  <Path
+                    d={pointsToSvgPath(activeStrokePoints)}
+                    stroke={journalFont.inkColor}
+                    strokeWidth={drawingPenWidth}
+                    fill="none"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
+              </Svg>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save drawing onto notebook sheet"
+              onPress={() => void handleSaveDrawingToCanvas()}
+              style={[styles.aiApplyButton, { backgroundColor: theme.colors.primary, borderRadius: theme.radii.sm }]}
+            >
+              <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 14 }}>
+                Place Drawing on Page
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setIsDrawingOpen(false)}
+              style={styles.aiCancelButton}
+            >
+              <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -747,6 +2463,21 @@ export default function WriteScreen({
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+  },
+  tagsInput: {
+    minHeight: 36,
+    paddingHorizontal: 4,
+    paddingVertical: 6,
+    marginBottom: 6,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    fontSize: 13,
+  },
+  notePlacementHint: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 4,
+    paddingVertical: 4,
   },
   keyboardAvoid: {
     flex: 1,
@@ -831,18 +2562,34 @@ const styles = StyleSheet.create({
   scrollOuterContent: {
     flexGrow: 1,
   },
+  sheetScaledBox: {
+    overflow: 'hidden',
+  },
+  promptBannerOuter: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 6,
+  },
   notebookPage: {
-    flexGrow: 1,
+    flex: 1,
+    width: SHEET_BASE_WIDTH,
+    height: SHEET_BASE_HEIGHT,
   },
   pageContent: {
     paddingLeft: 46, // Past vertical pink margin line
-    paddingRight: 18,
-    paddingTop: 22,
-    paddingBottom: 48,
-    flexGrow: 1,
+    paddingRight: 28,
+    paddingTop: NOTEBOOK_LINE_HEIGHT, // Exact multiple keeps every baseline on 28dp line
+    paddingBottom: 240,
+    width: SHEET_BASE_WIDTH,
+    height: SHEET_BASE_HEIGHT,
+    position: 'relative',
+  },
+  writingColumn: {
+    width: 340,
+    maxWidth: 360,
   },
   promptBannerWrapper: {
-    marginBottom: 18,
+    marginBottom: 4,
   },
   promptBannerRow: {
     flexDirection: 'row',
@@ -857,15 +2604,22 @@ const styles = StyleSheet.create({
   dismissPromptButton: {
     padding: 4,
   },
+  bottomControlsDock: {
+    borderTopWidth: 1,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 10,
+    gap: 8,
+  },
   penBarContainer: {
-    marginBottom: 12,
+    paddingTop: 2,
     gap: 8,
   },
   penBarHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 6,
   },
   penToolToggle: {
     flexDirection: 'row',
@@ -940,28 +2694,77 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   bodyInput: {
-    minHeight: NOTEBOOK_LINE_HEIGHT * 8, // 224dp = 8 ruled lines
+    minHeight: NOTEBOOK_LINE_HEIGHT * 12, // Expansive vertical writing space directly on 28dp lines
     paddingTop: 2,
     paddingBottom: 0,
     marginTop: 0,
     includeFontPadding: false,
   },
-  moodFooterSection: {
-    marginTop: 28,
-    paddingTop: 14,
-    borderTopWidth: 1,
+  aiModalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 18,
   },
-  moodQuestionText: {
+  aiModalCard: {
+    maxHeight: '90%',
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  aiModalTitle: {
     fontSize: 20,
-    lineHeight: 28,
-    marginBottom: 8,
+    lineHeight: 26,
   },
-  moodScroll: {
+  aiModalSubtitle: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  aiActionRow: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  aiActionChip: {
+    minHeight: 38,
+    paddingHorizontal: 11,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  aiSourceRow: {
+    minHeight: 42,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingVertical: 4,
+    gap: 9,
   },
-  moodChipSpacing: {
-    marginRight: 6,
+  aiGenerateButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  aiEngineLabel: {
+    fontSize: 11,
+  },
+  aiResultInput: {
+    minHeight: 100,
+    maxHeight: 220,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlignVertical: 'top',
+  },
+  aiApplyButton: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  aiCancelButton: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

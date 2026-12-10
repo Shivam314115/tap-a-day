@@ -5,10 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
-  ActivityIndicator,
   Share,
-  Image,
-  Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect } from 'expo-router';
@@ -29,7 +26,13 @@ import {
   PolaroidCard,
   HandDrawnHighlight,
   PaperDivider,
+  PhotoViewerModal,
 } from '@/src/components';
+import {
+  AnimatedDoodleCharacter,
+  AnimatedNotebookEntrance,
+  AnimatedPencilLoader,
+} from '@/src/animation';
 import {
   localMemoryRepository,
   LocalMemory,
@@ -211,7 +214,7 @@ export default function MemoryStoryScreen() {
               styles.headerTitle,
               {
                 color: theme.colors.onSurface,
-                fontFamily: theme.fonts.handwrittenNeat,
+                fontFamily: theme.fonts.uiBold,
               },
             ]}
           >
@@ -260,19 +263,21 @@ export default function MemoryStoryScreen() {
             <View style={styles.scrollContent}>
           {isLoading ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={theme.colors.primary} />
+              <AnimatedPencilLoader color={theme.colors.primary} label="Reading story..." />
             </View>
           ) : !hasAnyContent ? (
             <View style={styles.emptyContainer}>
-              <Ionicons
-                name="book-outline"
-                size={46}
-                color={theme.colors.notebook.violet}
-              />
+              <AnimatedDoodleCharacter>
+                <Ionicons
+                  name="book-outline"
+                  size={46}
+                  color={theme.colors.notebook.violet}
+                />
+              </AnimatedDoodleCharacter>
               <Text
                 style={[
                   styles.emptyTitle,
-                  { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                 ]}
               >
                 No Memory Story Yet
@@ -322,45 +327,46 @@ export default function MemoryStoryScreen() {
               </Pressable>
             </View>
           ) : (
-            <View style={styles.storyContent}>
-              {/* Handwritten Date Editorial Header */}
-              <View style={styles.dateHeader}>
-                <Text
-                  style={[
-                    styles.editorialDate,
-                    {
-                      color: theme.colors.primary,
-                      fontFamily: theme.fonts.handwrittenNeat,
-                    },
-                  ]}
-                >
-                  {formattedDate}
-                </Text>
+            <AnimatedNotebookEntrance translateY={10}>
+              <View style={styles.storyContent}>
+                {/* Editorial Date Header */}
+                <View style={styles.dateHeader}>
+                  <Text
+                    style={[
+                      styles.editorialDate,
+                      {
+                        color: theme.colors.primary,
+                        fontFamily: theme.fonts.uiSemiBold,
+                      },
+                    ]}
+                  >
+                    {formattedDate}
+                  </Text>
 
-                <View style={styles.badgesRow}>
-                  {memory?.mood && (
-                    <MoodBadge mood={memory.mood as MoodType} size="md" />
-                  )}
+                  <View style={styles.badgesRow}>
+                    {memory?.mood && (
+                      <MoodBadge mood={memory.mood as MoodType} size="md" />
+                    )}
 
-                  {memory?.is_highlight && <HandDrawnHighlight size="md" />}
+                    {memory?.is_highlight && <HandDrawnHighlight size="md" />}
+                  </View>
                 </View>
-              </View>
 
-              {/* Story Title in expressive cursive */}
-              {memory?.title && (
-                <Text
-                  style={[
-                    styles.storyTitle,
-                    {
-                      color: journalFont.inkColor,
-                      fontFamily: theme.fonts.handwrittenCursive,
-                      includeFontPadding: false,
-                    },
-                  ]}
-                >
-                  {memory.title}
-                </Text>
-              )}
+                {/* Story Title in user-chosen handwritten typography */}
+                {memory?.title && (
+                  <Text
+                    style={[
+                      styles.storyTitle,
+                      {
+                        color: journalFont.inkColor,
+                        fontFamily: journalFont.fontFamily,
+                        includeFontPadding: false,
+                      },
+                    ]}
+                  >
+                    {memory.title}
+                  </Text>
+                )}
 
               {/* Place Indicator */}
               {effectivePlaceName && (
@@ -522,80 +528,28 @@ export default function MemoryStoryScreen() {
                     styles.footerText,
                     {
                       color: theme.colors.onSurfaceMuted,
-                      fontFamily: theme.fonts.handwrittenNeat,
+                      fontFamily: theme.fonts.uiMedium,
                     },
                   ]}
                 >
                   Recorded on {formattedDate}
                 </Text>
               </View>
-            </View>
+              </View>
+            </AnimatedNotebookEntrance>
           )}
             </View>
           </NotebookBackground>
         </ScrollView>
 
         {/* Full-Screen Photo Modal */}
-        {selectedPhoto && (
-          <Modal
-            visible={true}
-            transparent={true}
-            animationType="fade"
-            onRequestClose={() => setSelectedPhoto(null)}
-          >
-            <View
-              style={[
-                styles.modalOverlay,
-                { backgroundColor: theme.colors.background },
-              ]}
-            >
-              <SafeAreaView style={styles.modalSafeArea}>
-                <View style={styles.modalHeader}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Close photo view"
-                    onPress={() => setSelectedPhoto(null)}
-                    style={styles.modalCloseButton}
-                  >
-                    <Ionicons name="close" size={28} color={theme.colors.onSurface} />
-                  </Pressable>
-                </View>
-
-                <View style={styles.modalBody}>
-                  <Image
-                    source={{ uri: selectedPhoto.uri }}
-                    style={styles.modalImage}
-                    resizeMode="contain"
-                  />
-                  {selectedPhoto.caption && (
-                    <View
-                      style={[
-                        styles.modalCaptionBox,
-                        {
-                          backgroundColor: theme.colors.surface,
-                          borderColor: theme.colors.outline,
-                          borderRadius: theme.radii.sm,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.modalCaptionText,
-                          {
-                            color: theme.colors.onSurface,
-                            fontFamily: journalFont.fontFamily,
-                          },
-                        ]}
-                      >
-                        {selectedPhoto.caption}
-                      </Text>
-                    </View>
-                  )}
-                </View>
-              </SafeAreaView>
-            </View>
-          </Modal>
-        )}
+        <PhotoViewerModal
+          visible={Boolean(selectedPhoto)}
+          uri={selectedPhoto?.uri ?? null}
+          caption={selectedPhoto?.caption}
+          closeAccessibilityLabel="Close photo view"
+          onClose={() => setSelectedPhoto(null)}
+        />
     </SafeAreaView>
   );
 }

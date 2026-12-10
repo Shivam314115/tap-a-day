@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, View, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
+import { AnimatedNotebookEntrance } from '@/src/animation';
 import { AppBottomSheet } from './AppBottomSheet';
 
 export type AddOptionType = 'write' | 'photo' | 'video' | 'voice' | 'place';
@@ -67,7 +68,7 @@ export const AddSheet: React.FC<AddSheetProps> = ({
             styles.title,
             {
               color: theme.colors.onSurface,
-              fontFamily: theme.fonts.handwrittenNeat,
+              fontFamily: theme.fonts.uiBold,
             },
           ]}
         >
@@ -101,63 +102,69 @@ export const AddSheet: React.FC<AddSheetProps> = ({
               : theme.colors.notebook.ink;
 
           return (
-            <Pressable
+            <AnimatedNotebookEntrance
               key={tile.id}
-              accessibilityRole="button"
-              accessibilityLabel={`${tile.title}: ${tile.subtitle}`}
-              style={({ pressed }) => [
-                styles.tile,
-                theme.shadows.paper,
-                {
-                  backgroundColor: theme.colors.background,
-                  borderColor: theme.colors.outline,
-                  borderWidth: 1,
-                  borderRadius: theme.radii.sm,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-              onPress={() => {
-                onClose();
-                onSelectOption(tile.id);
-              }}
+              index={idx}
+              triggerKey={visible ? 'open' : 'closed'}
             >
-              <View
-                style={[
-                  styles.iconContainer,
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`${tile.title}: ${tile.subtitle}`}
+                style={({ pressed }) => [
+                  styles.tile,
+                  theme.shadows.paper,
                   {
-                    backgroundColor: badgeFill,
-                    borderRadius: theme.radii.sm,
+                    backgroundColor: theme.colors.background,
+                    borderColor: theme.colors.outline,
                     borderWidth: 1,
-                    borderColor: theme.colors.inkOutline,
+                    borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.85 : 1,
+                    transform: [{ scale: pressed ? 0.985 : 1 }],
                   },
                 ]}
+                onPress={() => {
+                  onClose();
+                  onSelectOption(tile.id);
+                }}
               >
-                <Ionicons name={tile.icon} size={20} color={badgeIconColor} />
-              </View>
-              <View style={styles.tileTextContainer}>
-                <Text
+                <View
                   style={[
-                    styles.tileTitle,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                    styles.iconContainer,
+                    {
+                      backgroundColor: badgeFill,
+                      borderRadius: theme.radii.sm,
+                      borderWidth: 1,
+                      borderColor: theme.colors.inkOutline,
+                    },
                   ]}
                 >
-                  {tile.title}
-                </Text>
-                <Text
-                  style={[
-                    styles.tileSubtitle,
-                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                  ]}
-                >
-                  {tile.subtitle}
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={theme.colors.primary}
-              />
-            </Pressable>
+                  <Ionicons name={tile.icon} size={20} color={badgeIconColor} />
+                </View>
+                <View style={styles.tileTextContainer}>
+                  <Text
+                    style={[
+                      styles.tileTitle,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                    ]}
+                  >
+                    {tile.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.tileSubtitle,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    {tile.subtitle}
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={theme.colors.primary}
+                />
+              </Pressable>
+            </AnimatedNotebookEntrance>
           );
         })}
       </View>

@@ -3,12 +3,15 @@ import { AppState, AppStateStatus } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
-import { useAppFonts, ThemeProvider } from '@/src/theme';
+import { useAppFonts, ThemeProvider, motion } from '@/src/theme';
+import { useReducedMotion } from '@/src/animation';
 import { useAppLockStore, LockScreen, authRepository, useAuthStore } from '@/src/features/auth';
 import { photoUploadQueue } from '@/src/features/photos';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { runLocalMigrations } from '@/src/platform/localDb/migrations';
+import { initializeLocalSlmBridge } from '@/src/platform/localAi/llamaBridge';
+import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignore in environments where native splash is unavailable
@@ -33,12 +36,19 @@ export default function RootLayout() {
     async function bootstrapApp() {
       try {
         await runLocalMigrations();
+        await useAiSettingsStore.getState().loadSettings();
       } catch (err) {
         console.warn('Local SQLite migration warning:', err);
       } finally {
         if (mounted) {
           setDbReady(true);
         }
+      }
+
+      try {
+        initializeLocalSlmBridge();
+      } catch (err) {
+        console.warn('Local SLM bridge notice:', err);
       }
 
       await initializeLock();
@@ -96,14 +106,50 @@ export default function RootLayout() {
     };
   }, [lockApp]);
 
+  const reducedMotion = useReducedMotion();
+
   if ((!fontsLoaded && !fontError) || !dbReady) {
     return null;
   }
 
   return (
     <ThemeProvider>
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          gestureEnabled: true,
+          animation: reducedMotion ? 'none' : 'slide_from_right',
+          animationDuration: reducedMotion ? 0 : motion.duration.pageTransition,
+        }}
+      >
+        <Stack.Screen
+          name="index"
+          options={{ animation: reducedMotion ? 'none' : 'fade' }}
+        />
+        <Stack.Screen
+          name="(tabs)"
+          options={{ animation: reducedMotion ? 'none' : 'fade' }}
+        />
+        <Stack.Screen
+          name="write"
+          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+        />
+        <Stack.Screen
+          name="photos"
+          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+        />
+        <Stack.Screen
+          name="video"
+          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+        />
+        <Stack.Screen
+          name="voice"
+          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+        />
+        <Stack.Screen
+          name="place"
+          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+        />
       </Stack>
       {isConfigured && isLocked && <LockScreen />}
     </ThemeProvider>

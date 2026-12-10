@@ -1,6 +1,8 @@
 import { searchService } from '../searchService';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { supabase } from '@/src/lib/supabase';
+import { taskRepository } from '@/src/features/tasks/taskRepository';
+import { organizationRepository } from '@/src/features/organization/organizationRepository';
 
 describe('SearchService (T10.1 & T10.2)', () => {
   beforeEach(() => {
@@ -37,6 +39,76 @@ describe('SearchService (T10.1 & T10.2)', () => {
       expect(localMemoryRepository.searchMemories).toHaveBeenCalledWith(
         expect.objectContaining({ query: 'golden' }),
       );
+    });
+
+    it('includes local checklist task matches in memory search', async () => {
+      jest.spyOn(supabase.auth, 'getSession').mockResolvedValue({
+        data: { session: null },
+        error: null,
+      } as any);
+      jest.spyOn(localMemoryRepository, 'searchMemories').mockResolvedValue([]);
+      jest.spyOn(taskRepository, 'getAllTasks').mockResolvedValue([
+        {
+          id: 'task-1',
+          memory_date: '2026-12-06',
+          title: 'Call the dentist',
+          is_completed: false,
+          habit_key: null,
+          order_index: 0,
+          completed_at: null,
+          created_at: '2026-12-06T09:00:00.000Z',
+          updated_at: '2026-12-06T09:00:00.000Z',
+        },
+      ]);
+      jest.spyOn(organizationRepository, 'getAllTaggedMemories').mockResolvedValue([]);
+      jest.spyOn(localMemoryRepository, 'getMemoryByDate').mockResolvedValue({
+        id: 'memory-task',
+        owner_id: 'local_user',
+        date: '2026-12-06',
+        title: 'A full day',
+        mood: null,
+        place_name: null,
+        is_highlight: false,
+        sync_status: 'synced',
+        created_at: '2026-12-06T09:00:00.000Z',
+        updated_at: '2026-12-06T09:00:00.000Z',
+      });
+      jest.spyOn(localMemoryRepository, 'getItemsByMemoryId').mockResolvedValue([]);
+
+      const results = await searchService.search({ query: 'dentist' });
+
+      expect(results).toHaveLength(1);
+      expect(results[0].snippet).toBe('Task: Call the dentist');
+    });
+
+    it('includes user tags in local search matches', async () => {
+      jest.spyOn(supabase.auth, 'getSession').mockResolvedValue({
+        data: { session: null },
+        error: null,
+      } as any);
+      jest.spyOn(localMemoryRepository, 'searchMemories').mockResolvedValue([]);
+      jest.spyOn(taskRepository, 'getAllTasks').mockResolvedValue([]);
+      jest.spyOn(organizationRepository, 'getAllTaggedMemories').mockResolvedValue([
+        { memoryId: 'memory-tagged', tag: 'Family trip' },
+      ]);
+      jest.spyOn(localMemoryRepository, 'getMemoryById').mockResolvedValue({
+        id: 'memory-tagged',
+        owner_id: 'local_user',
+        date: '2026-11-02',
+        title: 'Weekend away',
+        mood: null,
+        place_name: null,
+        is_highlight: false,
+        sync_status: 'synced',
+        created_at: '2026-11-02T09:00:00.000Z',
+        updated_at: '2026-11-02T09:00:00.000Z',
+      });
+      jest.spyOn(localMemoryRepository, 'getItemsByMemoryId').mockResolvedValue([]);
+
+      const results = await searchService.search({ query: 'family' });
+
+      expect(results).toHaveLength(1);
+      expect(results[0].snippet).toBe('Tag: Family trip');
     });
 
     it('filters memories by mood', async () => {

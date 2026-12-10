@@ -174,6 +174,7 @@ export const VoiceNoteCard: React.FC<VoiceNoteCardProps> = ({
           <WaveformVisualizer
             mode="playback"
             progress={progressRatio}
+            isActive={isPlaying}
             onSeek={handleSeek}
             barCount={24}
             height={36}

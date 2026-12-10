@@ -207,7 +207,7 @@ export default function PhotosScreen() {
                 styles.headerTitle,
                 {
                   color: theme.colors.onSurface,
-                  fontFamily: theme.fonts.handwrittenNeat,
+                  fontFamily: theme.fonts.uiBold,
                 },
               ]}
             >
@@ -316,7 +316,7 @@ export default function PhotosScreen() {
                   styles.sectionInstruction,
                   {
                     color: theme.colors.onSurfaceMuted,
-                    fontFamily: theme.fonts.handwritten,
+                    fontFamily: theme.fonts.ui,
                   },
                 ]}
               >

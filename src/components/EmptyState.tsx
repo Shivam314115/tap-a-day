@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
+import { AnimatedDoodleCharacter, AnimatedNotebookEntrance } from '@/src/animation';
 import { PrimaryButton } from './PrimaryButton';
 
 export interface EmptyStateProps {
@@ -39,34 +40,38 @@ export function EmptyState({
         style,
       ]}
     >
-      <View
-        style={[
-          styles.iconSeal,
-          {
-            backgroundColor: theme.colors.surfaceVariant,
-            borderColor: theme.colors.outline,
-            borderRadius: theme.radii.full,
-          },
-        ]}
-      >
-        <Ionicons
-          name={icon}
-          size={26}
-          color={theme.colors.notebook.violet}
-        />
-      </View>
-      <Text
-        style={[
-          styles.message,
-          {
-            color: theme.colors.onSurfaceMuted,
-            fontFamily: theme.fonts.handwritten,
-            marginBottom: actionTitle ? theme.spacing.lg : 0,
-          },
-        ]}
-      >
-        {message}
-      </Text>
+      <AnimatedDoodleCharacter>
+        <View
+          style={[
+            styles.iconSeal,
+            {
+              backgroundColor: theme.colors.surfaceVariant,
+              borderColor: theme.colors.outline,
+              borderRadius: theme.radii.full,
+            },
+          ]}
+        >
+          <Ionicons
+            name={icon}
+            size={26}
+            color={theme.colors.notebook.violet}
+          />
+        </View>
+      </AnimatedDoodleCharacter>
+      <AnimatedNotebookEntrance translateY={8}>
+        <Text
+          style={[
+            styles.message,
+            {
+              color: theme.colors.onSurfaceMuted,
+              fontFamily: theme.fonts.uiMedium,
+              marginBottom: actionTitle ? theme.spacing.lg : 0,
+            },
+          ]}
+        >
+          {message}
+        </Text>
+      </AnimatedNotebookEntrance>
       {actionTitle && onAction ? (
         <PrimaryButton title={actionTitle} onPress={onAction} style={styles.actionButton} />
       ) : null}

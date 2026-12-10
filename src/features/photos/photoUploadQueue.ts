@@ -14,6 +14,7 @@ import {
 } from '@/src/features/sync/syncQueueRepository';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { localMediaManager } from '@/src/features/media/localMediaManager';
+import { ocrService } from '@/src/features/ocr/ocrService';
 import {
   IImageCompressor,
   imageCompressor,
@@ -231,6 +232,9 @@ export class PhotoUploadQueue {
         created_at: now,
         updated_at: now,
       });
+
+      // Non-blocking sequential background OCR (no-op if native bridge absent)
+      ocrService.enqueuePhoto(itemId, descriptor.uri);
 
       this.notify();
       return {
@@ -462,6 +466,9 @@ export class PhotoUploadQueue {
         created_at: now,
         updated_at: now,
       });
+
+      // Non-blocking sequential background OCR (no-op if native bridge absent)
+      ocrService.enqueuePhoto(itemId, descriptor.uri);
 
       this.notify();
       return {

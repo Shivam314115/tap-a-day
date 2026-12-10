@@ -89,13 +89,13 @@ export default function LockSetupScreen() {
               { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            Step 2 of 3
+            Step 1 of 2
           </Text>
 
           <Text
             style={[
               styles.title,
-              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             Protect your journal

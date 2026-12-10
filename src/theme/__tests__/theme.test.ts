@@ -76,8 +76,12 @@ describe('Theme Design Tokens (Illustrated Notebook)', () => {
     expect(shadows.raised.elevation).toBe(3);
     expect(shadows.sheet.elevation).toBe(8);
 
-    expect(motion.duration.fast).toBe(180);
-    expect(motion.duration.normal).toBe(240);
+    expect(motion.duration.instant).toBe(100);
+    expect(motion.duration.fast).toBe(150);
+    expect(motion.duration.normal).toBe(220);
+    expect(motion.duration.deliberate).toBe(300);
+    expect(motion.duration.expressive).toBe(400);
+    expect(motion.duration.pageTransition).toBe(320);
   });
 
   it('lightTheme and darkTheme assemble all token domains', () => {

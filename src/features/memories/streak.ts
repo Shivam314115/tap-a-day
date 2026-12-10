@@ -7,6 +7,48 @@ export interface StreakInfo {
   isWelcomeBack?: boolean;
 }
 
+export interface DaysRememberedInfo {
+  count: number;
+  year: number;
+  hasToday: boolean;
+}
+
+/**
+ * Counts unique calendar days remembered in the reference year.
+ * Pure positive total with zero loss or streak framing.
+ */
+export function countDaysRememberedInYear(
+  dates: string[],
+  referenceDate: Date | string = new Date(),
+): DaysRememberedInfo {
+  const refDate =
+    typeof referenceDate === 'string'
+      ? parseISO(referenceDate)
+      : referenceDate;
+  const targetYear = isValid(refDate) ? refDate.getFullYear() : new Date().getFullYear();
+  const yearPrefix = `${targetYear}-`;
+  const todayStr = isValid(refDate) ? format(refDate, 'yyyy-MM-dd') : '';
+
+  if (!dates || dates.length === 0) {
+    return { count: 0, year: targetYear, hasToday: false };
+  }
+
+  const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
+  const uniqueInYear = new Set<string>();
+  for (const raw of dates) {
+    const d = typeof raw === 'string' ? raw.split('T')[0].trim() : '';
+    if (d.startsWith(yearPrefix) && dateRegex.test(d) && isValid(parseISO(d))) {
+      uniqueInYear.add(d);
+    }
+  }
+
+  return {
+    count: uniqueInYear.size,
+    year: targetYear,
+    hasToday: todayStr ? uniqueInYear.has(todayStr) : false,
+  };
+}
+
 /**
  * Calculates current streak, historical longest streak, whether today has a memory,
  * and the gentle "Welcome back" state.

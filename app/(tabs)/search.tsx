@@ -6,11 +6,10 @@ import {
   TextInput,
   ScrollView,
   Pressable,
-  ActivityIndicator,
   Modal,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { format, parseISO } from 'date-fns';
 import { useTheme, useJournalFont, MoodType, MOOD_KEYS } from '@/src/theme';
@@ -20,6 +19,11 @@ import {
   PaperSurface,
   HandDrawnHighlight,
 } from '@/src/components';
+import {
+  AnimatedDoodleCharacter,
+  AnimatedNotebookEntrance,
+  AnimatedPencilLoader,
+} from '@/src/animation';
 import {
   searchService,
   SearchResult,
@@ -33,15 +37,18 @@ export default function SearchScreen() {
   const theme = useTheme();
   const journalFont = useJournalFont();
   const router = useRouter();
+  const params = useLocalSearchParams<{ collectionId?: string; collectionName?: string }>();
 
   const [query, setQuery] = useState<string>('');
   const [selectedMood, setSelectedMood] = useState<MoodType | null>(null);
   const [selectedYear, setSelectedYear] = useState<number | null>(null);
   const [isHighlightOnly, setIsHighlightOnly] = useState<boolean>(false);
+  const [selectedCollectionId, setSelectedCollectionId] = useState<string | null>(params.collectionId ?? null);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [hasSearched, setHasSearched] = useState<boolean>(false);
 
+  const [isSearchFocused, setIsSearchFocused] = useState<boolean>(false);
   const [isJumpModalOpen, setIsJumpModalOpen] = useState<boolean>(false);
   const [jumpDateInput, setJumpDateInput] = useState<string>(
     format(new Date(), 'yyyy-MM-dd'),
@@ -53,9 +60,9 @@ export default function SearchScreen() {
 
   const hasActiveFilters = useMemo(() => {
     return Boolean(
-      query.trim() || selectedMood || selectedYear || isHighlightOnly,
+      query.trim() || selectedMood || selectedYear || isHighlightOnly || selectedCollectionId,
     );
-  }, [query, selectedMood, selectedYear, isHighlightOnly]);
+  }, [query, selectedMood, selectedYear, isHighlightOnly, selectedCollectionId]);
 
   const executeSearch = useCallback(async () => {
     if (!hasActiveFilters) {
@@ -72,6 +79,7 @@ export default function SearchScreen() {
       mood: selectedMood || undefined,
       year: selectedYear || undefined,
       isHighlightOnly: isHighlightOnly || undefined,
+      collectionId: selectedCollectionId || undefined,
     };
 
     try {
@@ -82,7 +90,7 @@ export default function SearchScreen() {
     } finally {
       setIsLoading(false);
     }
-  }, [query, selectedMood, selectedYear, isHighlightOnly, hasActiveFilters]);
+  }, [query, selectedMood, selectedYear, isHighlightOnly, selectedCollectionId, hasActiveFilters]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -97,6 +105,7 @@ export default function SearchScreen() {
     setSelectedMood(null);
     setSelectedYear(null);
     setIsHighlightOnly(false);
+    setSelectedCollectionId(null);
     setResults([]);
     setHasSearched(false);
   };
@@ -175,7 +184,7 @@ export default function SearchScreen() {
               styles.screenTitle,
               {
                 color: theme.colors.onSurface,
-                fontFamily: theme.fonts.handwrittenNeat,
+                fontFamily: theme.fonts.uiBold,
               },
             ]}
           >
@@ -223,7 +232,10 @@ export default function SearchScreen() {
             style={[
               styles.searchBar,
               {
-                borderBottomColor: theme.colors.inkOutline,
+                borderBottomColor: isSearchFocused
+                  ? theme.colors.primary
+                  : theme.colors.inkOutline,
+                borderBottomWidth: isSearchFocused ? 2 : 1.5,
               },
             ]}
           >
@@ -237,6 +249,8 @@ export default function SearchScreen() {
               accessibilityLabel="Search memories input"
               value={query}
               onChangeText={setQuery}
+              onFocus={() => setIsSearchFocused(true)}
+              onBlur={() => setIsSearchFocused(false)}
               placeholder="Search notes, places, dates..."
               placeholderTextColor={theme.colors.onSurfaceMuted}
               style={[
@@ -247,19 +261,52 @@ export default function SearchScreen() {
               clearButtonMode="while-editing"
             />
             {query.length > 0 && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear search input"
-                onPress={() => setQuery('')}
-                style={styles.clearButton}
-              >
-                <Ionicons
-                  name="close-circle"
-                  size={18}
-                  color={theme.colors.onSurfaceMuted}
-                />
-              </Pressable>
+              <AnimatedNotebookEntrance translateY={0}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search input"
+                  onPress={() => setQuery('')}
+                  style={styles.clearButton}
+                >
+                  <Ionicons
+                    name="close-circle"
+                    size={18}
+                    color={theme.colors.onSurfaceMuted}
+                  />
+                </Pressable>
+              </AnimatedNotebookEntrance>
             )}
+          </View>
+
+          <View style={styles.collectionShortcutRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Manage memory collections"
+              onPress={() => router.push('/collections' as any)}
+              style={({ pressed }) => [
+                styles.collectionShortcut,
+                {
+                  backgroundColor: theme.colors.surface,
+                  borderColor: theme.colors.outline,
+                  borderRadius: theme.radii.full,
+                  opacity: pressed ? 0.72 : 1,
+                },
+              ]}
+            >
+              <Ionicons name="albums-outline" size={15} color={theme.colors.notebook.violet} />
+              <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+                {selectedCollectionId ? `Collection · ${params.collectionName ?? 'filtered'}` : 'Collections'}
+              </Text>
+              {selectedCollectionId && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear collection filter"
+                  onPress={() => setSelectedCollectionId(null)}
+                >
+                  <Ionicons name="close-circle" size={16} color={theme.colors.onSurfaceMuted} />
+                </Pressable>
+              )}
+            </Pressable>
           </View>
 
           {/* Filters Section */}
@@ -423,15 +470,10 @@ export default function SearchScreen() {
           {/* Results Section */}
           {isLoading ? (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="small" color={theme.colors.primary} />
-              <Text
-                style={[
-                  styles.loadingText,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                ]}
-              >
-                Searching memories...
-              </Text>
+              <AnimatedPencilLoader
+                color={theme.colors.primary}
+                label="Searching memories..."
+              />
             </View>
           ) : hasSearched ? (
             <View style={styles.resultsContainer}>
@@ -458,7 +500,7 @@ export default function SearchScreen() {
                   <Text
                     style={[
                       styles.emptyResultsTitle,
-                      { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                     ]}
                   >
                     No memories match your search
@@ -497,45 +539,53 @@ export default function SearchScreen() {
                 </PaperSurface>
               ) : (
                 <View style={styles.resultsList}>
-                  {results.map((item) => (
-                    <Pressable
-                      key={item.id}
-                      accessibilityRole="button"
-                      accessibilityLabel={`View memory from ${item.date}`}
-                      onPress={() =>
-                        router.push({
-                          pathname: '/day/[date]',
-                          params: { date: item.date },
-                        })
-                      }
-                      style={({ pressed }) => [
-                        styles.resultCard,
-                        theme.shadows.paper,
-                        {
-                          backgroundColor: theme.colors.surface,
-                          borderColor: theme.colors.outline,
-                          borderLeftColor: theme.colors.notebook.marginPink,
-                          borderRadius: theme.radii.sm,
-                          opacity: pressed ? 0.85 : 1,
-                        },
-                      ]}
-                    >
-                      <View style={styles.cardTopRow}>
-                        <Text
-                          style={[
-                            styles.cardDate,
-                            {
-                              color: theme.colors.onSurfaceMuted,
-                              fontFamily: theme.fonts.handwrittenNeat,
-                            },
-                          ]}
-                        >
-                          {formatDateDisplay(item.date)}
-                        </Text>
+                  {results.map((item, idx) => (
+                    <AnimatedNotebookEntrance key={item.id} index={idx}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`View memory from ${item.date}`}
+                        onPress={() =>
+                          router.push({
+                            pathname: '/day/[date]',
+                            params: { date: item.date },
+                          })
+                        }
+                        style={({ pressed }) => [
+                          styles.resultCard,
+                          theme.shadows.paper,
+                          {
+                            backgroundColor: theme.colors.surface,
+                            borderColor: theme.colors.outline,
+                            borderLeftColor: theme.colors.notebook.marginPink,
+                            borderRadius: theme.radii.sm,
+                            opacity: pressed ? 0.88 : 1,
+                          },
+                        ]}
+                      >
+                        <View style={styles.cardTopRow}>
+                          <Text
+                            style={[
+                              styles.cardDate,
+                              {
+                                color: theme.colors.onSurfaceMuted,
+                                fontFamily: theme.fonts.uiMedium,
+                              },
+                            ]}
+                          >
+                            {formatDateDisplay(item.date)}
+                          </Text>
 
                         <View style={styles.cardBadges}>
                           {item.mood && <MoodBadge mood={item.mood} size="sm" />}
                           {item.is_highlight && <HandDrawnHighlight />}
+                          {item.is_pinned && (
+                            <Ionicons
+                              name="bookmark"
+                              size={16}
+                              color={theme.colors.primary}
+                              accessibilityLabel="Pinned memory"
+                            />
+                          )}
                         </View>
                       </View>
 
@@ -620,7 +670,8 @@ export default function SearchScreen() {
                           />
                         </View>
                       </View>
-                    </Pressable>
+                      </Pressable>
+                    </AnimatedNotebookEntrance>
                   ))}
                 </View>
               )}
@@ -628,28 +679,30 @@ export default function SearchScreen() {
           ) : (
             /* Zero-state exploration */
             <View style={styles.zeroStateContainer}>
-              <View
-                style={[
-                  styles.zeroIconCircle,
-                  {
-                    backgroundColor: theme.colors.surface,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.full,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="search-outline"
-                  size={30}
-                  color={theme.colors.notebook.violet}
-                />
-              </View>
+              <AnimatedDoodleCharacter>
+                <View
+                  style={[
+                    styles.zeroIconCircle,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.full,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="search-outline"
+                    size={30}
+                    color={theme.colors.notebook.violet}
+                  />
+                </View>
+              </AnimatedDoodleCharacter>
               <Text
                 style={[
                   styles.zeroStateTitle,
                   {
                     color: theme.colors.onSurface,
-                    fontFamily: theme.fonts.handwrittenNeat,
+                    fontFamily: theme.fonts.uiBold,
                   },
                 ]}
               >
@@ -720,7 +773,7 @@ export default function SearchScreen() {
                 <Text
                   style={[
                     styles.modalTitle,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                   ]}
                 >
                   Jump to Date
@@ -745,7 +798,7 @@ export default function SearchScreen() {
                   <Text
                     style={[
                       styles.promptDateText,
-                      { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
                     ]}
                   >
                     {formatDateDisplay(datePrompt.date)}
@@ -885,6 +938,19 @@ export default function SearchScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
+  },
+  collectionShortcutRow: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+  },
+  collectionShortcut: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 11,
+    borderWidth: 1,
   },
   header: {
     flexDirection: 'row',

@@ -7,8 +7,12 @@ export interface IRunResult {
   changes: number;
 }
 
+export type VaultNamespace = 'primary' | 'decoy';
+
 export interface ILocalDb {
   init(dbName?: string): Promise<void>;
+  setNamespace?(ns: VaultNamespace): Promise<void>;
+  getNamespace?(): VaultNamespace;
   execAsync(query: string): Promise<void>;
   getAllAsync<T>(query: string, params?: unknown[]): Promise<T[]>;
   getFirstAsync<T>(query: string, params?: unknown[]): Promise<T | null>;
@@ -18,9 +22,37 @@ export interface ILocalDb {
 
 class ExpoLocalDb implements ILocalDb {
   private db: SQLite.SQLiteDatabase | null = null;
+  private namespace: VaultNamespace = 'primary';
   private dbName = 'tapaday.db';
-  private fallbackDb = new InMemoryDatabase();
+  private primaryFallbackDb = new InMemoryDatabase();
+  private decoyFallbackDb = new InMemoryDatabase();
   private initPromise: Promise<void> | null = null;
+
+  private get fallbackDb(): InMemoryDatabase {
+    return this.namespace === 'decoy' ? this.decoyFallbackDb : this.primaryFallbackDb;
+  }
+
+  getNamespace(): VaultNamespace {
+    return this.namespace;
+  }
+
+  async setNamespace(ns: VaultNamespace): Promise<void> {
+    const targetName = ns === 'decoy' ? 'tapaday_decoy.db' : 'tapaday.db';
+    if (this.namespace === ns && this.dbName === targetName && this.db) {
+      return;
+    }
+    if (this.db) {
+      try {
+        await this.db.closeAsync();
+      } catch {
+        // Ignore close errors
+      }
+      this.db = null;
+    }
+    this.namespace = ns;
+    this.initPromise = null;
+    await this.init(targetName);
+  }
 
   private get isNativeRuntime(): boolean {
     return (

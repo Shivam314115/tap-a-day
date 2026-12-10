@@ -5,6 +5,8 @@ import { localMemoryRepository } from '@/src/features/memories/localMemoryReposi
 import { photoUploadRepository } from '@/src/features/photos/photoUploadRepository';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { useAuthStore } from '@/src/features/auth';
+import { taskRepository } from '@/src/features/tasks/taskRepository';
+import { organizationRepository } from '@/src/features/organization/organizationRepository';
 
 export interface ExportOptions {
   startDate?: string;
@@ -61,13 +63,20 @@ export async function exportUserData(
         memories = memories.filter((m) => m.date <= options.endDate!);
       }
 
-      const [allItems, uploads] = await Promise.all([
+      const [allItems, uploads, tasks, habits, tags, taggedMemories, collections, collectionMemberships] = await Promise.all([
         localMemoryRepository.getAllItems(),
         photoUploadRepository.getAllUploads(),
+        taskRepository.getAllTasks(),
+        taskRepository.getAllHabits(),
+        organizationRepository.listTags(),
+        organizationRepository.getAllTaggedMemories(),
+        organizationRepository.listCollections(),
+        organizationRepository.getAllCollectionMemberships(),
       ]);
 
       const memoryIds = new Set(memories.map((m) => m.id));
       const items = allItems.filter((item) => memoryIds.has(item.memory_id));
+      const dates = new Set(memories.map((memory) => memory.date));
 
       exportData = {
         manifest: {
@@ -95,6 +104,12 @@ export async function exportUserData(
           status: u.status,
           createdAt: u.created_at,
         })),
+        tasks: tasks.filter((task) => dates.has(task.memory_date)),
+        habits,
+        tags,
+        taggedMemories: taggedMemories.filter((entry) => memoryIds.has(entry.memoryId)),
+        collections,
+        collectionMemberships: collectionMemberships.filter((entry) => memoryIds.has(entry.memoryId)),
       };
     }
 

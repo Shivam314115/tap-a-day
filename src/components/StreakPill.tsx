@@ -8,6 +8,7 @@ export interface StreakPillProps {
   streak?: StreakInfo;
   currentStreak?: number;
   isWelcomeBack?: boolean;
+  daysThisYear?: number;
   style?: ViewStyle;
 }
 
@@ -15,9 +16,51 @@ export const StreakPill: React.FC<StreakPillProps> = ({
   streak,
   currentStreak,
   isWelcomeBack,
+  daysThisYear,
   style,
 }) => {
   const theme = useTheme();
+
+  if (typeof daysThisYear === 'number') {
+    const labelText = `${daysThisYear} ${daysThisYear === 1 ? 'day' : 'days'} remembered this year`;
+    return (
+      <View
+        style={[
+          styles.container,
+          theme.shadows.paper,
+          {
+            backgroundColor:
+              daysThisYear > 0
+                ? theme.colors.notebook.softGreen
+                : theme.colors.surface,
+            borderColor: theme.colors.inkOutline,
+            borderWidth: 1,
+            borderRadius: theme.radii.full,
+          },
+          style,
+        ]}
+        accessibilityRole="text"
+        accessibilityLabel={labelText}
+      >
+        <Ionicons
+          name="book-outline"
+          size={14}
+          color={theme.colors.notebook.ink}
+        />
+        <Text
+          style={[
+            styles.text,
+            {
+              color: theme.colors.notebook.ink,
+              fontFamily: theme.fonts.uiSemiBold,
+            },
+          ]}
+        >
+          {labelText}
+        </Text>
+      </View>
+    );
+  }
 
   const count = streak !== undefined ? streak.current : (currentStreak ?? 0);
   const isZeroOrWelcome =

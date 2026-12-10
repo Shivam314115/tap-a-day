@@ -346,7 +346,7 @@ export default function PlaceScreen() {
             <Text
               style={[
                 styles.headerTitle,
-                { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
               ]}
             >
               {hasExistingPlace ? 'Edit Place' : 'Add Place'}

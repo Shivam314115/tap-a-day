@@ -1,12 +1,12 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useRef } from 'react';
 import {
+  Animated,
   StyleSheet,
   Text,
   View,
   ScrollView,
   Pressable,
   Modal,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,7 +24,14 @@ import {
   setYear,
   setMonth,
 } from 'date-fns';
-import { useTheme, MoodType } from '@/src/theme';
+import { useTheme, useJournalFont, MoodType } from '@/src/theme';
+import {
+  AnimatedNotebookEntrance,
+  AnimatedPencilLoader,
+  isTestEnvironment,
+  useReducedMotion,
+} from '@/src/animation';
+import { haptics } from '@/src/platform/haptics';
 import {
   CalendarDayCell,
   MoodBadge,
@@ -57,6 +64,8 @@ const MONTH_NAMES = [
 
 export default function CalendarScreen() {
   const theme = useTheme();
+  const journalFont = useJournalFont();
+  const reducedMotion = useReducedMotion();
   const router = useRouter();
 
   const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
@@ -104,13 +113,75 @@ export default function CalendarScreen() {
     return memoriesByDate.get(selectedDate);
   }, [memoriesByDate, selectedDate]);
 
-  const handlePrevMonth = () => {
-    setCurrentMonth((prev) => subMonths(prev, 1));
-  };
+  const [monthSlideX] = useState(() => new Animated.Value(0));
+  const [monthOpacity] = useState(() => new Animated.Value(1));
+  const isTransitioningRef = useRef(false);
 
-  const handleNextMonth = () => {
-    setCurrentMonth((prev) => addMonths(prev, 1));
-  };
+  const animateMonthChange = useCallback(
+    (direction: 'prev' | 'next') => {
+      haptics.selection();
+      const applyUpdate = () =>
+        setCurrentMonth((prev) =>
+          direction === 'prev' ? subMonths(prev, 1) : addMonths(prev, 1),
+        );
+
+      if (reducedMotion || isTestEnvironment()) {
+        applyUpdate();
+        return;
+      }
+
+      if (isTransitioningRef.current) return;
+      isTransitioningRef.current = true;
+
+      const outX = direction === 'next' ? -24 : 24;
+      const inX = direction === 'next' ? 28 : -28;
+
+      Animated.parallel([
+        Animated.timing(monthSlideX, {
+          toValue: outX,
+          duration: theme.motion.duration.instant,
+          easing: theme.motion.easing.paperExit,
+          useNativeDriver: true,
+        }),
+        Animated.timing(monthOpacity, {
+          toValue: 0,
+          duration: theme.motion.duration.instant,
+          easing: theme.motion.easing.paperExit,
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
+        applyUpdate();
+        monthSlideX.setValue(inX);
+        Animated.parallel([
+          Animated.timing(monthSlideX, {
+            toValue: 0,
+            duration: theme.motion.duration.normal,
+            easing: theme.motion.easing.paperEnter,
+            useNativeDriver: true,
+          }),
+          Animated.timing(monthOpacity, {
+            toValue: 1,
+            duration: theme.motion.duration.normal,
+            easing: theme.motion.easing.paperEnter,
+            useNativeDriver: true,
+          }),
+        ]).start(() => {
+          isTransitioningRef.current = false;
+        });
+      });
+    },
+    [monthOpacity, monthSlideX, reducedMotion, theme.motion.duration.instant, theme.motion.duration.normal, theme.motion.easing.paperEnter, theme.motion.easing.paperExit],
+  );
+
+  const handlePrevMonth = useCallback(() => {
+    animateMonthChange('prev');
+  }, [animateMonthChange]);
+
+  const handleNextMonth = useCallback(() => {
+    animateMonthChange('next');
+  }, [animateMonthChange]);
+
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const handleJumpToToday = () => {
     const today = new Date();
@@ -189,7 +260,7 @@ export default function CalendarScreen() {
                 styles.screenTitle,
                 {
                   color: theme.colors.onSurface,
-                  fontFamily: theme.fonts.handwrittenNeat,
+                  fontFamily: theme.fonts.uiBold,
                 },
               ]}
             >
@@ -364,7 +435,7 @@ export default function CalendarScreen() {
                       styles.monthTitleText,
                       {
                         color: theme.colors.onSurface,
-                        fontFamily: theme.fonts.handwrittenNeat,
+                        fontFamily: theme.fonts.uiBold,
                       },
                     ]}
                   >
@@ -425,10 +496,34 @@ export default function CalendarScreen() {
               </View>
 
               {/* Planner Grid directly on open warm paper */}
-              <View style={styles.calendarPage}>
+              <Animated.View
+                onTouchStart={(e) => {
+                  swipeStartRef.current = {
+                    x: e.nativeEvent.pageX,
+                    y: e.nativeEvent.pageY,
+                  };
+                }}
+                onTouchEnd={(e) => {
+                  const start = swipeStartRef.current;
+                  swipeStartRef.current = null;
+                  if (!start) return;
+                  const dx = e.nativeEvent.pageX - start.x;
+                  const dy = e.nativeEvent.pageY - start.y;
+                  if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+                    animateMonthChange(dx < 0 ? 'next' : 'prev');
+                  }
+                }}
+                style={[
+                  styles.calendarPage,
+                  {
+                    opacity: monthOpacity,
+                    transform: [{ translateX: monthSlideX }],
+                  },
+                ]}
+              >
                 {isLoading && memories.length === 0 ? (
                   <View style={styles.loadingBox}>
-                    <ActivityIndicator size="small" color={theme.colors.primary} />
+                    <AnimatedPencilLoader color={theme.colors.primary} />
                   </View>
                 ) : (
                   <View style={styles.grid}>
@@ -474,53 +569,54 @@ export default function CalendarScreen() {
                     })}
                   </View>
                 )}
-              </View>
+              </Animated.View>
 
               {/* Selected Day Paper Note Preview */}
-              <PaperNote
-                withTape={false}
-                accentEdge={selectedMemory ? 'violet' : 'pink'}
-                style={styles.selectedDayCard}
-              >
-                <View style={styles.selectedDayHeader}>
-                  <View style={styles.selectedDayTitleCol}>
-                    <Text
-                      style={[
-                        styles.selectedDayDate,
-                        {
-                          color: theme.colors.onSurfaceMuted,
-                          fontFamily: theme.fonts.handwrittenNeat,
-                        },
-                      ]}
-                    >
-                      {formattedSelectedDate}
-                    </Text>
-                  </View>
-
-                  <View style={styles.selectedBadges}>
-                    {selectedMemory?.is_highlight && <HandDrawnHighlight />}
-                    {selectedMemory?.mood && (
-                      <MoodBadge mood={selectedMemory.mood as MoodType} size="sm" />
-                    )}
-                  </View>
-                </View>
-
-                {selectedMemory ? (
-                  <View style={styles.memoryDetails}>
-                    {selectedMemory.title && (
+              <AnimatedNotebookEntrance triggerKey={selectedDate} translateY={8}>
+                <PaperNote
+                  withTape={false}
+                  accentEdge={selectedMemory ? 'violet' : 'pink'}
+                  style={styles.selectedDayCard}
+                >
+                  <View style={styles.selectedDayHeader}>
+                    <View style={styles.selectedDayTitleCol}>
                       <Text
                         style={[
-                          styles.memoryTitleText,
+                          styles.selectedDayDate,
                           {
-                            color: theme.colors.onSurface,
-                            fontFamily: theme.fonts.handwritten,
+                            color: theme.colors.onSurfaceMuted,
+                            fontFamily: theme.fonts.uiSemiBold,
                           },
                         ]}
-                        numberOfLines={2}
                       >
-                        {selectedMemory.title}
+                        {formattedSelectedDate}
                       </Text>
-                    )}
+                    </View>
+
+                    <View style={styles.selectedBadges}>
+                      {selectedMemory?.is_highlight && <HandDrawnHighlight />}
+                      {selectedMemory?.mood && (
+                        <MoodBadge mood={selectedMemory.mood as MoodType} size="sm" />
+                      )}
+                    </View>
+                  </View>
+
+                  {selectedMemory ? (
+                    <View style={styles.memoryDetails}>
+                      {selectedMemory.title && (
+                        <Text
+                          style={[
+                            styles.memoryTitleText,
+                            {
+                              color: theme.colors.onSurface,
+                              fontFamily: journalFont.fontFamily,
+                            },
+                          ]}
+                          numberOfLines={2}
+                        >
+                          {selectedMemory.title}
+                        </Text>
+                      )}
 
                     {selectedMemory.place_name && (
                       <View style={styles.placeRow}>
@@ -721,7 +817,8 @@ export default function CalendarScreen() {
                     </View>
                   </View>
                 )}
-              </PaperNote>
+                </PaperNote>
+              </AnimatedNotebookEntrance>
             </>
           )}
         </ScrollView>
@@ -752,7 +849,7 @@ export default function CalendarScreen() {
                     styles.modalTitle,
                     {
                       color: theme.colors.onSurface,
-                      fontFamily: theme.fonts.handwrittenNeat,
+                      fontFamily: theme.fonts.uiBold,
                     },
                   ]}
                 >

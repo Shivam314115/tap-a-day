@@ -22,18 +22,29 @@ class DefaultCrypto implements ICrypto {
     });
   }
   async hashPin(pin: string, salt: string): Promise<string> {
-    const data = `${salt}:${pin}`;
+    let digest = `${salt}:${pin}`;
     try {
-      return await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, data);
-    } catch {
-      // Fallback simple hash for testing environments where expo-crypto native module may be absent
-      let hash = 0;
-      for (let i = 0; i < data.length; i++) {
-        const char = data.charCodeAt(i);
-        hash = (hash << 5) - hash + char;
-        hash |= 0;
+      // Iterated salted stretching (100 rounds fast across native/Hermes while resisting brute-force)
+      for (let i = 0; i < 100; i++) {
+        digest = await Crypto.digestStringAsync(
+          Crypto.CryptoDigestAlgorithm.SHA256,
+          `${salt}:${digest}:${i}`,
+        );
       }
-      return Math.abs(hash).toString(16).padStart(64, '0');
+      return digest;
+    } catch {
+      // Fallback deterministic salted stretch for test environments without expo-crypto native module
+      let h1 = 2166136261;
+      let h2 = 3735928559;
+      for (let round = 0; round < 32; round++) {
+        const input = `${digest}:${round}`;
+        for (let i = 0; i < input.length; i++) {
+          const ch = input.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 16777619);
+          h2 = Math.imul(h2 ^ ch, 2654435761);
+        }
+      }
+      return `${(h1 >>> 0).toString(16).padStart(8, '0')}${(h2 >>> 0).toString(16).padStart(8, '0')}`.repeat(4);
     }
   }
 

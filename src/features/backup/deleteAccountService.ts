@@ -2,6 +2,7 @@ import { supabase } from '@/src/lib/supabase';
 import { localDb } from '@/src/platform/localDb';
 import { secureStore } from '@/src/platform/secureStore';
 import { localMediaManager } from '@/src/features/media/localMediaManager';
+import { localAiManager } from '@/src/platform/localAi';
 import { useAuthStore } from '@/src/features/auth';
 
 export interface DeleteAccountResult {
@@ -48,6 +49,9 @@ export async function deleteAccount(
       await localDb.execAsync(`
         DELETE FROM sync_queue;
         DELETE FROM local_media_uploads;
+        DELETE FROM local_ai_summaries;
+        DELETE FROM local_tasks;
+        DELETE FROM local_habits;
         DELETE FROM local_memory_items;
         DELETE FROM local_memories;
         DELETE FROM local_drafts;
@@ -56,8 +60,9 @@ export async function deleteAccount(
       console.warn('Local database cleanup warning:', err.message);
     }
 
-    // 3. Wipe app-owned media folder (`tapaday_media/`) without touching phone gallery
+    // 3. Wipe app-owned media & offline AI models folders without touching gallery
     await localMediaManager.wipeAppMediaFolder();
+    await localAiManager.wipeModelsFolder();
 
     // 4. Clear actual App Lock SecureStore keys
     try {

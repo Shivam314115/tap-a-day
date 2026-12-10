@@ -1,22 +1,28 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
-import WriteScreen from '../write';
+import WriteScreen, { SHEET_BASE_HEIGHT, SHEET_BASE_WIDTH } from '../write';
 import { draftRepository } from '@/src/features/drafts/draftRepository';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
+import { taskRepository } from '@/src/features/tasks/taskRepository';
 import { colors, useJournalFontStore } from '@/src/theme';
 
+const mockUseEffect = useEffect;
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 const mockParams: Record<string, string> = { date: '2026-11-22' };
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     back: mockBack,
-    push: jest.fn(),
+    push: mockPush,
     replace: jest.fn(),
   }),
   useLocalSearchParams: () => mockParams,
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    mockUseEffect(cb, [cb]);
+  },
 }));
 
 describe('WriteScreen (T4.5)', () => {
@@ -36,47 +42,80 @@ describe('WriteScreen (T4.5)', () => {
 
     jest.spyOn(syncQueueRepository, 'enqueue').mockResolvedValue(1);
     jest.spyOn(syncWorker, 'triggerSync').mockResolvedValue();
+    jest.spyOn(taskRepository, 'getTasksByDate').mockResolvedValue([]);
+    jest.spyOn(taskRepository, 'createTask').mockImplementation(async (input) => ({
+      id: 'task-mock-1',
+      memory_date: input.date,
+      title: input.title,
+      is_completed: false,
+      habit_key: input.habitKey || null,
+      order_index: input.orderIndex ?? 0,
+      completed_at: null,
+      created_at: '2026-11-22T10:00:00Z',
+      updated_at: '2026-11-22T10:00:00Z',
+    }));
+  });
+
+  it('places a writable note at a tapped canvas position', async () => {
+    const { getByLabelText, getByTestId, getByPlaceholderText } = await render(
+      <WriteScreen />,
+    );
+
+    fireEvent.press(getByLabelText('Add floating note anywhere'));
+    await waitFor(() => {
+      expect(getByLabelText('Cancel note placement')).toBeTruthy();
+    });
+    fireEvent(getByTestId('journal-page-content'), 'responderRelease', {
+      nativeEvent: { locationX: 720, locationY: 900 },
+    });
+
+    await waitFor(() => {
+      expect(getByPlaceholderText('Write anywhere...')).toBeTruthy();
+    });
   });
 
   afterEach(() => {
     cleanup();
+    useJournalFontStore.setState({ penTipId: 'gel', inkColorId: 'black' });
   });
 
-  it('renders all key elements of write screen', async () => {
-    const { getByPlaceholderText, getByText, getByLabelText, queryByLabelText, queryByText } =
-      await render(<WriteScreen />);
+  it('renders expansive pinch canvas without mood bar or +/- zoom buttons', async () => {
+    const {
+      getByPlaceholderText,
+      getByText,
+      getByLabelText,
+      getByTestId,
+      queryByLabelText,
+      queryByText,
+    } = await render(<WriteScreen />);
 
     await waitFor(() => {
       expect(getByPlaceholderText('Title (optional)')).toBeTruthy();
       expect(getByPlaceholderText(/What happened today\?/i)).toBeTruthy();
-      const moodPrompt = getByText('How do you feel today?');
-      expect(moodPrompt).toBeTruthy();
-      const flatMoodStyle = Array.isArray(moodPrompt.props.style)
-        ? Object.assign({}, ...moodPrompt.props.style)
-        : moodPrompt.props.style;
-      expect(flatMoodStyle.fontFamily).toBe('ShadowsIntoLight_400Regular');
       expect(getByText('Save')).toBeTruthy();
       expect(getByLabelText('Mark as highlight')).toBeTruthy();
       expect(getByLabelText('Toggle pen selection tool')).toBeTruthy();
+      expect(getByLabelText('Add Polaroid photo to sheet')).toBeTruthy();
+      expect(getByLabelText('Add video clip to sheet')).toBeTruthy();
+      expect(getByLabelText('Add voice memo to sheet')).toBeTruthy();
+
+      const canvas = getByTestId('journal-pinch-canvas');
+      const flatCanvasStyle = Array.isArray(canvas.props.style)
+        ? Object.assign({}, ...canvas.props.style)
+        : canvas.props.style;
+      expect(flatCanvasStyle.width).toBe(SHEET_BASE_WIDTH);
+      expect(flatCanvasStyle.height).toBe(SHEET_BASE_HEIGHT);
+
+      // Mood selection moved to Today tab; +/- zoom buttons removed
+      expect(queryByText('How do you feel today?')).toBeNull();
+      expect(queryByLabelText('Calm mood chip')).toBeNull();
+      expect(queryByLabelText('Zoom in sheet')).toBeNull();
+      expect(queryByLabelText('Zoom out sheet')).toBeNull();
+      expect(queryByLabelText('Reset sheet zoom')).toBeNull();
       expect(queryByLabelText('Format bold')).toBeNull();
       expect(queryByLabelText('Format italic')).toBeNull();
       expect(queryByLabelText('Format heading')).toBeNull();
       expect(queryByText('Prompt')).toBeNull();
-    });
-  });
-
-  it('allows picking a mood chip', async () => {
-    const { getByLabelText } = await render(<WriteScreen />);
-
-    await waitFor(() => {
-      expect(getByLabelText('Calm mood chip')).toBeTruthy();
-    });
-
-    const calmChip = getByLabelText('Calm mood chip');
-    fireEvent.press(calmChip);
-
-    await waitFor(() => {
-      expect(getByLabelText('Calm mood chip, selected')).toBeTruthy();
     });
   });
 
@@ -126,9 +165,7 @@ describe('WriteScreen (T4.5)', () => {
       updated_at: new Date().toISOString(),
     });
 
-    const { getByPlaceholderText, getByText, getByLabelText } = await render(
-      <WriteScreen />,
-    );
+    const { getByPlaceholderText, getByText } = await render(<WriteScreen />);
 
     await waitFor(() => {
       expect(getByPlaceholderText('Title (optional)').props.value).toBe(
@@ -137,24 +174,12 @@ describe('WriteScreen (T4.5)', () => {
       expect(
         getByPlaceholderText(/What happened today\?/i).props.value,
       ).toBe('Restored body content');
-      expect(getByLabelText('Grateful mood chip, selected')).toBeTruthy();
       expect(getByText(/Draft (restored|autosaved)/)).toBeTruthy();
     });
   });
 
   it('saves memory, saves item, enqueues sync, deletes draft, and navigates back', async () => {
-    const { getByPlaceholderText, getByText, getByLabelText } =
-      await render(<WriteScreen />);
-
-    await waitFor(() => {
-      expect(getByLabelText('Happy mood chip')).toBeTruthy();
-    });
-
-    // Pick mood
-    fireEvent.press(getByLabelText('Happy mood chip'));
-    await waitFor(() => {
-      expect(getByLabelText('Happy mood chip, selected')).toBeTruthy();
-    });
+    const { getByPlaceholderText, getByText } = await render(<WriteScreen />);
 
     // Type title
     const titleInput = getByPlaceholderText('Title (optional)');
@@ -183,7 +208,6 @@ describe('WriteScreen (T4.5)', () => {
         expect.objectContaining({
           date: '2026-11-22',
           title: 'Sunset at the pier',
-          mood: 'happy',
         }),
       );
 
@@ -208,6 +232,68 @@ describe('WriteScreen (T4.5)', () => {
 
     await waitFor(() => {
       expect(getByText(/What surprised you today\?/i)).toBeTruthy();
+    });
+  });
+
+  it('renders draggable media items on canvas and toggles notebook checklist', async () => {
+    jest.spyOn(localMemoryRepository, 'getMemoryByDate').mockResolvedValueOnce({
+      id: 'mem-canvas-1',
+      owner_id: 'local_user',
+      date: '2026-11-22',
+      title: 'Scrapbook Day',
+      mood: 'calm',
+      is_highlight: false,
+      sync_status: 'synced',
+      created_at: '2026-11-22T09:00:00Z',
+      updated_at: '2026-11-22T09:00:00Z',
+    });
+    jest.spyOn(localMemoryRepository, 'getItemsByMemoryId').mockResolvedValue([
+      {
+        id: 'vid-1',
+        memory_id: 'mem-canvas-1',
+        item_type: 'video',
+        text_content: 'Waves clip',
+        media_path: 'file:///vid.mp4',
+        duration_sec: 14,
+        latitude: null,
+        longitude: null,
+        place_name: null,
+        pos_x: 450,
+        pos_y: 200,
+        order_index: 0,
+        sync_status: 'synced',
+        created_at: '2026-11-22T09:00:00Z',
+        updated_at: '2026-11-22T09:00:00Z',
+      },
+      {
+        id: 'voice-1',
+        memory_id: 'mem-canvas-1',
+        item_type: 'voice',
+        text_content: 'Morning thought',
+        media_path: 'file:///voice.m4a',
+        duration_sec: 22,
+        latitude: null,
+        longitude: null,
+        place_name: null,
+        pos_x: 450,
+        pos_y: 420,
+        order_index: 1,
+        sync_status: 'synced',
+        created_at: '2026-11-22T09:00:00Z',
+        updated_at: '2026-11-22T09:00:00Z',
+      },
+    ]);
+
+    const { getByLabelText, getByText } = await render(<WriteScreen />);
+
+    await waitFor(() => {
+      expect(getByLabelText('Movable video clip: Waves clip')).toBeTruthy();
+      expect(getByLabelText('Movable voice note: Morning thought')).toBeTruthy();
+    });
+
+    fireEvent.press(getByLabelText('Toggle notebook checklist'));
+    await waitFor(() => {
+      expect(getByText('Notebook Checklist & Habits')).toBeTruthy();
     });
   });
 
@@ -244,8 +330,5 @@ describe('WriteScreen (T4.5)', () => {
       // Light mode Rose Pink ink hex from theme
       expect(flatStyle.color).toBe(colors.light.notebook.inkColors.pink);
     });
-
-    await useJournalFontStore.getState().setPenTip('gel');
-    await useJournalFontStore.getState().setInkColor('black');
   });
 });

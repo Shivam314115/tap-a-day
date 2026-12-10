@@ -6,10 +6,11 @@ import {
   ScrollView,
   Pressable,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
 import {
   PrimaryButton,
+  SecondaryButton,
   NotebookBackground,
   PaperSurface,
 } from '@/src/components';
@@ -20,6 +21,8 @@ import { Ionicons } from '@expo/vector-icons';
 
 export default function InterestsScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ from?: string }>();
+  const isFromSettings = params.from === 'settings';
   const theme = useTheme();
   const { user } = useAuth();
   const { saveInterests, isLoading, error: storeError } = useProfileStore();
@@ -46,7 +49,11 @@ export default function InterestsScreen() {
     const success = await saveInterests(userId, selected);
 
     if (success || !user) {
-      router.push('/(onboarding)/lock-setup' as any);
+      if (isFromSettings) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/home' as any);
+      }
     } else {
       setLocalError(storeError || 'Failed to save interests. Please try again.');
     }
@@ -62,13 +69,13 @@ export default function InterestsScreen() {
               { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            Step 1 of 3
+            Optional Personalization
           </Text>
 
           <Text
             style={[
               styles.title,
-              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             What would you like to remember?
@@ -185,11 +192,21 @@ export default function InterestsScreen() {
 
           <View style={styles.actions}>
             <PrimaryButton
-              title="Continue to App Lock"
+              title={isFromSettings ? 'Save Interests' : 'Continue to Journal'}
               loading={isLoading}
               onPress={handleContinue}
-              accessibilityLabel="Save interests and continue to app lock setup"
+              accessibilityLabel="Save interests and continue"
             />
+            {isFromSettings && (
+              <>
+                <View style={{ height: theme.spacing.sm }} />
+                <SecondaryButton
+                  title="Cancel"
+                  onPress={() => router.back()}
+                  accessibilityLabel="Cancel changing interests"
+                />
+              </>
+            )}
           </View>
         </View>
       </ScrollView>

@@ -3,6 +3,8 @@ import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import HomeScreen from '../(tabs)/home';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { profileRepository } from '@/src/features/profile';
+import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
+import { syncWorker } from '@/src/features/sync/syncWorker';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => {
@@ -27,6 +29,10 @@ describe('HomeScreen', () => {
     jest.clearAllMocks();
     jest.spyOn(localMemoryRepository, 'getRecentMemories').mockResolvedValue([]);
     jest.spyOn(localMemoryRepository, 'getAllMemoryDates').mockResolvedValue([]);
+    jest.spyOn(localMemoryRepository, 'getMemoryByDate').mockResolvedValue(null);
+    jest.spyOn(localMemoryRepository, 'saveMemory').mockResolvedValue();
+    jest.spyOn(syncQueueRepository, 'enqueue').mockResolvedValue(1);
+    jest.spyOn(syncWorker, 'triggerSync').mockResolvedValue();
     jest.spyOn(profileRepository, 'getProfile').mockResolvedValue({
       data: {
         id: 'user-1',
@@ -41,26 +47,25 @@ describe('HomeScreen', () => {
     });
   });
 
-  it('renders greeting, date, and gentle streak pill when streak is 0', async () => {
+  it('renders greeting, date, and 0 days remembered this year when empty', async () => {
     const { getByText, getByLabelText } = await render(<HomeScreen />);
 
     await waitFor(() => {
       expect(getByText(/Good (morning|afternoon|evening)/i)).toBeTruthy();
-      expect(getByLabelText('Welcome back')).toBeTruthy();
+      expect(getByLabelText('0 days remembered this year')).toBeTruthy();
       expect(getByText('Daily Reflection')).toBeTruthy();
     });
   });
 
-  it('displays streak pill with active days when streak is greater than 0', async () => {
-    // Current date in YYYY-MM-DD
+  it('displays days remembered pill with active count when memories exist', async () => {
     const todayStr = new Date().toISOString().split('T')[0];
     jest.spyOn(localMemoryRepository, 'getAllMemoryDates').mockResolvedValue([todayStr]);
 
     const { getByLabelText, getByText } = await render(<HomeScreen />);
 
     await waitFor(() => {
-      expect(getByLabelText('1 day streak')).toBeTruthy();
-      expect(getByText('1 day')).toBeTruthy();
+      expect(getByLabelText('1 day remembered this year')).toBeTruthy();
+      expect(getByText('1 day remembered this year')).toBeTruthy();
     });
   });
 
@@ -141,5 +146,26 @@ describe('HomeScreen', () => {
     fireEvent.press(getByText('Write'));
 
     expect(mockPush).toHaveBeenCalledWith('/write');
+  });
+
+  it('renders mood selection in Today section and saves chosen mood', async () => {
+    const { getByText, getByLabelText } = await render(<HomeScreen />);
+
+    await waitFor(() => {
+      expect(getByText('How do you feel today?')).toBeTruthy();
+      expect(getByLabelText('Calm mood chip')).toBeTruthy();
+    });
+
+    fireEvent.press(getByLabelText('Calm mood chip'));
+
+    await waitFor(() => {
+      expect(getByLabelText('Calm mood chip, selected')).toBeTruthy();
+      expect(localMemoryRepository.saveMemory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          mood: 'calm',
+        }),
+      );
+      expect(syncQueueRepository.enqueue).toHaveBeenCalled();
+    });
   });
 });

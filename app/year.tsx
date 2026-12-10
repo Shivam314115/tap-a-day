@@ -87,13 +87,28 @@ export default function YearScreen() {
           <Text
             style={[
               styles.headerTitle,
-              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             Year in Review
           </Text>
 
-          <View style={styles.backPlaceholder} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open Insights and Summary"
+            onPress={() => router.push('/insights' as any)}
+            style={({ pressed }) => [
+              styles.backButton,
+              {
+                backgroundColor: theme.colors.background,
+                borderColor: theme.colors.primary,
+                borderRadius: theme.radii.full,
+                opacity: pressed ? 0.7 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="analytics-outline" size={19} color={theme.colors.primary} />
+          </Pressable>
         </View>
 
         <ScrollView

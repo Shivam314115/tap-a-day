@@ -24,7 +24,7 @@ describe('ReminderSetupScreen (T3.4)', () => {
       </ThemeProvider>,
     );
 
-    expect(getByText('Step 3 of 3')).toBeTruthy();
+    expect(getByText('Step 2 of 2')).toBeTruthy();
     expect(getByText('When should we nudge you?')).toBeTruthy();
     expect(getByText('Daily Reminder')).toBeTruthy();
     expect(getByText('Morning reflection')).toBeTruthy();

@@ -16,9 +16,11 @@ import {
 } from '@/src/components';
 import { useAuth, useAuthStore } from '@/src/features/auth';
 import { Ionicons } from '@expo/vector-icons';
+import { isFeatureEnabled } from '@/src/config/features';
 
 export default function SignUpScreen() {
   const router = useRouter();
+  const cloudAccountEnabled = isFeatureEnabled('cloudAccount');
   const params = useLocalSearchParams<{ mode?: string }>();
   const [isSignUp, setIsSignUp] = useState<boolean>(params.mode !== 'login');
 
@@ -87,6 +89,38 @@ export default function SignUpScreen() {
     }
   };
 
+  if (!cloudAccountEnabled) {
+    return (
+      <NotebookBackground variant="subtlePaper">
+        <ScrollView contentContainerStyle={styles.scrollContainer}>
+          <View style={styles.content}>
+            <Text
+              style={[
+                styles.title,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+              ]}
+            >
+              Local-First Journal
+            </Text>
+            <Text
+              style={[
+                styles.subtitle,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              Cloud accounts are turned off in this private local-first build. Your diary stays on this device.
+            </Text>
+            <PrimaryButton
+              title="Continue to Private Journal"
+              onPress={() => router.replace('/(onboarding)/lock-setup' as any)}
+              accessibilityLabel="Continue to Private Journal"
+            />
+          </View>
+        </ScrollView>
+      </NotebookBackground>
+    );
+  }
+
   return (
     <NotebookBackground variant="subtlePaper">
       <ScrollView
@@ -113,7 +147,7 @@ export default function SignUpScreen() {
           <Text
             style={[
               styles.title,
-              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             {isSignUp ? 'Create your diary' : 'Welcome back'}

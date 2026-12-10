@@ -10,10 +10,12 @@ import {
   PaperDivider,
 } from '@/src/components';
 import { Ionicons } from '@expo/vector-icons';
+import { isFeatureEnabled } from '@/src/config/features';
 
 export default function WelcomeScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const cloudAccountEnabled = isFeatureEnabled('cloudAccount');
 
   return (
     <NotebookBackground variant="fullNotebook" marginLeft={34}>
@@ -63,7 +65,7 @@ export default function WelcomeScreen() {
               styles.tagline,
               {
                 color: theme.colors.onSurface,
-                fontFamily: theme.fonts.handwrittenNeat,
+                fontFamily: theme.fonts.uiMedium,
               },
             ]}
           >
@@ -115,7 +117,7 @@ export default function WelcomeScreen() {
                   { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
                 ]}
               >
-                Gentle streaks that never shame or punish.
+                Celebrate days remembered at your own pace.
               </Text>
             </View>
           </PaperNote>
@@ -123,26 +125,34 @@ export default function WelcomeScreen() {
           {/* Action Buttons */}
           <View style={styles.actions}>
             <PrimaryButton
-              title="Start Private Journal (Offline)"
-              onPress={() => router.replace('/(tabs)/home' as any)}
+              title={cloudAccountEnabled ? 'Start Private Journal (Offline)' : 'Start Private Journal'}
+              onPress={() =>
+                router.replace(
+                  (cloudAccountEnabled ? '/(tabs)/home' : '/(onboarding)/lock-setup') as any,
+                )
+              }
               accessibilityLabel="Start Private Journal Offline on this device"
             />
 
-            <View style={{ height: theme.spacing.md }} />
+            {cloudAccountEnabled && (
+              <>
+                <View style={{ height: theme.spacing.md }} />
 
-            <SecondaryButton
-              title="Get started"
-              onPress={() => router.push('/(auth)/sign-up?mode=signup' as any)}
-              accessibilityLabel="Get started with Tap a Day"
-            />
+                <SecondaryButton
+                  title="Get started"
+                  onPress={() => router.push('/(auth)/sign-up?mode=signup' as any)}
+                  accessibilityLabel="Get started with Tap a Day"
+                />
 
-            <View style={{ height: theme.spacing.sm }} />
+                <View style={{ height: theme.spacing.sm }} />
 
-            <SecondaryButton
-              title="I already have an account"
-              onPress={() => router.push('/(auth)/sign-up?mode=login' as any)}
-              accessibilityLabel="Log in to existing account"
-            />
+                <SecondaryButton
+                  title="I already have an account"
+                  onPress={() => router.push('/(auth)/sign-up?mode=login' as any)}
+                  accessibilityLabel="Log in to existing account"
+                />
+              </>
+            )}
           </View>
         </View>
       </ScrollView>

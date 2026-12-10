@@ -4,8 +4,8 @@ import WelcomeScreen from '../(auth)/welcome';
 import SignUpScreen from '../(auth)/sign-up';
 import InterestsScreen from '../(onboarding)/interests';
 import { ThemeProvider } from '@/src/theme';
+import * as featuresConfig from '@/src/config/features';
 
-// Mock expo-router
 const mockPush = jest.fn();
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
@@ -19,31 +19,46 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ mode: 'signup' }),
 }));
 
-describe('Auth & Onboarding Screens (T3.2)', () => {
+describe('Auth & Onboarding Screens (Phase 2.4 Local-First Gating)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.spyOn(featuresConfig, 'isFeatureEnabled').mockImplementation((key) => {
+      if (key === 'cloudAccount') return false;
+      return true;
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   describe('WelcomeScreen', () => {
-    it('renders app title, tagline, and action buttons', async () => {
-      const { getByText } = await render(
+    it('hides cloud sign-up/login buttons when cloudAccount flag is false', async () => {
+      const { getByText, queryByText } = await render(
         <ThemeProvider>
           <WelcomeScreen />
         </ThemeProvider>,
       );
 
       expect(getByText('Tap a Day')).toBeTruthy();
-      expect(getByText('Tap a day. Relive it.')).toBeTruthy();
-      expect(getByText('Get started')).toBeTruthy();
-      expect(getByText('I already have an account')).toBeTruthy();
+      expect(getByText('Start Private Journal')).toBeTruthy();
+      expect(queryByText('Get started')).toBeNull();
+      expect(queryByText('I already have an account')).toBeNull();
+
+      fireEvent.press(getByText('Start Private Journal'));
+      expect(mockReplace).toHaveBeenCalledWith('/(onboarding)/lock-setup');
     });
 
-    it('navigates to sign-up screen when Get Started is tapped', async () => {
+    it('renders cloud sign-up buttons when cloudAccount flag is explicitly enabled', async () => {
+      jest.spyOn(featuresConfig, 'isFeatureEnabled').mockReturnValue(true);
       const { getByText } = await render(
         <ThemeProvider>
           <WelcomeScreen />
         </ThemeProvider>,
       );
+
+      expect(getByText('Get started')).toBeTruthy();
+      expect(getByText('I already have an account')).toBeTruthy();
 
       fireEvent.press(getByText('Get started'));
       expect(mockPush).toHaveBeenCalledWith('/(auth)/sign-up?mode=signup');
@@ -51,7 +66,19 @@ describe('Auth & Onboarding Screens (T3.2)', () => {
   });
 
   describe('SignUpScreen', () => {
-    it('renders password input fields and Google button', async () => {
+    it('shows offline local-first fallback when cloudAccount flag is false', async () => {
+      const { getByText, queryByText } = await render(
+        <ThemeProvider>
+          <SignUpScreen />
+        </ThemeProvider>,
+      );
+
+      expect(getByText('Local-First Journal')).toBeTruthy();
+      expect(queryByText('Continue with Google')).toBeNull();
+    });
+
+    it('renders email/password and Google button when cloudAccount flag is enabled', async () => {
+      jest.spyOn(featuresConfig, 'isFeatureEnabled').mockReturnValue(true);
       const { getByText } = await render(
         <ThemeProvider>
           <SignUpScreen />
@@ -62,14 +89,6 @@ describe('Auth & Onboarding Screens (T3.2)', () => {
       expect(getByText('Email')).toBeTruthy();
       expect(getByText('Password')).toBeTruthy();
       expect(getByText('Continue with Google')).toBeTruthy();
-    });
-
-    it('allows toggling between Sign Up and Log In modes', async () => {
-      const { getByText } = await render(
-        <ThemeProvider>
-          <SignUpScreen />
-        </ThemeProvider>,
-      );
 
       await act(async () => {
         fireEvent.press(getByText('Log In'));
@@ -81,19 +100,18 @@ describe('Auth & Onboarding Screens (T3.2)', () => {
   });
 
   describe('InterestsScreen', () => {
-    it('renders canonical interests and toggle functionality', async () => {
+    it('renders optional personalization interests for Settings flow', async () => {
       const { getByText } = await render(
         <ThemeProvider>
           <InterestsScreen />
         </ThemeProvider>,
       );
 
+      expect(getByText('Optional Personalization')).toBeTruthy();
       expect(getByText('What would you like to remember?')).toBeTruthy();
       expect(getByText('Trips')).toBeTruthy();
-      expect(getByText('Our love story')).toBeTruthy();
-      expect(getByText('Family')).toBeTruthy();
       expect(getByText('Daily life')).toBeTruthy();
-      expect(getByText('Continue to App Lock')).toBeTruthy();
+      expect(getByText('Continue to Journal')).toBeTruthy();
     });
   });
 });

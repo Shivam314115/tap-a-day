@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, Text, View, StyleSheet, ViewStyle } from 'react-native';
+import { Animated, Pressable, Text, View, StyleSheet, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, MoodType } from '@/src/theme';
+import { AnimatedInkCircle, usePressAnimation, useStampAnimation } from '@/src/animation';
 
 export interface CalendarDayCellProps {
   dayNumber: number;
@@ -30,6 +31,13 @@ export function CalendarDayCell({
 }: CalendarDayCellProps) {
   const theme = useTheme();
   const moodToken = mood ? theme.moods[mood] : null;
+  const { animatedStyle: pressStyle, pressHandlers } = usePressAnimation({
+    scaleTo: 0.92,
+    translateY: 0,
+    haptic: 'selection',
+    disabled: isFuture,
+  });
+  const stampStyle = useStampAnimation(isSelected, { fromScale: 0.9, haptic: false });
 
   const accessibilityLabel = `${dateString}, ${
     hasMemory && moodToken ? `${moodToken.label} mood` : 'No memory'
@@ -60,81 +68,92 @@ export function CalendarDayCell({
       : theme.colors.onSurface;
 
   return (
-    <Pressable
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      disabled={isFuture}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.touchContainer,
-        {
-          minWidth: theme.spacing.minTouchTarget,
-          minHeight: theme.spacing.minTouchTarget,
-          opacity: isFuture ? 0.32 : pressed ? 0.7 : 1,
-        },
-        style,
-      ]}
-    >
-      <View
-        style={[
-          styles.cell,
+    <Animated.View style={pressStyle}>
+      <Pressable
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        disabled={isFuture}
+        onPress={onPress}
+        onPressIn={pressHandlers.onPressIn}
+        onPressOut={pressHandlers.onPressOut}
+        style={({ pressed }) => [
+          styles.touchContainer,
           {
-            width: theme.spacing.calendarCellSize,
-            height: theme.spacing.calendarCellSize,
-            borderRadius: theme.radii.full,
-            backgroundColor: cellBackground,
-            borderColor: cellBorderColor,
-            borderWidth: cellBorderWidth,
+            minWidth: theme.spacing.minTouchTarget,
+            minHeight: theme.spacing.minTouchTarget,
+            opacity: isFuture ? 0.32 : pressed ? 0.78 : 1,
           },
+          style,
         ]}
       >
-        <Text
+        <Animated.View
           style={[
-            theme.typography.bodyMedium,
-            styles.dayText,
+            styles.cell,
             {
-              color: dayTextColor,
-              fontFamily:
-                isToday || isSelected ? theme.fonts.uiBold : theme.fonts.uiMedium,
+              width: theme.spacing.calendarCellSize,
+              height: theme.spacing.calendarCellSize,
+              borderRadius: theme.radii.full,
+              backgroundColor: cellBackground,
+              borderColor: isSelected ? 'transparent' : cellBorderColor,
+              borderWidth: isSelected ? 0 : cellBorderWidth,
             },
+            stampStyle,
           ]}
         >
-          {dayNumber}
-        </Text>
-
-        {/* Small mood dot indicator under day number when day has a memory */}
-        {hasMemory && (
-          <View
+          <AnimatedInkCircle
+            size={theme.spacing.calendarCellSize}
+            color={theme.colors.notebook.marginPink}
+            active={isSelected}
+            strokeWidth={2}
+          />
+          <Text
             style={[
-              styles.moodDot,
+              theme.typography.bodyMedium,
+              styles.dayText,
               {
-                backgroundColor: moodToken
-                  ? moodToken.fill
-                  : theme.colors.notebook.marginPink,
-                borderColor: isSelected
-                  ? theme.colors.onPrimary
-                  : theme.colors.inkOutline,
-                borderRadius: theme.radii.full,
+                color: dayTextColor,
+                fontFamily:
+                  isToday || isSelected ? theme.fonts.uiBold : theme.fonts.uiMedium,
               },
             ]}
-          />
-        )}
+          >
+            {dayNumber}
+          </Text>
 
-        {isHighlight && (
-          <Ionicons
-            name="star"
-            size={10}
-            color={
-              isSelected
-                ? theme.colors.notebook.highlight
-                : theme.colors.primary
-            }
-            style={styles.starIcon}
-          />
-        )}
-      </View>
-    </Pressable>
+          {/* Small mood dot indicator under day number when day has a memory */}
+          {hasMemory && (
+            <View
+              style={[
+                styles.moodDot,
+                {
+                  backgroundColor: moodToken
+                    ? moodToken.fill
+                    : theme.colors.notebook.marginPink,
+                  borderColor: isSelected
+                    ? theme.colors.onPrimary
+                    : theme.colors.inkOutline,
+                  borderRadius: theme.radii.full,
+                },
+              ]}
+            />
+          )}
+
+          {isHighlight && (
+            <Ionicons
+              name="star"
+              size={10}
+              color={
+                isSelected
+                  ? theme.colors.notebook.highlight
+                  : theme.colors.primary
+              }
+              style={styles.starIcon}
+            />
+          )}
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

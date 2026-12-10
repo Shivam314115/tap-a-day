@@ -8,3 +8,6 @@ export * from './imagePicker';
 export * from './imageCompressor';
 export * from './localDb';
 export * from './network';
+export * from './deviceCapabilities';
+export * from './ocr';
+export * from './localAi';

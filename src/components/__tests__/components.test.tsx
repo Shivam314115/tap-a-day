@@ -128,6 +128,11 @@ describe('Shared Components (T1.3)', () => {
       <StreakPill currentStreak={0} isWelcomeBack />,
     );
     expect(getWelcome('Welcome back')).toBeTruthy();
+
+    const { getByText: getDaysYear } = await renderWithTheme(
+      <StreakPill daysThisYear={12} />,
+    );
+    expect(getDaysYear('12 days remembered this year')).toBeTruthy();
   });
 
   it('MoodBadge renders with glyph, label, and accessible label (T7.2)', async () => {

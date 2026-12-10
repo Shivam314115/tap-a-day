@@ -140,7 +140,7 @@ export function YearHeatmap({
           <Text
             style={[
               styles.heading,
-              { color: theme.colors.onSurface, fontFamily: theme.fonts.handwrittenNeat },
+              { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
             {title || 'Year at a Glance'}

@@ -20,3 +20,8 @@ export * from './PaperSurface';
 export * from './NotebookInput';
 export * from './PolaroidCard';
 export * from './VideoMemoryCard';
+export * from './PhotoViewerModal';
+export * from './DraggablePolaroid';
+export * from './NotebookChecklist';
+export * from './PaywallGate';
+export * from './DayCanvasView';

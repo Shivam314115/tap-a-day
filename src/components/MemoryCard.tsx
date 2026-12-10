@@ -1,7 +1,8 @@
 import React from 'react';
-import { Pressable, Text, View, StyleSheet, Image, ViewStyle } from 'react-native';
+import { Animated, Pressable, Text, View, StyleSheet, Image, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme, useJournalFont, MoodType } from '@/src/theme';
+import { usePressAnimation } from '@/src/animation';
 import { MoodBadge } from './MoodBadge';
 
 export interface MemoryCardProps {
@@ -28,32 +29,41 @@ export function MemoryCard({
 }: MemoryCardProps) {
   const theme = useTheme();
   const journalFont = useJournalFont();
+  const { animatedStyle, pressHandlers } = usePressAnimation({
+    scaleTo: theme.motion.presets.paperLift.scaleTo,
+    translateY: theme.motion.presets.paperLift.translateY,
+    haptic: 'light',
+    disabled: !onPress,
+  });
 
   return (
-    <Pressable
-      accessible
-      accessibilityRole="button"
-      accessibilityLabel={`Memory on ${date}${title ? `: ${title}` : ''}${
-        placeName ? ` in ${placeName}` : ''
-      }`}
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.card,
-        photoUrl ? theme.shadows.polaroid : theme.shadows.paper,
-        {
-          backgroundColor: photoUrl
-            ? theme.colors.notebook.polaroidFrame
-            : theme.colors.surface,
-          borderColor: theme.colors.outline,
-          borderWidth: 1,
-          borderRadius: theme.radii.sm,
-          padding: photoUrl ? 10 : 0,
-          marginBottom: theme.spacing.lg,
-          opacity: pressed ? 0.88 : 1,
-        },
-        style,
-      ]}
-    >
+    <Animated.View style={animatedStyle}>
+      <Pressable
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={`Memory on ${date}${title ? `: ${title}` : ''}${
+          placeName ? ` in ${placeName}` : ''
+        }`}
+        onPress={onPress}
+        onPressIn={pressHandlers.onPressIn}
+        onPressOut={pressHandlers.onPressOut}
+        style={({ pressed }) => [
+          styles.card,
+          photoUrl ? theme.shadows.polaroid : theme.shadows.paper,
+          {
+            backgroundColor: photoUrl
+              ? theme.colors.notebook.polaroidFrame
+              : theme.colors.surface,
+            borderColor: theme.colors.outline,
+            borderWidth: 1,
+            borderRadius: theme.radii.sm,
+            padding: photoUrl ? 10 : 0,
+            marginBottom: theme.spacing.lg,
+            opacity: pressed ? 0.92 : 1,
+          },
+          style,
+        ]}
+      >
       {photoUrl ? (
         /* Scrapbook Polaroid Print Entry */
         <View style={styles.polaroidContainer}>
@@ -93,7 +103,7 @@ export function MemoryCard({
                   styles.dateTag,
                   {
                     color: theme.colors.onSurfaceMuted,
-                    fontFamily: theme.fonts.handwrittenNeat,
+                    fontFamily: theme.fonts.uiMedium,
                   },
                 ]}
               >
@@ -180,7 +190,7 @@ export function MemoryCard({
                   styles.dateTag,
                   {
                     color: theme.colors.onSurfaceMuted,
-                    fontFamily: theme.fonts.handwrittenNeat,
+                    fontFamily: theme.fonts.uiMedium,
                   },
                 ]}
               >
@@ -244,7 +254,8 @@ export function MemoryCard({
           </View>
         </View>
       )}
-    </Pressable>
+      </Pressable>
+    </Animated.View>
   );
 }
 

@@ -1,4 +1,4 @@
-import { calculateStreak } from '../streak';
+import { calculateStreak, countDaysRememberedInYear } from '../streak';
 
 describe('calculateStreak and Welcome back state (T11.2)', () => {
   const refDate = new Date('2026-11-22T10:00:00Z');
@@ -244,6 +244,32 @@ describe('calculateStreak and Welcome back state (T11.2)', () => {
       expect(result.current).toBe(1);
       expect(result.hasToday).toBe(false);
       expect(result.isWelcomeBack).toBe(false);
+    });
+  });
+
+  describe('countDaysRememberedInYear (Phase 2.4)', () => {
+    it('counts unique days in the target calendar year and ignores other years or duplicates', () => {
+      const res = countDaysRememberedInYear(
+        [
+          '2025-12-31',
+          '2026-01-15',
+          '2026-01-15T10:00:00Z',
+          '2026-05-03',
+          '2026-11-22',
+          'invalid-date',
+        ],
+        refDate,
+      );
+      expect(res).toEqual({
+        count: 3,
+        year: 2026,
+        hasToday: true,
+      });
+    });
+
+    it('returns 0 when no entries exist in the reference year', () => {
+      const res = countDaysRememberedInYear(['2025-12-31'], refDate);
+      expect(res).toEqual({ count: 0, year: 2026, hasToday: false });
     });
   });
 });
