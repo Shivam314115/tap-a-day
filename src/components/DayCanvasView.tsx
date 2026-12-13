@@ -9,7 +9,15 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Ionicons } from '@expo/vector-icons';
-import { NOTEBOOK_LINE_HEIGHT, useJournalFont, useTheme } from '@/src/theme';
+import {
+  NOTEBOOK_LINE_HEIGHT,
+  getJournalFontOption,
+  getPenTipOption,
+  resolveJournalFontFace,
+  useJournalFont,
+  useTheme,
+} from '@/src/theme';
+import { parseRichSpansFromMeta } from '@/src/features/memories/richText';
 import { LocalMemory, LocalMemoryItem } from '@/src/features/memories/localMemoryRepository';
 import { LocalTask } from '@/src/features/tasks/taskRepository';
 import { LocalMediaUpload } from '@/src/features/photos';
@@ -29,7 +37,7 @@ interface ParsedItemMeta {
   height?: number;
   rotationDeg?: number;
   zIndex?: number;
-  strokes?: { d: string; color: string; strokeWidth: number }[];
+  strokes?: { d: string; color: string; strokeWidth: number; strokeOpacity?: number }[];
 }
 
 export interface ResolvedCanvasElement {
@@ -283,22 +291,63 @@ export const DayCanvasView: React.FC<DayCanvasViewProps> = ({
               </View>
             )}
 
-            {mainTextItems.map((item) => (
-              <Text
-                key={item.id}
-                style={[
-                  styles.bodyText,
-                  {
-                    color: journalFont.inkColor,
-                    fontFamily: journalFont.fontFamily,
-                    fontSize: journalFont.fontSize,
-                    lineHeight: NOTEBOOK_LINE_HEIGHT,
-                  },
-                ]}
-              >
-                {item.text_content}
-              </Text>
-            ))}
+            {mainTextItems.map((item) => {
+              const richSpans = item.text_content
+                ? parseRichSpansFromMeta(item.item_meta, item.text_content)
+                : undefined;
+              return (
+                <Text
+                  key={item.id}
+                  style={[
+                    styles.bodyText,
+                    {
+                      color: journalFont.inkColor,
+                      fontFamily: journalFont.fontFamily,
+                      fontSize: journalFont.fontSize,
+                      lineHeight: NOTEBOOK_LINE_HEIGHT,
+                    },
+                  ]}
+                >
+                  {richSpans
+                    ? richSpans.map((span, idx) => {
+                        const spanFontId = span.fontId ?? journalFont.id;
+                        const spanFontOpt = getJournalFontOption(spanFontId);
+                        const spanTip = getPenTipOption(
+                          span.penTipId ?? journalFont.penTipId,
+                        );
+                        const spanColor = span.inkColorId
+                          ? theme.colors.notebook.inkColors[span.inkColorId]
+                          : journalFont.inkColor;
+                        const face = resolveJournalFontFace(
+                          spanFontId,
+                          span.bold,
+                          span.italic,
+                        );
+                        return (
+                          <Text
+                            key={`${item.id}-rs-${idx}`}
+                            style={{
+                              color: spanColor,
+                              fontFamily: face.fontFamily,
+                              fontWeight: face.fontWeight,
+                              fontStyle: face.fontStyle,
+                              fontSize: spanFontOpt.fontSize + spanTip.fontSizeDelta,
+                              lineHeight: NOTEBOOK_LINE_HEIGHT,
+                              letterSpacing: spanTip.letterSpacing,
+                              backgroundColor:
+                                span.highlight || spanTip.highlightBand
+                                  ? theme.colors.notebook.highlight
+                                  : undefined,
+                            }}
+                          >
+                            {span.text}
+                          </Text>
+                        );
+                      })
+                    : item.text_content}
+                </Text>
+              );
+            })}
 
             {tasks.length > 0 && (
               <NotebookChecklist
@@ -376,6 +425,7 @@ export const DayCanvasView: React.FC<DayCanvasViewProps> = ({
                               d={st.d}
                               stroke={st.color}
                               strokeWidth={st.strokeWidth}
+                              strokeOpacity={st.strokeOpacity ?? 1}
                               fill="none"
                               strokeLinecap="round"
                               strokeLinejoin="round"

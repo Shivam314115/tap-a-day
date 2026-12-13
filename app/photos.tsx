@@ -23,6 +23,7 @@ import { photoUploadQueue } from '@/src/features/photos/photoUploadQueue';
 import { photoUploadRepository } from '@/src/features/photos/photoUploadRepository';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
+import { generateAutoPhotoCaption } from '@/src/features/ocr/imageContextGenerator';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { canAddPhoto } from '@/src/config/plans';
 import { crypto } from '@/src/platform/crypto';
@@ -146,11 +147,20 @@ export default function PhotosScreen() {
         }
       }
 
+      const finalCaption =
+        caption.trim() ||
+        generateAutoPhotoCaption({
+          title: memory.title,
+          mood: memory.mood,
+          placeName: memory.place_name,
+          date: selectedDate,
+        });
+
       const result = await photoUploadQueue.queuePhoto({
         ownerId,
         memoryId: memory.id,
         uri: pickedImage.uri,
-        caption: caption.trim() || null,
+        caption: finalCaption,
         plan: 'free',
         origin,
         assetId: pickedImage.assetId ?? null,

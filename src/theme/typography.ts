@@ -6,6 +6,14 @@ export const fonts = {
   handwritten: 'IndieFlower_400Regular',
   handwrittenNeat: 'ShadowsIntoLight_400Regular',
   handwrittenCursive: 'DawningofaNewDay_400Regular',
+  editorial: 'Lora_400Regular',
+  editorialBold: 'Lora_700Bold',
+  editorialItalic: 'Lora_400Regular_Italic',
+  editorialBoldItalic: 'Lora_700Bold_Italic',
+  clean: 'Inter_400Regular',
+  cleanBold: 'Inter_700Bold',
+  cleanItalic: 'Inter_400Regular_Italic',
+  typewriter: 'monospace',
 } as const;
 
 export const NOTEBOOK_LINE_HEIGHT = 28;

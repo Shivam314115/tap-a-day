@@ -66,6 +66,7 @@ export interface DrawingStroke {
   d: string;
   color: string;
   strokeWidth: number;
+  strokeOpacity?: number;
   points?: { x: number; y: number }[];
 }
 

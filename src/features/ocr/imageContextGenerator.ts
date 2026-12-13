@@ -132,3 +132,51 @@ export async function generateImageContext(
 
   return sentences.length > 0 ? sentences.join(' ') : null;
 }
+
+/**
+ * Automatically generates a concise, warm photo caption when posting an image
+ * without a manual caption. Uses same-day title, mood, place, OCR text, or time of day.
+ */
+export function generateAutoPhotoCaption(input: {
+  title?: string | null;
+  mood?: string | null;
+  placeName?: string | null;
+  ocrText?: string | null;
+  noteText?: string | null;
+  date?: string | null;
+  hourOfDay?: number;
+}): string {
+  const cleanOcr = input.ocrText?.trim();
+  if (cleanOcr) {
+    const firstLine = cleanOcr.split(/\r?\n/)[0].trim().slice(0, 48);
+    if (firstLine.length >= 4) {
+      return `Captured: "${firstLine}"`;
+    }
+  }
+
+  const hour = input.hourOfDay ?? new Date().getHours();
+  const timeLabel =
+    hour < 11
+      ? 'Morning moment'
+      : hour < 16
+        ? 'Afternoon snapshot'
+        : hour < 20
+          ? 'Golden hour'
+          : 'Late-night frame';
+
+  const parts: string[] = [timeLabel];
+  if (input.title?.trim()) {
+    parts.push(input.title.trim().slice(0, 36));
+  } else if (input.placeName?.trim()) {
+    parts.push(`at ${input.placeName.trim().slice(0, 30)}`);
+  } else if (input.noteText?.trim()) {
+    const firstSentence = input.noteText.trim().split(/[.!?\n]/)[0].trim().slice(0, 36);
+    if (firstSentence.length >= 4) {
+      parts.push(firstSentence);
+    }
+  } else if (input.mood?.trim()) {
+    parts.push(`feeling ${input.mood.trim()}`);
+  }
+
+  return parts.join(' · ');
+}

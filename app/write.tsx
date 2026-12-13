@@ -21,7 +21,22 @@ import {
   useJournalFont,
   MoodType,
   NOTEBOOK_LINE_HEIGHT,
+  resolveJournalFontFace,
+  getJournalFontOption,
+  getPenTipOption,
+  JournalFontId,
+  PenTipId,
+  InkColorId,
 } from '@/src/theme';
+import {
+  RichTextSpan,
+  RichTextStyle,
+  applyStyleToSelectionOrWord,
+  applyTextDiff,
+  autoFormatRichSpans,
+  mergeRichSpansIntoMeta,
+  parseRichSpansFromMeta,
+} from '@/src/features/memories/richText';
 import {
   NotebookBackground,
   PaperNote,
@@ -31,7 +46,7 @@ import {
   DraggableInkNote,
   NotebookChecklist,
 } from '@/src/components';
-import { AnimatedNotebookEntrance, AnimatedSaveStamp, useReducedMotion } from '@/src/animation';
+import { AnimatedNotebookEntrance, AnimatedSaveStamp } from '@/src/animation';
 import { haptics } from '@/src/platform/haptics';
 import { draftRepository } from '@/src/features/drafts/draftRepository';
 import {
@@ -60,7 +75,16 @@ import {
   eraseStrokesNearPoint,
   pointsToSvgPath,
 } from '@/src/features/capture';
-import { runJournalAiAction, JournalAiAction } from '@/src/features/aiActions/journalAiActions';
+import {
+  generateLiveWritingSuggestion,
+  runJournalAiAction,
+  JournalAiAction,
+} from '@/src/features/aiActions/journalAiActions';
+import { generateAutoPhotoCaption } from '@/src/features/ocr/imageContextGenerator';
+import {
+  generateUniqueScrapbookLayout,
+  ScrapbookSpreadPlan,
+} from '@/src/features/memories/scrapbookTemplates';
 import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
 import { localAiManager } from '@/src/platform/localAi';
 import { isFeatureEnabled } from '@/src/config/features';
@@ -146,11 +170,16 @@ export default function WriteScreen({
   const [redoStrokes, setRedoStrokes] = useState<DrawingStroke[]>([]);
   const [activeStrokePoints, setActiveStrokePoints] = useState<{ x: number; y: number }[]>([]);
   const activePointsRef = useRef<{ x: number; y: number }[]>([]);
-  const reducedMotion = useReducedMotion();
   const [textContent, setTextContent] = useState('');
+  const [richSpans, setRichSpans] = useState<RichTextSpan[]>([]);
+  const [activeBold, setActiveBold] = useState(false);
+  const [activeItalic, setActiveItalic] = useState(false);
+  const [autoFormatEnabled, setAutoFormatEnabled] = useState(true);
   const [selectedMood, setSelectedMood] = useState<MoodType | null>(null);
   const [isHighlight, setIsHighlight] = useState(false);
   const [promptBanner, setPromptBanner] = useState<string | null>(initialPrompt);
+  const [scrapbookSpread, setScrapbookSpread] = useState<ScrapbookSpreadPlan | null>(null);
+  const [isSparkDismissed, setIsSparkDismissed] = useState(false);
   const [draftStatus, setDraftStatus] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isPenTrayOpen, setIsPenTrayOpen] = useState(true);
@@ -396,6 +425,13 @@ export default function WriteScreen({
           );
           if (textItem?.text_content) {
             setTextContent(textItem.text_content);
+            const restoredSpans = parseRichSpansFromMeta(
+              textItem.item_meta,
+              textItem.text_content,
+            );
+            if (restoredSpans) {
+              setRichSpans(restoredSpans);
+            }
           }
         }
       } finally {
@@ -781,6 +817,7 @@ export default function WriteScreen({
           latitude: null,
           longitude: null,
           place_name: null,
+          item_meta: mergeRichSpansIntoMeta(existingTextItem?.item_meta, richSpans),
           order_index: 0,
           sync_status: 'pending_insert',
           created_at: existingTextItem?.created_at || now,
@@ -860,10 +897,18 @@ export default function WriteScreen({
 
       const mem = await ensureWritableMemory();
 
+      const autoCaption = generateAutoPhotoCaption({
+        title: title.trim() || mem.title,
+        mood: selectedMood || mem.mood,
+        noteText: textContent,
+        date: selectedDate,
+      });
+
       const queued = await photoUploadQueue.queuePhoto({
         ownerId: user?.id || 'local_user',
         memoryId: mem.id,
         uri: picked.uri,
+        caption: autoCaption,
         origin: 'gallery',
         assetId: picked.assetId ?? null,
         fileSize: picked.fileSize,
@@ -876,7 +921,13 @@ export default function WriteScreen({
         await localMemoryRepository.updateItemCanvasPosition(queued.itemId, nextX, nextY);
         setCanvasPhotos((prev) => [
           ...prev,
-          { id: queued.itemId!, uri: queued.localUri || picked.uri, x: nextX, y: nextY },
+          {
+            id: queued.itemId!,
+            uri: queued.localUri || picked.uri,
+            caption: autoCaption,
+            x: nextX,
+            y: nextY,
+          },
         ]);
       }
     } catch {
@@ -954,10 +1005,181 @@ export default function WriteScreen({
     setIsPlacingNote(true);
   };
 
+  const currentActiveStyle: RichTextStyle = useMemo(
+    () => ({
+      fontId: journalFont.id,
+      inkColorId: journalFont.inkColorId,
+      penTipId: journalFont.penTipId,
+      bold: activeBold,
+      italic: activeItalic,
+      highlight: journalFont.penTip.highlightBand,
+    }),
+    [
+      journalFont.id,
+      journalFont.inkColorId,
+      journalFont.penTipId,
+      journalFont.penTip.highlightBand,
+      activeBold,
+      activeItalic,
+    ],
+  );
+
+  const hasMixedRichStyles = useMemo(() => {
+    if (richSpans.length > 1) return true;
+    const only = richSpans[0];
+    if (!only) return false;
+    return Boolean(
+      only.bold ||
+        only.italic ||
+        only.highlight ||
+        (only.fontId && only.fontId !== journalFont.id) ||
+        (only.inkColorId && only.inkColorId !== journalFont.inkColorId) ||
+        (only.penTipId && only.penTipId !== journalFont.penTipId),
+    );
+  }, [richSpans, journalFont.id, journalFont.inkColorId, journalFont.penTipId]);
+
+  const handleBodyTextChange = (nextText: string) => {
+    const baseStyle: RichTextStyle = {
+      fontId: journalFont.id,
+      inkColorId: journalFont.inkColorId,
+      penTipId: journalFont.penTipId,
+      bold: activeBold,
+      italic: activeItalic,
+      highlight: journalFont.penTip.highlightBand,
+    };
+    let updated = applyTextDiff(richSpans, textContent, nextText, baseStyle);
+    const lastChar = nextText.slice(-1);
+    if (
+      autoFormatEnabled &&
+      nextText.length > textContent.length &&
+      /[\s.!?"”\n]/.test(lastChar)
+    ) {
+      updated = autoFormatRichSpans(updated, nextText, baseStyle);
+    }
+    setRichSpans(updated);
+    setTextContent(nextText);
+  };
+
+  const applyStylePatchToSelection = (patch: Partial<RichTextStyle>) => {
+    if (!textContent) return;
+    const { spans } = applyStyleToSelectionOrWord(
+      richSpans,
+      textContent,
+      selection.start,
+      selection.end,
+      patch,
+      currentActiveStyle,
+    );
+    setRichSpans(spans);
+  };
+
+  const handleSelectFont = (fontId: JournalFontId) => {
+    void journalFont.setJournalFont(fontId);
+    applyStylePatchToSelection({ fontId });
+  };
+
+  const handleSelectPenTip = (penTipId: PenTipId) => {
+    void journalFont.setPenTip(penTipId);
+    const tip = getPenTipOption(penTipId);
+    applyStylePatchToSelection({ penTipId, highlight: tip.highlightBand });
+  };
+
+  const handleSelectInkColor = (inkColorId: InkColorId) => {
+    void journalFont.setInkColor(inkColorId);
+    applyStylePatchToSelection({ inkColorId });
+  };
+
+  const handleToggleBold = () => {
+    const next = !activeBold;
+    setActiveBold(next);
+    applyStylePatchToSelection({ bold: next });
+  };
+
+  const handleToggleItalic = () => {
+    const next = !activeItalic;
+    setActiveItalic(next);
+    applyStylePatchToSelection({ italic: next });
+  };
+
+  const handleToggleAutoFormat = () => {
+    const next = !autoFormatEnabled;
+    setAutoFormatEnabled(next);
+    if (next && textContent) {
+      setRichSpans(autoFormatRichSpans(richSpans, textContent, currentActiveStyle));
+    }
+  };
+
+  const liveSpark = useMemo(() => {
+    if (isSparkDismissed || isLocked) return null;
+    return generateLiveWritingSuggestion({
+      text: textContent,
+      title,
+      mood: selectedMood,
+      photoCaptions: canvasPhotos.map((p) => p.caption ?? '').filter(Boolean),
+    });
+  }, [isSparkDismissed, isLocked, textContent, title, selectedMood, canvasPhotos]);
+
+  const handleGenerateScrapbookSpread = () => {
+    if (isLocked) return;
+    haptics.selection();
+    const plan = generateUniqueScrapbookLayout({
+      date: selectedDate,
+      title,
+      noteText: textContent,
+      mood: selectedMood,
+      photos: canvasPhotos.map((p) => ({ id: p.id, caption: p.caption })),
+      previousTemplateId: scrapbookSpread?.templateId ?? null,
+      minStartY: minimumCanvasItemY,
+    });
+    setScrapbookSpread(plan);
+
+    if (plan.photoPlacements.length > 0) {
+      const byId = new Map(plan.photoPlacements.map((p) => [p.id, p]));
+      setCanvasPhotos((prev) =>
+        prev.map((photo) => {
+          const placed = byId.get(photo.id);
+          if (!placed) return photo;
+          void localMemoryRepository.updateItemCanvasPosition(photo.id, placed.x, placed.y);
+          return {
+            ...photo,
+            x: placed.x,
+            y: placed.y,
+            caption: photo.caption || placed.autoCaption,
+          };
+        }),
+      );
+    }
+
+    if (plan.notePlacements.length > 0) {
+      const firstNote = plan.notePlacements[0];
+      setFloatingNotes((prev) => [
+        ...prev,
+        {
+          id: crypto.generateUUID(),
+          text: firstNote.text,
+          x: firstNote.x,
+          y: firstNote.y,
+        },
+      ]);
+    }
+  };
+
   const handlePlaceFloatingNote = (x: number, y: number) => {
     setFloatingNotes((prev) => [
       ...prev,
-      { id: crypto.generateUUID(), text: '', x: x - 88, y: y - 32 },
+      { id: crypto.generateUUID(), text: '', x: Math.max(46, x - 88), y: Math.max(40, y - 32) },
+    ]);
+    setIsPlacingNote(false);
+  };
+
+  const dropFloatingNoteNow = () => {
+    if (isLocked) return;
+    haptics.selection();
+    const x = Math.max(56, Math.round(canvasViewport.scrollX / Math.max(0.5, zoomScale)) + 64);
+    const y = Math.max(120, Math.round(canvasViewport.scrollY / Math.max(0.5, zoomScale)) + 140);
+    setFloatingNotes((prev) => [
+      ...prev,
+      { id: crypto.generateUUID(), text: '', x, y },
     ]);
     setIsPlacingNote(false);
   };
@@ -1020,8 +1242,8 @@ export default function WriteScreen({
     }
   };
 
-  const drawingPenWidth =
-    journalFont.penTip.id === 'marker' ? 6 : journalFont.penTip.id === 'gel' ? 3.5 : 2;
+  const drawingPenWidth = journalFont.penTip.strokeWidth;
+  const drawingPenOpacity = journalFont.penTip.strokeOpacity;
 
   const handleStrokeGrant = (x: number, y: number) => {
     if (drawingTool === 'eraser') {
@@ -1049,7 +1271,13 @@ export default function WriteScreen({
       const pts = [...activePointsRef.current];
       setDrawingStrokes((prev) => [
         ...prev,
-        { d, color: journalFont.inkColor, strokeWidth: drawingPenWidth, points: pts },
+        {
+          d,
+          color: journalFont.inkColor,
+          strokeWidth: drawingPenWidth,
+          strokeOpacity: drawingPenOpacity,
+          points: pts,
+        },
       ]);
       setRedoStrokes([]);
       activePointsRef.current = [];
@@ -1065,14 +1293,15 @@ export default function WriteScreen({
     const mem = await ensureWritableMemory();
     const itemId = crypto.generateUUID();
     const now = new Date().toISOString();
-    const width = 320;
-    const height = 240;
-    const posX = 46;
-    const posY = Math.max(320, minimumCanvasItemY);
-    const strokesPayload = drawingStrokes.map(({ d, color, strokeWidth }) => ({
+    const width = SHEET_BASE_WIDTH;
+    const height = sheetHeight;
+    const posX = 0;
+    const posY = 0;
+    const strokesPayload = drawingStrokes.map(({ d, color, strokeWidth, strokeOpacity }) => ({
       d,
       color,
       strokeWidth,
+      strokeOpacity,
     }));
     await localMemoryRepository.saveItem({
       id: itemId,
@@ -1349,6 +1578,89 @@ export default function WriteScreen({
           {!isLocked && (
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel="Scribble directly on page"
+              onPress={() => {
+                setDrawingStrokes([]);
+                setRedoStrokes([]);
+                setDrawingTool('pen');
+                setIsDrawingOpen((v) => !v);
+              }}
+              style={[
+                styles.ribbonPill,
+                {
+                  backgroundColor: isDrawingOpen
+                    ? theme.colors.primary
+                    : theme.colors.background,
+                  borderColor: theme.colors.outline,
+                },
+              ]}
+            >
+              <Ionicons
+                name="brush-outline"
+                size={16}
+                color={isDrawingOpen ? theme.colors.onPrimary : theme.colors.onSurface}
+              />
+              <Text
+                style={[
+                  styles.ribbonPillText,
+                  {
+                    color: isDrawingOpen ? theme.colors.onPrimary : theme.colors.onSurface,
+                    fontFamily: theme.fonts.uiMedium,
+                  },
+                ]}
+              >
+                Scribble
+              </Text>
+            </Pressable>
+          )}
+
+          {!isLocked && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Write anywhere on page"
+              onPress={dropFloatingNoteNow}
+              style={[
+                styles.ribbonPill,
+                { backgroundColor: theme.colors.background, borderColor: theme.colors.outline },
+              ]}
+            >
+              <Ionicons name="create-outline" size={16} color={theme.colors.onSurface} />
+              <Text
+                style={[
+                  styles.ribbonPillText,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
+                ]}
+              >
+                Write Anywhere
+              </Text>
+            </Pressable>
+          )}
+
+          {!isLocked && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Generate unique AI scrapbook layout"
+              onPress={handleGenerateScrapbookSpread}
+              style={[
+                styles.ribbonPill,
+                {
+                  backgroundColor: scrapbookSpread
+                    ? theme.colors.notebook.highlight
+                    : theme.colors.background,
+                  borderColor: theme.colors.notebook.violet,
+                },
+              ]}
+            >
+              <Ionicons name="color-wand-outline" size={16} color={theme.colors.notebook.violet} />
+              <Text style={[styles.ribbonPillText, { color: theme.colors.notebook.violet, fontFamily: theme.fonts.uiMedium }]}>
+                AI Scrapbook
+              </Text>
+            </Pressable>
+          )}
+
+          {!isLocked && (
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel="Open local AI writing tools"
               onPress={() => {
                 setAiResultText('');
@@ -1466,12 +1778,137 @@ export default function WriteScreen({
           </View>
         )}
 
+        {liveSpark && (
+          <View
+            style={{
+              marginHorizontal: 14,
+              marginTop: 6,
+              marginBottom: 4,
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderWidth: 1,
+              borderColor: theme.colors.outline,
+              borderRadius: theme.radii.sm,
+              backgroundColor: theme.colors.surface,
+              gap: 6,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Ionicons name="sparkles" size={14} color={theme.colors.notebook.violet} />
+                <Text
+                  numberOfLines={2}
+                  style={{
+                    flex: 1,
+                    color: theme.colors.onSurface,
+                    fontFamily: theme.fonts.uiMedium,
+                    fontSize: 12,
+                  }}
+                >
+                  {liveSpark.prompt}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss AI suggestion"
+                onPress={() => setIsSparkDismissed(true)}
+                hitSlop={8}
+              >
+                <Ionicons name="close" size={14} color={theme.colors.onSurfaceMuted} />
+              </Pressable>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Insert AI continuation draft"
+                onPress={() => {
+                  const sep =
+                    textContent.length > 0 && !/\s$/.test(textContent) ? ' ' : '';
+                  handleBodyTextChange(`${textContent}${sep}${liveSpark.continuation}`);
+                }}
+                style={{
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: theme.radii.full,
+                  borderWidth: 1,
+                  borderColor: theme.colors.notebook.violet,
+                  backgroundColor: theme.colors.background,
+                }}
+              >
+                <Text style={{ color: theme.colors.notebook.violet, fontFamily: theme.fonts.uiSemiBold, fontSize: 11 }}>
+                  + Continue writing
+                </Text>
+              </Pressable>
+              {liveSpark.suggestedTags.length > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Add suggested tags"
+                  onPress={() => {
+                    const existing = tagsText
+                      .split(',')
+                      .map((t) => t.trim().toLowerCase())
+                      .filter(Boolean);
+                    const merged = Array.from(
+                      new Set([...existing, ...liveSpark.suggestedTags]),
+                    );
+                    setTagsText(merged.join(', '));
+                  }}
+                  style={{
+                    paddingHorizontal: 10,
+                    paddingVertical: 4,
+                    borderRadius: theme.radii.full,
+                    borderWidth: 1,
+                    borderColor: theme.colors.outline,
+                    backgroundColor: theme.colors.background,
+                  }}
+                >
+                  <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 11 }}>
+                    + Tags: {liveSpark.suggestedTags.join(', ')}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          </View>
+        )}
+
+        {scrapbookSpread && (
+          <View
+            style={{
+              marginHorizontal: 14,
+              marginTop: 4,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: theme.radii.sm,
+              borderWidth: 1,
+              borderColor: theme.colors.notebook.violet,
+              backgroundColor: theme.colors.surfaceVariant,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold, fontSize: 12 }}>
+              {scrapbookSpread.templateName} · {scrapbookSpread.editionLabel}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Shuffle another scrapbook template"
+              onPress={handleGenerateScrapbookSpread}
+              hitSlop={8}
+            >
+              <Text style={{ color: theme.colors.notebook.violet, fontFamily: theme.fonts.uiBold, fontSize: 12 }}>
+                New Style
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
         {/* Huge OneNote-Style 2D Scrollable & Pinch-Zoomable Physical Sheet */}
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollOuterContent}
           keyboardShouldPersistTaps="handled"
-          scrollEnabled={!isDraggingCanvasItem && !isPinching}
+          scrollEnabled={!isDraggingCanvasItem && !isPinching && !isDrawingOpen}
           nestedScrollEnabled
           showsVerticalScrollIndicator
           scrollEventThrottle={32}
@@ -1494,7 +1931,7 @@ export default function WriteScreen({
             horizontal
             nestedScrollEnabled
             keyboardShouldPersistTaps="handled"
-            scrollEnabled={!isDraggingCanvasItem && !isPinching}
+            scrollEnabled={!isDraggingCanvasItem && !isPinching && !isDrawingOpen}
             showsHorizontalScrollIndicator
             scrollEventThrottle={32}
             onScroll={(e) => {
@@ -1600,7 +2037,6 @@ export default function WriteScreen({
                         {
                           color: journalFont.inkColor,
                           fontFamily: journalFont.fontFamily,
-                          paddingTop: journalFont.baselineOffset,
                           borderBottomColor: theme.colors.notebook.notebookBlue,
                         },
                       ]}
@@ -1632,7 +2068,7 @@ export default function WriteScreen({
                       editable={!isLocked}
                     />
 
-                    {/* Body Editor baseline-aligned cleanly ON 28dp lines (cursive & print) */}
+                    {/* Body Editor baseline-aligned cleanly ON 28dp lines with per-word rich styling */}
                     <TextInput
                       ref={bodyInputRef}
                       style={[
@@ -1644,18 +2080,77 @@ export default function WriteScreen({
                           lineHeight: NOTEBOOK_LINE_HEIGHT,
                           paddingTop: journalFont.baselineOffset,
                           letterSpacing: journalFont.penTip.letterSpacing,
+                          opacity: journalFont.penTip.inkOpacity,
+                          textShadowColor:
+                            journalFont.penTip.textShadowRadius > 0
+                              ? journalFont.inkColor
+                              : undefined,
+                          textShadowRadius: journalFont.penTip.textShadowRadius,
+                          textShadowOffset:
+                            journalFont.penTip.textShadowRadius > 0
+                              ? { width: 0.4, height: 0.4 }
+                              : undefined,
                         },
                       ]}
                       placeholder="What happened today? Pinch anywhere to zoom, scroll freely, or drag photos, videos & voice memos onto the sheet..."
                       placeholderTextColor={theme.colors.onSurfaceMuted}
-                      value={textContent}
-                      onChangeText={setTextContent}
+                      value={hasMixedRichStyles ? undefined : textContent}
+                      onChangeText={handleBodyTextChange}
                       onSelectionChange={(e) => setSelection(e.nativeEvent.selection)}
                       multiline
                       scrollEnabled={false}
                       textAlignVertical="top"
                       editable={!isLocked}
-                    />
+                    >
+                      {hasMixedRichStyles
+                        ? richSpans.map((span, idx) => {
+                            const spanFontId = span.fontId ?? journalFont.id;
+                            const spanFontOpt = getJournalFontOption(spanFontId);
+                            const spanTip = getPenTipOption(
+                              span.penTipId ?? journalFont.penTipId,
+                            );
+                            const spanColor = span.inkColorId
+                              ? theme.colors.notebook.inkColors[span.inkColorId]
+                              : journalFont.inkColor;
+                            const face = resolveJournalFontFace(
+                              spanFontId,
+                              span.bold,
+                              span.italic,
+                            );
+                            const shadowR = face.emulateBold
+                              ? Math.max(1.2, spanTip.textShadowRadius)
+                              : spanTip.textShadowRadius;
+                            return (
+                              <Text
+                                key={`span-${idx}`}
+                                style={{
+                                  color: spanColor,
+                                  fontFamily: face.fontFamily,
+                                  fontWeight: face.fontWeight,
+                                  fontStyle: face.fontStyle,
+                                  fontSize:
+                                    spanFontOpt.fontSize + spanTip.fontSizeDelta,
+                                  lineHeight: NOTEBOOK_LINE_HEIGHT,
+                                  letterSpacing: spanTip.letterSpacing,
+                                  backgroundColor:
+                                    span.highlight || spanTip.highlightBand
+                                      ? theme.colors.notebook.highlight
+                                      : undefined,
+                                  textShadowColor:
+                                    shadowR > 0 ? spanColor : undefined,
+                                  textShadowRadius: shadowR,
+                                  textShadowOffset:
+                                    shadowR > 0
+                                      ? { width: 0.5, height: 0.4 }
+                                      : undefined,
+                                }}
+                              >
+                                {span.text}
+                              </Text>
+                            );
+                          })
+                        : null}
+                    </TextInput>
 
                     {/* Physical Notebook To-Do Checklist & Habits */}
                     {(showChecklist || tasks.length > 0) && (
@@ -1828,6 +2323,7 @@ export default function WriteScreen({
                             d={s.d}
                             stroke={s.color}
                             strokeWidth={s.strokeWidth}
+                            strokeOpacity={s.strokeOpacity ?? 1}
                             fill="none"
                             strokeLinecap="round"
                             strokeLinejoin="round"
@@ -1836,6 +2332,62 @@ export default function WriteScreen({
                       </Svg>
                     </View>
                   ))}
+
+                  {/* In-Place Direct Scribble Overlay directly on the ruled paper */}
+                  {isDrawingOpen && (
+                    <View
+                      testID="in-place-scribble-overlay"
+                      onStartShouldSetResponder={() => true}
+                      onMoveShouldSetResponder={() => true}
+                      onResponderGrant={(e) =>
+                        handleStrokeGrant(
+                          e.nativeEvent.locationX,
+                          e.nativeEvent.locationY,
+                        )
+                      }
+                      onResponderMove={(e) =>
+                        handleStrokeMove(
+                          e.nativeEvent.locationX,
+                          e.nativeEvent.locationY,
+                        )
+                      }
+                      onResponderRelease={handleStrokeRelease}
+                      style={{
+                        position: 'absolute',
+                        left: 0,
+                        top: 0,
+                        width: SHEET_BASE_WIDTH,
+                        height: sheetHeight,
+                        zIndex: 50,
+                      }}
+                    >
+                      <Svg width={SHEET_BASE_WIDTH} height={sheetHeight}>
+                        {drawingStrokes.map((s, idx) => (
+                          <Path
+                            key={`live-sketch-${idx}`}
+                            d={s.d}
+                            stroke={s.color}
+                            strokeWidth={s.strokeWidth}
+                            strokeOpacity={s.strokeOpacity ?? 1}
+                            fill="none"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        ))}
+                        {activeStrokePoints.length > 0 && (
+                          <Path
+                            d={pointsToSvgPath(activeStrokePoints)}
+                            stroke={journalFont.inkColor}
+                            strokeWidth={drawingPenWidth}
+                            strokeOpacity={drawingPenOpacity}
+                            fill="none"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        )}
+                      </Svg>
+                    </View>
+                  )}
                 </View>
               </NotebookBackground>
             </View>
@@ -1896,8 +2448,56 @@ export default function WriteScreen({
                       },
                     ]}
                   >
-                    {/* Pen Tips */}
-                    <View style={styles.penTipsRow}>
+                    {/* Font Picker (Cool Journal Fonts — per-word or active cursor) */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.penTipsRow}
+                    >
+                      {journalFont.options.map((fontOpt) => {
+                        const isSelected = journalFont.id === fontOpt.id;
+                        return (
+                          <Pressable
+                            key={fontOpt.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Select ${fontOpt.label} font`}
+                            accessibilityState={{ selected: isSelected }}
+                            onPress={() => handleSelectFont(fontOpt.id)}
+                            style={[
+                              styles.penTipPill,
+                              {
+                                backgroundColor: isSelected
+                                  ? theme.colors.primary
+                                  : theme.colors.surface,
+                                borderColor: isSelected
+                                  ? theme.colors.inkOutline
+                                  : theme.colors.outline,
+                                borderRadius: theme.radii.full,
+                              },
+                            ]}
+                          >
+                            <Text
+                              style={{
+                                color: isSelected
+                                  ? theme.colors.onPrimary
+                                  : theme.colors.onSurface,
+                                fontFamily: fontOpt.fontFamily,
+                                fontSize: 13,
+                              }}
+                            >
+                              {fontOpt.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+
+                    {/* Pen Tips + Per-Word Bold / Italic / Auto B/I */}
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={styles.penTipsRow}
+                    >
                       {journalFont.penTipOptions.map((tip) => {
                         const isSelected = journalFont.penTipId === tip.id;
                         return (
@@ -1906,7 +2506,7 @@ export default function WriteScreen({
                             accessibilityRole="button"
                             accessibilityLabel={`Select ${tip.label} pen`}
                             accessibilityState={{ selected: isSelected }}
-                            onPress={() => void journalFont.setPenTip(tip.id)}
+                            onPress={() => handleSelectPenTip(tip.id)}
                             style={[
                               styles.penTipPill,
                               {
@@ -1936,7 +2536,107 @@ export default function WriteScreen({
                           </Pressable>
                         );
                       })}
-                    </View>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Toggle bold on word or selection"
+                        accessibilityState={{ selected: activeBold }}
+                        onPress={handleToggleBold}
+                        style={[
+                          styles.penTipPill,
+                          {
+                            backgroundColor: activeBold
+                              ? theme.colors.primary
+                              : theme.colors.surface,
+                            borderColor: activeBold
+                              ? theme.colors.inkOutline
+                              : theme.colors.outline,
+                            borderRadius: theme.radii.full,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.penTipText,
+                            {
+                              color: activeBold
+                                ? theme.colors.onPrimary
+                                : theme.colors.onSurface,
+                              fontFamily: theme.fonts.uiBold,
+                            },
+                          ]}
+                        >
+                          B
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Toggle italic on word or selection"
+                        accessibilityState={{ selected: activeItalic }}
+                        onPress={handleToggleItalic}
+                        style={[
+                          styles.penTipPill,
+                          {
+                            backgroundColor: activeItalic
+                              ? theme.colors.primary
+                              : theme.colors.surface,
+                            borderColor: activeItalic
+                              ? theme.colors.inkOutline
+                              : theme.colors.outline,
+                            borderRadius: theme.radii.full,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.penTipText,
+                            {
+                              color: activeItalic
+                                ? theme.colors.onPrimary
+                                : theme.colors.onSurface,
+                              fontFamily: theme.fonts.uiMedium,
+                              fontStyle: 'italic',
+                            },
+                          ]}
+                        >
+                          I
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Toggle automatic bold and italic"
+                        accessibilityState={{ selected: autoFormatEnabled }}
+                        onPress={handleToggleAutoFormat}
+                        style={[
+                          styles.penTipPill,
+                          {
+                            backgroundColor: autoFormatEnabled
+                              ? theme.colors.notebook.highlight
+                              : theme.colors.surface,
+                            borderColor: autoFormatEnabled
+                              ? theme.colors.inkOutline
+                              : theme.colors.outline,
+                            borderRadius: theme.radii.full,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.penTipText,
+                            {
+                              color: autoFormatEnabled
+                                ? theme.colors.notebook.highlightInk
+                                : theme.colors.onSurfaceMuted,
+                              fontFamily: theme.fonts.uiMedium,
+                            },
+                          ]}
+                        >
+                          Auto B/I
+                        </Text>
+                      </Pressable>
+                    </ScrollView>
 
                     {/* Ink Color Swatches */}
                     <View style={styles.inkColorsRow}>
@@ -1950,7 +2650,7 @@ export default function WriteScreen({
                             accessibilityRole="button"
                             accessibilityLabel={`Select ink color ${colorOpt.label}`}
                             accessibilityState={{ selected: isSelected }}
-                            onPress={() => void journalFont.setInkColor(colorOpt.id)}
+                            onPress={() => handleSelectInkColor(colorOpt.id)}
                             style={[
                               styles.inkSwatchOuter,
                               {
@@ -2483,161 +3183,158 @@ export default function WriteScreen({
         </View>
       </Modal>
 
-      {/* Freehand Vector Drawing Modal (Phase 4.6) */}
-      <Modal
-        visible={isDrawingOpen}
-        transparent
-        animationType={reducedMotion ? 'none' : 'fade'}
-        onRequestClose={() => setIsDrawingOpen(false)}
-      >
-        <View style={[styles.aiModalBackdrop, { backgroundColor: theme.colors.backdrop }]}>
-          <View
+      {/* In-place Scribble floating bar when active */}
+      {isDrawingOpen && (
+        <View
+          style={{
+            position: 'absolute',
+            top: 108,
+            left: 14,
+            right: 14,
+            zIndex: 60,
+            flexDirection: 'row',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 8,
+            padding: 10,
+            borderWidth: 1,
+            borderColor: theme.colors.outline,
+            borderRadius: theme.radii.md,
+            backgroundColor: theme.colors.surface,
+            ...theme.shadows.paper,
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Select Pen tool"
+            onPress={() => setDrawingTool('pen')}
             style={[
-              styles.aiModalCard,
-              theme.shadows.sheet,
+              styles.penTipPill,
               {
-                backgroundColor: theme.colors.surface,
+                backgroundColor:
+                  drawingTool === 'pen' ? theme.colors.primary : theme.colors.background,
                 borderColor: theme.colors.outline,
-                borderRadius: theme.radii.md,
+                borderRadius: theme.radii.full,
               },
             ]}
           >
-            <Text style={[styles.aiModalTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }]}>
-              Freehand Ink Sketch
-            </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Select Pen tool"
-                onPress={() => setDrawingTool('pen')}
-                style={[
-                  styles.aiActionChip,
-                  {
-                    backgroundColor: drawingTool === 'pen' ? theme.colors.primary : theme.colors.background,
-                    borderColor: theme.colors.outline,
-                  },
-                ]}
-              >
-                <Text style={{ color: drawingTool === 'pen' ? theme.colors.onPrimary : theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold, fontSize: 12 }}>
-                  Pen ({drawingPenWidth}px)
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Select Eraser tool"
-                onPress={() => setDrawingTool('eraser')}
-                style={[
-                  styles.aiActionChip,
-                  {
-                    backgroundColor: drawingTool === 'eraser' ? theme.colors.primary : theme.colors.background,
-                    borderColor: theme.colors.outline,
-                  },
-                ]}
-              >
-                <Text style={{ color: drawingTool === 'eraser' ? theme.colors.onPrimary : theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold, fontSize: 12 }}>
-                  Eraser
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Undo last stroke"
-                onPress={() => {
-                  if (drawingStrokes.length === 0) return;
-                  const last = drawingStrokes[drawingStrokes.length - 1];
-                  setDrawingStrokes((prev) => prev.slice(0, -1));
-                  setRedoStrokes((prev) => [...prev, last]);
-                }}
-                style={[styles.aiActionChip, { backgroundColor: theme.colors.background, borderColor: theme.colors.outline }]}
-              >
-                <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
-                  Undo
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Redo stroke"
-                onPress={() => {
-                  if (redoStrokes.length === 0) return;
-                  const next = redoStrokes[redoStrokes.length - 1];
-                  setRedoStrokes((prev) => prev.slice(0, -1));
-                  setDrawingStrokes((prev) => [...prev, next]);
-                }}
-                style={[styles.aiActionChip, { backgroundColor: theme.colors.background, borderColor: theme.colors.outline }]}
-              >
-                <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
-                  Redo
-                </Text>
-              </Pressable>
-            </View>
-
-            <View
-              onStartShouldSetResponder={() => true}
-              onMoveShouldSetResponder={() => true}
-              onResponderGrant={(e) =>
-                handleStrokeGrant(e.nativeEvent.locationX, e.nativeEvent.locationY)
-              }
-              onResponderMove={(e) =>
-                handleStrokeMove(e.nativeEvent.locationX, e.nativeEvent.locationY)
-              }
-              onResponderRelease={handleStrokeRelease}
+            <Text
               style={{
-                width: 320,
-                height: 240,
-                alignSelf: 'center',
-                borderWidth: 1,
-                borderColor: theme.colors.outline,
-                backgroundColor: theme.colors.notebook.paper,
-                borderRadius: theme.radii.sm,
-                overflow: 'hidden',
+                color: drawingTool === 'pen' ? theme.colors.onPrimary : theme.colors.onSurface,
+                fontFamily: theme.fonts.uiSemiBold,
+                fontSize: 12,
               }}
             >
-              <Svg width={320} height={240}>
-                {drawingStrokes.map((s, idx) => (
-                  <Path
-                    key={`sketch-${idx}`}
-                    d={s.d}
-                    stroke={s.color}
-                    strokeWidth={s.strokeWidth}
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                ))}
-                {activeStrokePoints.length > 0 && (
-                  <Path
-                    d={pointsToSvgPath(activeStrokePoints)}
-                    stroke={journalFont.inkColor}
-                    strokeWidth={drawingPenWidth}
-                    fill="none"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
-              </Svg>
-            </View>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save drawing onto notebook sheet"
-              onPress={() => void handleSaveDrawingToCanvas()}
-              style={[styles.aiApplyButton, { backgroundColor: theme.colors.primary, borderRadius: theme.radii.sm }]}
+              Pen · {journalFont.penTip.label}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Select Eraser tool"
+            onPress={() => setDrawingTool('eraser')}
+            style={[
+              styles.penTipPill,
+              {
+                backgroundColor:
+                  drawingTool === 'eraser' ? theme.colors.primary : theme.colors.background,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                color: drawingTool === 'eraser' ? theme.colors.onPrimary : theme.colors.onSurface,
+                fontFamily: theme.fonts.uiSemiBold,
+                fontSize: 12,
+              }}
             >
-              <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 14 }}>
-                Place Drawing on Page
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setIsDrawingOpen(false)}
-              style={styles.aiCancelButton}
-            >
-              <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
-                Cancel
-              </Text>
-            </Pressable>
-          </View>
+              Eraser
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Undo last stroke"
+            onPress={() => {
+              if (drawingStrokes.length === 0) return;
+              const last = drawingStrokes[drawingStrokes.length - 1];
+              setDrawingStrokes((prev) => prev.slice(0, -1));
+              setRedoStrokes((prev) => [...prev, last]);
+            }}
+            style={[
+              styles.penTipPill,
+              {
+                backgroundColor: theme.colors.background,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
+              },
+            ]}
+          >
+            <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+              Undo
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Redo stroke"
+            onPress={() => {
+              if (redoStrokes.length === 0) return;
+              const next = redoStrokes[redoStrokes.length - 1];
+              setRedoStrokes((prev) => prev.slice(0, -1));
+              setDrawingStrokes((prev) => [...prev, next]);
+            }}
+            style={[
+              styles.penTipPill,
+              {
+                backgroundColor: theme.colors.background,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
+              },
+            ]}
+          >
+            <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+              Redo
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Done scribbling"
+            onPress={() => void handleSaveDrawingToCanvas()}
+            style={[
+              styles.penTipPill,
+              {
+                backgroundColor: theme.colors.primary,
+                borderColor: theme.colors.inkOutline,
+                borderRadius: theme.radii.full,
+              },
+            ]}
+          >
+            <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 12 }}>
+              Done
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cancel scribble"
+            onPress={() => {
+              setDrawingStrokes([]);
+              setIsDrawingOpen(false);
+            }}
+            style={[
+              styles.penTipPill,
+              {
+                backgroundColor: theme.colors.background,
+                borderColor: theme.colors.outline,
+                borderRadius: theme.radii.full,
+              },
+            ]}
+          >
+            <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+              Cancel
+            </Text>
+          </Pressable>
         </View>
-      </Modal>
+      )}
     </SafeAreaView>
   );
 }
@@ -2647,12 +3344,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tagsInput: {
-    minHeight: 36,
+    height: NOTEBOOK_LINE_HEIGHT,
     paddingHorizontal: 4,
-    paddingVertical: 6,
-    marginBottom: 6,
+    paddingVertical: 0,
+    marginBottom: 0,
     borderBottomWidth: StyleSheet.hairlineWidth,
     fontSize: 13,
+    lineHeight: NOTEBOOK_LINE_HEIGHT,
+    includeFontPadding: false,
   },
   notePlacementHint: {
     flexDirection: 'row',

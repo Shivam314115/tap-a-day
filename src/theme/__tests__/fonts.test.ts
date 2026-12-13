@@ -10,10 +10,15 @@ describe('Font Bundling & Journal Font Preference', () => {
     expect(fontMap.IndieFlower_400Regular).toBeDefined();
     expect(fontMap.ShadowsIntoLight_400Regular).toBeDefined();
     expect(fontMap.DawningofaNewDay_400Regular).toBeDefined();
+    expect(fontMap.Lora_400Regular).toBeDefined();
+    expect(fontMap.Lora_700Bold).toBeDefined();
+    expect(fontMap.Lora_400Regular_Italic).toBeDefined();
+    expect(fontMap.Inter_400Regular).toBeDefined();
+    expect(fontMap.Inter_700Bold).toBeDefined();
   });
 
   it('defaults to Indie Flower and persists selected journal font', async () => {
-    expect(JOURNAL_FONT_OPTIONS).toHaveLength(3);
+    expect(JOURNAL_FONT_OPTIONS).toHaveLength(6);
     expect(useJournalFontStore.getState().journalFontId).toBe('indie_flower');
 
     await useJournalFontStore.getState().setJournalFont('shadows_into_light');

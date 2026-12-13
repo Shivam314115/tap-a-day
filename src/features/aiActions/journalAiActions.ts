@@ -483,3 +483,89 @@ export async function runJournalAiAction(
     latencyMs: Date.now() - startedAt,
   };
 }
+
+export interface LiveWritingSuggestion {
+  prompt: string;
+  continuation: string;
+  suggestedTags: string[];
+}
+
+/**
+ * Fast, non-blocking live writing companion ("AI Spark") while journaling.
+ * Never auto-applies anything — user taps to insert or dismisses.
+ */
+export function generateLiveWritingSuggestion(input: {
+  text: string;
+  title?: string;
+  mood?: string | null;
+  photoCaptions?: string[];
+  ocrTexts?: string[];
+}): LiveWritingSuggestion | null {
+  if (!isFeatureEnabled('smartFeatures') || !useAiSettingsStore.getState().smartFeaturesEnabled) {
+    return null;
+  }
+
+  const cleanText = input.text.trim();
+  const lower = cleanText.toLowerCase();
+  const combinedContext = [
+    input.title ?? '',
+    cleanText,
+    ...(input.photoCaptions ?? []),
+    ...(input.ocrTexts ?? []),
+  ]
+    .join(' ')
+    .trim();
+
+  if (cleanText.length < 12 && (input.photoCaptions?.length ?? 0) === 0 && (input.ocrTexts?.length ?? 0) === 0) {
+    return null;
+  }
+
+  const suggestedTags = combinedContext ? suggestTagsTfIdf(combinedContext, 3) : [];
+
+  if ((input.ocrTexts?.length ?? 0) > 0 && cleanText.length < 40) {
+    const snippet = input.ocrTexts![0].trim().slice(0, 72);
+    return {
+      prompt: 'Turn your photo details into a quick memory note:',
+      continuation: `Today I captured "${snippet}" — what made this worth remembering was `,
+      suggestedTags,
+    };
+  }
+
+  if (/\b(work|exam|study|project|office|meeting|class|deadline)\b/i.test(lower)) {
+    return {
+      prompt: 'What was one small win or lesson from today?',
+      continuation: 'One thing that went better than expected today was ',
+      suggestedTags,
+    };
+  }
+
+  if (/\b(friend|family|mom|dad|sister|brother|love|dinner|coffee|walk|date)\b/i.test(lower)) {
+    return {
+      prompt: 'Capture a tiny detail from that conversation or moment:',
+      continuation: 'The detail I do not want to forget from being together was ',
+      suggestedTags,
+    };
+  }
+
+  if (/\b(tired|stressed|anxious|hard|overwhelmed|sad|rough)\b/i.test(lower)) {
+    return {
+      prompt: 'Give yourself a gentle closing thought for tonight:',
+      continuation: 'Even though today felt heavy, one thing I appreciate about myself right now is ',
+      suggestedTags,
+    };
+  }
+
+  if (input.mood === 'happy' || input.mood === 'grateful' || /\b(happy|amazing|great|excited|proud)\b/i.test(lower)) {
+    return {
+      prompt: 'Bottle this feeling for Future You:',
+      continuation: 'If I read this a year from now, I want to remember how it felt when ',
+      suggestedTags,
+    };
+  }
+
+  return {
+    prompt: 'Keep the flow going with one more honest sentence:',
+    continuation: 'What stayed with me most from today was ',
+    suggestedTags,
+  };
+}

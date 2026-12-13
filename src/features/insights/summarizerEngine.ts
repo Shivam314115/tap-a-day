@@ -428,6 +428,37 @@ export class SummarizerEngine {
     const lowerQ = trimmed.toLowerCase();
     const isStatsQuestion =
       /\b(how many|total|streak|most|often|count|average|moods?|stats)\b/i.test(lowerQ);
+    const isHabitOrReflectionQuestion =
+      /\b(habits?|routines?|consistent|consistency|discipline|good\s+at|good\s+things?|strengths?|patterns?|every\s+day|daily|about\s+me|myself|hobbies|interests?)\b/i.test(
+        lowerQ,
+      );
+
+    let habitSummaryLines: string[] = [];
+    if (isHabitOrReflectionQuestion) {
+      try {
+        const taskRows = await this.db.getAllAsync<{
+          title: string;
+          habit_key: string | null;
+          is_completed: number;
+          date: string;
+        }>(
+          'SELECT title, habit_key, is_completed, date FROM local_tasks WHERE is_completed = 1 OR habit_key IS NOT NULL ORDER BY date DESC LIMIT 400',
+        );
+        const habitCounts = new Map<string, number>();
+        for (const row of taskRows) {
+          if (row.is_completed !== 1) continue;
+          const label = (row.habit_key || row.title || '').trim();
+          if (!label) continue;
+          habitCounts.set(label, (habitCounts.get(label) ?? 0) + 1);
+        }
+        habitSummaryLines = [...habitCounts.entries()]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 5)
+          .map(([label, count]) => `${label} (${count}x)`);
+      } catch {
+        // Optional tasks table in isolated tests
+      }
+    }
 
     const { passages: sources, dateFilter, usedFts5 } = await retrieveRelevantPassagesWithFts(
       this.db,
@@ -438,9 +469,13 @@ export class SummarizerEngine {
       now,
     );
 
-    // Grounded Q&A contract: if no entries match and it's not a pure aggregate stats query,
+    const hasAggregateEvidence =
+      isStatsQuestion ||
+      (isHabitOrReflectionQuestion && (habitSummaryLines.length > 0 || docs.length > 0));
+
+    // Grounded Q&A contract: if no entries match and it's not a pure aggregate stats/habit query,
     // never invoke the SLM and state plainly that no evidence was found.
-    if (sources.length === 0 && !isStatsQuestion) {
+    if (sources.length === 0 && !hasAggregateEvidence) {
       const dateNote = dateFilter ? ` for ${dateFilter.label}` : '';
       return {
         question: trimmed,
@@ -483,9 +518,9 @@ export class SummarizerEngine {
     let status: InsightsAiStatus = 'fallback';
     let statusMessage = 'Using offline deterministic retrieval.';
 
-    // Only call SLM when we actually have retrieved journal evidence
+    // Only call SLM when we actually have retrieved journal or habit evidence
     if (
-      sources.length > 0 &&
+      (sources.length > 0 || habitSummaryLines.length > 0) &&
       isFeatureEnabled('localSlm') &&
       localAiManager.hasInferenceBridge()
     ) {
@@ -505,6 +540,9 @@ export class SummarizerEngine {
               label: 'Question',
               content: trimmed,
             },
+            ...(habitSummaryLines.length > 0
+              ? [{ label: 'Completed habits', content: habitSummaryLines.join(', ') }]
+              : []),
             ...(dateFilter
               ? [{ label: 'Date filter', content: `${dateFilter.label} (${dateFilter.startDate} to ${dateFilter.endDate})` }]
               : []),
@@ -555,7 +593,33 @@ export class SummarizerEngine {
     }
 
     if (!answer) {
-      if (sources.length === 0 && isStatsQuestion) {
+      if (isHabitOrReflectionQuestion && (habitSummaryLines.length > 0 || docs.length > 0)) {
+        const topTopics = extractTopKeywords(docs, 4);
+        const parts: string[] = [];
+        if (habitSummaryLines.length > 0) {
+          parts.push(`Completed habits & routines: ${habitSummaryLines.join(', ')}.`);
+        }
+        if (stats.totalMemories > 0) {
+          parts.push(
+            `Journaling consistency: ${stats.totalMemories} remembered day${stats.totalMemories === 1 ? '' : 's'} (${stats.totalWords.toLocaleString()} words)${
+              stats.dominantMood
+                ? `, most often feeling ${stats.dominantMood.label}`
+                : ''
+            }.`,
+          );
+        }
+        if (topTopics.length > 0) {
+          parts.push(`Recurring themes: ${topTopics.join(', ')}.`);
+        }
+        if (sources.length > 0) {
+          parts.push(
+            `Related entry (${formatReadableDate(sources[0].date)}): "${sources[0].excerpt}"`,
+          );
+        }
+        answer = appendDraftLabel(parts.join(' '));
+        status = 'ready';
+        statusMessage = 'Synthesized from your local habits, stats & entries.';
+      } else if (sources.length === 0 && isStatsQuestion) {
         if (dateFilter) {
           const scopedCount = docs.filter(
             (d) => d.date >= dateFilter.startDate && d.date <= dateFilter.endDate,
