@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,15 +24,9 @@ export default function CollectionsScreen() {
     setCollections(allCollections);
     setMemoryId(memory?.id ?? null);
     if (memory) {
-      const memberships = await Promise.all(
-        allCollections.map(async (collection) => ({
-          id: collection.id,
-          hasMemory: (await organizationRepository.getMemoryIdsForCollection(collection.id)).includes(memory.id),
-        })),
-      );
-      setSelectedCollectionIds(
-        new Set(memberships.filter((item) => item.hasMemory).map((item) => item.id)),
-      );
+      const collectionIds =
+        await organizationRepository.getCollectionIdsForMemory(memory.id);
+      setSelectedCollectionIds(new Set(collectionIds));
     } else {
       setSelectedCollectionIds(new Set());
     }
@@ -80,60 +74,70 @@ export default function CollectionsScreen() {
         <View style={styles.backButton} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.description, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
-          Keep related memories together on this device.
-        </Text>
+      <FlatList
+        data={collections}
+        keyExtractor={(collection) => collection.id}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        initialNumToRender={12}
+        windowSize={7}
+        ListHeaderComponent={
+          <View style={{ gap: 12 }}>
+            <Text style={[styles.description, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
+              Keep related memories together on this device.
+            </Text>
 
-        <View style={styles.createRow}>
-          <TextInput
-            accessibilityLabel="New collection name"
-            value={name}
-            onChangeText={setName}
-            maxLength={48}
-            placeholder="Collection name"
-            placeholderTextColor={theme.colors.onSurfaceMuted}
-            style={[
-              styles.input,
-              {
-                color: theme.colors.onSurface,
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-                fontFamily: theme.fonts.ui,
-              },
-            ]}
-          />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Create collection"
-            disabled={!name.trim()}
-            onPress={() => void handleCreate()}
-            style={({ pressed }) => [
-              styles.createButton,
-              {
-                backgroundColor: theme.colors.primary,
-                borderRadius: theme.radii.sm,
-                opacity: !name.trim() ? 0.45 : pressed ? 0.75 : 1,
-              },
-            ]}
-          >
-            <Ionicons name="add" size={22} color={theme.colors.onPrimary} />
-          </Pressable>
-        </View>
+            <View style={styles.createRow}>
+              <TextInput
+                accessibilityLabel="New collection name"
+                value={name}
+                onChangeText={setName}
+                maxLength={48}
+                placeholder="Collection name"
+                placeholderTextColor={theme.colors.onSurfaceMuted}
+                style={[
+                  styles.input,
+                  {
+                    color: theme.colors.onSurface,
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.sm,
+                    fontFamily: theme.fonts.ui,
+                  },
+                ]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Create collection"
+                disabled={!name.trim()}
+                onPress={() => void handleCreate()}
+                style={({ pressed }) => [
+                  styles.createButton,
+                  {
+                    backgroundColor: theme.colors.primary,
+                    borderRadius: theme.radii.sm,
+                    opacity: !name.trim() ? 0.45 : pressed ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <Ionicons name="add" size={22} color={theme.colors.onPrimary} />
+              </Pressable>
+            </View>
 
-        <Text style={[styles.sectionTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }]}>
-          {memoryId ? 'Add this memory to' : 'Your collections'}
-        </Text>
-        {collections.length === 0 ? (
+            <Text style={[styles.sectionTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }]}>
+              {memoryId ? 'Add this memory to' : 'Your collections'}
+            </Text>
+          </View>
+        }
+        ListEmptyComponent={
           <Text style={[styles.emptyText, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
             Your collections will appear here.
           </Text>
-        ) : collections.map((collection) => {
+        }
+        renderItem={({ item: collection }) => {
           const selected = selectedCollectionIds.has(collection.id);
           return (
             <Pressable
-              key={collection.id}
               accessibilityRole={memoryId ? 'checkbox' : 'button'}
               accessibilityState={memoryId ? { checked: selected } : undefined}
               accessibilityLabel={`${collection.name}, ${collection.memory_count ?? 0} memories`}
@@ -174,8 +178,8 @@ export default function CollectionsScreen() {
               )}
             </Pressable>
           );
-        })}
-      </ScrollView>
+        }}
+      />
     </SafeAreaView>
   );
 }

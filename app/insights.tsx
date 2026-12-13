@@ -348,6 +348,8 @@ export default function InsightsScreen() {
                   ]}
                 >
                   <Text
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
                     style={[
                       styles.periodText,
                       {
@@ -1167,10 +1169,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 10,
+    paddingHorizontal: 6,
   },
   periodText: {
-    fontSize: 13,
+    fontSize: 12,
   },
   loadingBox: {
     paddingVertical: 56,
@@ -1198,15 +1200,17 @@ const styles = StyleSheet.create({
   },
   summaryHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 10,
-    gap: 8,
+    gap: 6,
   },
   cardEyebrow: {
     fontSize: 12,
     textTransform: 'uppercase',
     letterSpacing: 0.4,
+    flexShrink: 1,
   },
   engineBadge: {
     borderWidth: 1,

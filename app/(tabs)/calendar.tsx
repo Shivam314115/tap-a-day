@@ -1039,13 +1039,14 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   navIconButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   monthTitleButton: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 10,
@@ -1053,8 +1054,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
   },
   monthTitleText: {
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 21,
+    lineHeight: 28,
   },
   chevronIcon: {
     marginLeft: 6,

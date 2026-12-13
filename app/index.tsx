@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
 import {
@@ -8,7 +9,7 @@ import {
   PaperNote,
   PaperDivider,
 } from '@/src/components';
-import { useAuthStore } from '@/src/features/auth';
+import { useAuthStore, useAppLockStore } from '@/src/features/auth';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { isFeatureEnabled } from '@/src/config/features';
 
@@ -16,19 +17,30 @@ export default function IndexScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { session, user, isInitialized } = useAuthStore();
+  const { isConfigured: isLockConfigured, isInitializing: isLockInitializing } =
+    useAppLockStore();
   const cloudAccountEnabled = isFeatureEnabled('cloudAccount');
 
   useEffect(() => {
+    if (isLockInitializing) return;
     let mounted = true;
     async function checkLocalOrAuthEntry() {
-      if (isInitialized && (session || user)) {
+      if (cloudAccountEnabled && isInitialized && (session || user)) {
         router.replace('/(tabs)/home' as any);
         return;
       }
 
       try {
-        const recent = await localMemoryRepository.getRecentMemories(1);
-        if (mounted && Array.isArray(recent) && recent.length > 0) {
+        const [onboardingDone, recent] = await Promise.all([
+          AsyncStorage.getItem('tap_a_day_onboarding_done').catch(() => null),
+          localMemoryRepository.getRecentMemories(1),
+        ]);
+        if (!mounted) return;
+        if (
+          onboardingDone === 'true' ||
+          isLockConfigured ||
+          (Array.isArray(recent) && recent.length > 0)
+        ) {
           router.replace('/(tabs)/home' as any);
         }
       } catch {
@@ -39,7 +51,15 @@ export default function IndexScreen() {
     return () => {
       mounted = false;
     };
-  }, [isInitialized, session, user, router]);
+  }, [
+    cloudAccountEnabled,
+    isInitialized,
+    isLockConfigured,
+    isLockInitializing,
+    session,
+    user,
+    router,
+  ]);
 
   return (
     <NotebookBackground variant="fullNotebook" marginLeft={34}>

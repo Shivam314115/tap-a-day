@@ -110,6 +110,25 @@ async function generateVideoThumbnail(videoUri: string, id: string): Promise<str
   }
 }
 
+export async function generatePhotoThumbnail(
+  photoUri: string,
+  id: string,
+): Promise<string | null> {
+  try {
+    await ensureMediaDirectories();
+    const resized = await imageCompressor.compressAsync(photoUri, {
+      maxWidth: 512,
+      quality: 0.72,
+      format: 'jpeg',
+    });
+    const destThumb = `${getMediaSubdirectory('thumbs')}${id}.jpg`;
+    await moveOrCopyIntoAppFolder(resized.uri, destThumb);
+    return destThumb;
+  } catch {
+    return null;
+  }
+}
+
 async function resolveExternalGalleryUri(
   pickedUri: string,
   assetId?: string | null,

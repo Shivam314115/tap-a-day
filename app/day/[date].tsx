@@ -455,7 +455,7 @@ export default function DayScreen() {
     );
   };
 
-  const formattedDate = format(parseISO(dateStr), 'EEEE, MMMM d, yyyy');
+  const formattedDate = format(parseISO(dateStr), 'EEE, MMM d, yyyy');
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.colors.background }]}>
@@ -484,6 +484,7 @@ export default function DayScreen() {
           <View style={styles.headerTitleContainer}>
             <Text
               numberOfLines={1}
+              ellipsizeMode="tail"
               style={[
                 styles.headerDate,
                 {
@@ -497,183 +498,316 @@ export default function DayScreen() {
           </View>
 
           <View style={styles.headerRightActions}>
-            {memory ? (
-              <>
-                {!isLocked && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={memory.is_pinned ? 'Unpin memory' : 'Pin memory'}
-                    style={({ pressed }) => [
-                      styles.iconButton,
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}
-                    onPress={() => void handleTogglePinned()}
-                  >
-                    <Ionicons
-                      name={memory.is_pinned ? 'bookmark' : 'bookmark-outline'}
-                      size={20}
-                      color={memory.is_pinned ? theme.colors.primary : theme.colors.onSurfaceMuted}
-                    />
-                  </Pressable>
-                )}
-
-                {memoryTags.length > 0 && (
-                  <View style={styles.memoryTags}>
-                    {memoryTags.map((tag) => (
-                      <View
-                        key={tag}
-                        style={[
-                          styles.memoryTag,
-                          {
-                            backgroundColor: theme.colors.surfaceVariant,
-                            borderColor: theme.colors.outline,
-                          },
-                        ]}
-                      >
-                        <Text
-                          style={{
-                            color: theme.colors.onSurfaceMuted,
-                            fontFamily: theme.fonts.uiMedium,
-                            fontSize: 12,
-                          }}
-                        >
-                          #{tag}
-                        </Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-                {!isLocked && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Add memory to a collection"
-                    style={({ pressed }) => [
-                      styles.iconButton,
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}
-                    onPress={() =>
-                      router.push({ pathname: '/collections' as any, params: { date: dateStr } })
-                    }
-                  >
-                    <Ionicons name="albums-outline" size={20} color={theme.colors.notebook.violet} />
-                  </Pressable>
-                )}
+            {memory && !sealedCapsule ? (
+              isLocked ? (
+                <View style={styles.iconButton}>
+                  <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
+                </View>
+              ) : (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Memory Story"
+                  accessibilityLabel="Edit day page"
                   style={({ pressed }) => [
-                    styles.iconButton,
-                    { opacity: pressed ? 0.6 : 1 },
+                    styles.headerEditButton,
+                    {
+                      backgroundColor: theme.colors.primary,
+                      borderColor: theme.colors.inkOutline,
+                      borderRadius: theme.radii.sm,
+                      opacity: pressed ? 0.75 : 1,
+                    },
                   ]}
                   onPress={() =>
                     router.push({
-                      pathname: '/story/[date]' as any,
+                      pathname: '/write' as any,
                       params: { date: dateStr },
                     })
                   }
                 >
-                  <Ionicons
-                    name="book-outline"
-                    size={20}
-                    color={theme.colors.notebook.violet}
-                  />
-                </Pressable>
-
-                {!sealedCapsule && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Open Shareable Export Studio"
-                    style={({ pressed }) => [
-                      styles.iconButton,
-                      { opacity: pressed ? 0.6 : 1 },
-                    ]}
-                    onPress={() =>
-                      router.push({
-                        pathname: '/export-studio' as any,
-                        params: { date: dateStr, tab: 'page_card' },
-                      })
-                    }
+                  <Ionicons name="create-outline" size={16} color={theme.colors.onPrimary} />
+                  <Text
+                    style={{
+                      color: theme.colors.onPrimary,
+                      fontFamily: theme.fonts.uiBold,
+                      fontSize: 13,
+                    }}
                   >
-                    <Ionicons name="share-outline" size={20} color={theme.colors.primary} />
-                  </Pressable>
-                )}
-
-                {isLocked ? (
-                  <View style={styles.iconButton}>
-                    <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
-                  </View>
-                ) : (
-                  <>
-                    {timeCapsulesEnabled && !sealedCapsule && (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Seal entry in Time Capsule"
-                        style={({ pressed }) => [
-                          styles.iconButton,
-                          { opacity: pressed ? 0.6 : 1 },
-                        ]}
-                        onPress={() => setIsCapsuleModalOpen(true)}
-                      >
-                        <Ionicons
-                          name="hourglass-outline"
-                          size={20}
-                          color={theme.colors.notebook.violet}
-                        />
-                      </Pressable>
-                    )}
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        memory.is_highlight ? 'Remove Highlight' : 'Set as Highlight'
-                      }
-                      style={({ pressed }) => [
-                        styles.iconButton,
-                        { opacity: pressed ? 0.6 : 1 },
-                      ]}
-                      onPress={handleToggleHighlight}
-                    >
-                      <Ionicons
-                        name={memory.is_highlight ? 'star' : 'star-outline'}
-                        size={21}
-                        color={
-                          memory.is_highlight
-                            ? theme.colors.primary
-                            : theme.colors.onSurfaceMuted
-                        }
-                      />
-                    </Pressable>
-
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Delete day entry"
-                      style={({ pressed }) => [
-                        styles.iconButton,
-                        { opacity: pressed ? 0.6 : 1 },
-                      ]}
-                      onPress={handleDeleteMemory}
-                    >
-                      <Ionicons
-                        name="trash-outline"
-                        size={20}
-                        color={theme.colors.danger}
-                      />
-                    </Pressable>
-                  </>
-                )}
-              </>
+                    Edit
+                  </Text>
+                </Pressable>
+              )
             ) : (
               <View style={styles.iconButton} />
             )}
           </View>
         </View>
 
+        {memory && !sealedCapsule && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={[
+              styles.dayActionRibbon,
+              {
+                backgroundColor: theme.colors.surface,
+                borderBottomColor: theme.colors.outline,
+              },
+            ]}
+            contentContainerStyle={styles.dayActionRibbonContent}
+          >
+            {!isLocked && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={memory.is_pinned ? 'Unpin memory' : 'Pin memory'}
+                style={[
+                  styles.dayActionPill,
+                  {
+                    backgroundColor: memory.is_pinned
+                      ? theme.colors.surfaceVariant
+                      : theme.colors.background,
+                    borderColor: theme.colors.outline,
+                  },
+                ]}
+                onPress={() => void handleTogglePinned()}
+              >
+                <Ionicons
+                  name={memory.is_pinned ? 'bookmark' : 'bookmark-outline'}
+                  size={15}
+                  color={memory.is_pinned ? theme.colors.primary : theme.colors.onSurfaceMuted}
+                />
+                <Text
+                  style={[
+                    styles.dayActionPillText,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
+                  ]}
+                >
+                  {memory.is_pinned ? 'Pinned' : 'Pin'}
+                </Text>
+              </Pressable>
+            )}
+
+            {!isLocked && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add memory to a collection"
+                style={[
+                  styles.dayActionPill,
+                  {
+                    backgroundColor: theme.colors.background,
+                    borderColor: theme.colors.outline,
+                  },
+                ]}
+                onPress={() =>
+                  router.push({ pathname: '/collections' as any, params: { date: dateStr } })
+                }
+              >
+                <Ionicons name="albums-outline" size={15} color={theme.colors.notebook.violet} />
+                <Text
+                  style={[
+                    styles.dayActionPillText,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
+                  ]}
+                >
+                  Volume
+                </Text>
+              </Pressable>
+            )}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Memory Story"
+              style={[
+                styles.dayActionPill,
+                {
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.outline,
+                },
+              ]}
+              onPress={() =>
+                router.push({
+                  pathname: '/story/[date]' as any,
+                  params: { date: dateStr },
+                })
+              }
+            >
+              <Ionicons name="book-outline" size={15} color={theme.colors.notebook.violet} />
+              <Text
+                style={[
+                  styles.dayActionPillText,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
+                ]}
+              >
+                Story
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open Shareable Export Studio"
+              style={[
+                styles.dayActionPill,
+                {
+                  backgroundColor: theme.colors.background,
+                  borderColor: theme.colors.outline,
+                },
+              ]}
+              onPress={() =>
+                router.push({
+                  pathname: '/export-studio' as any,
+                  params: { date: dateStr, tab: 'page_card' },
+                })
+              }
+            >
+              <Ionicons name="share-outline" size={15} color={theme.colors.primary} />
+              <Text
+                style={[
+                  styles.dayActionPillText,
+                  { color: theme.colors.primary, fontFamily: theme.fonts.uiMedium },
+                ]}
+              >
+                Export
+              </Text>
+            </Pressable>
+
+            {!isLocked && timeCapsulesEnabled && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Seal entry in Time Capsule"
+                style={[
+                  styles.dayActionPill,
+                  {
+                    backgroundColor: theme.colors.background,
+                    borderColor: theme.colors.outline,
+                  },
+                ]}
+                onPress={() => setIsCapsuleModalOpen(true)}
+              >
+                <Ionicons name="hourglass-outline" size={15} color={theme.colors.notebook.violet} />
+                <Text
+                  style={[
+                    styles.dayActionPillText,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium },
+                  ]}
+                >
+                  Capsule
+                </Text>
+              </Pressable>
+            )}
+
+            {!isLocked && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  memory.is_highlight ? 'Remove Highlight' : 'Set as Highlight'
+                }
+                style={[
+                  styles.dayActionPill,
+                  {
+                    backgroundColor: memory.is_highlight
+                      ? theme.colors.notebook.highlight
+                      : theme.colors.background,
+                    borderColor: memory.is_highlight
+                      ? theme.colors.inkOutline
+                      : theme.colors.outline,
+                  },
+                ]}
+                onPress={handleToggleHighlight}
+              >
+                <Ionicons
+                  name={memory.is_highlight ? 'star' : 'star-outline'}
+                  size={15}
+                  color={
+                    memory.is_highlight
+                      ? theme.colors.notebook.highlightInk
+                      : theme.colors.onSurfaceMuted
+                  }
+                />
+                <Text
+                  style={[
+                    styles.dayActionPillText,
+                    {
+                      color: memory.is_highlight
+                        ? theme.colors.notebook.highlightInk
+                        : theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiMedium,
+                    },
+                  ]}
+                >
+                  {memory.is_highlight ? 'Starred' : 'Highlight'}
+                </Text>
+              </Pressable>
+            )}
+
+            {!isLocked && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Delete day entry"
+                style={[
+                  styles.dayActionPill,
+                  {
+                    backgroundColor: theme.colors.background,
+                    borderColor: theme.colors.danger,
+                  },
+                ]}
+                onPress={handleDeleteMemory}
+              >
+                <Ionicons name="trash-outline" size={15} color={theme.colors.danger} />
+                <Text
+                  style={[
+                    styles.dayActionPillText,
+                    { color: theme.colors.danger, fontFamily: theme.fonts.uiMedium },
+                  ]}
+                >
+                  Delete
+                </Text>
+              </Pressable>
+            )}
+
+            {memoryTags.map((tag) => (
+              <View
+                key={tag}
+                style={[
+                  styles.memoryTag,
+                  {
+                    backgroundColor: theme.colors.surfaceVariant,
+                    borderColor: theme.colors.outline,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: theme.colors.onSurfaceMuted,
+                    fontFamily: theme.fonts.uiMedium,
+                    fontSize: 12,
+                  }}
+                >
+                  #{tag}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
+        )}
+
         <ScrollView
           style={styles.scrollView}
           contentContainerStyle={styles.scrollFill}
           showsVerticalScrollIndicator={false}
         >
-          <NotebookBackground variant="fullNotebook" marginLeft={34}>
-            <View style={styles.scrollContent}>
+          <NotebookBackground
+            variant={
+              canvasDayViewEnabled && viewMode === 'page' && memory
+                ? 'plainPaper'
+                : 'fullNotebook'
+            }
+            marginLeft={34}
+          >
+            <View
+              style={[
+                styles.scrollContent,
+                canvasDayViewEnabled && viewMode === 'page' && memory
+                  ? styles.scrollContentPageMode
+                  : null,
+              ]}
+            >
           {isLocked && (
             <View
               style={[
@@ -1208,6 +1342,12 @@ export default function DayScreen() {
                         localUploadUri: upload?.local_uri,
                         signedUrl: signedUrls[item.id],
                       });
+                      const thumbSourceUri =
+                        resolveMediaDisplayUri({
+                          mediaPath: item.thumbnail_path ?? item.media_path,
+                          localUploadUri: upload?.local_uri,
+                          signedUrl: signedUrls[item.id],
+                        }) ?? imageSourceUri;
 
                       const isUploading = upload?.status === 'uploading';
                       const isFailed = upload?.status === 'failed';
@@ -1215,7 +1355,7 @@ export default function DayScreen() {
                       return (
                         <View key={item.id}>
                           <PolaroidCard
-                            imageUri={imageSourceUri}
+                            imageUri={thumbSourceUri}
                             caption={item.text_content}
                             dateLabel={formattedDate}
                             aspectRatio={16 / 10}
@@ -2038,16 +2178,49 @@ const styles = StyleSheet.create({
   headerTitleContainer: {
     flex: 1,
     alignItems: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 8,
+    minWidth: 0,
   },
   headerDate: {
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 20,
   },
   headerRightActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 4,
+  },
+  headerEditButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+  },
+  dayActionRibbon: {
+    flexGrow: 0,
+    borderBottomWidth: 1,
+  },
+  dayActionRibbonContent: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 8,
+    alignItems: 'center',
+  },
+  dayActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+  },
+  dayActionPillText: {
+    fontSize: 12,
   },
   scrollView: {
     flex: 1,
@@ -2060,6 +2233,11 @@ const styles = StyleSheet.create({
     paddingRight: 18,
     paddingTop: 18,
     paddingBottom: 60,
+  },
+  scrollContentPageMode: {
+    paddingLeft: 12,
+    paddingRight: 12,
+    paddingTop: 14,
   },
   lockedBanner: {
     flexDirection: 'row',

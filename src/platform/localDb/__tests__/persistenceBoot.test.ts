@@ -20,7 +20,9 @@ describe('Local SQLite Migrations & Video/Media Schema (M001–M008)', () => {
     expect(applied.some((m) => m.name === '010_voice_transcripts')).toBe(true);
     expect(applied.some((m) => m.name === '011_retention_features')).toBe(true);
     expect(applied.some((m) => m.name === '012_capture_and_packs')).toBe(true);
-    expect(applied[applied.length - 1].name).toBe('013_color_cache');
+    expect(applied.some((m) => m.name === '013_color_cache')).toBe(true);
+    expect(applied.some((m) => m.name === '014_search_indexes_and_task_fts')).toBe(true);
+    expect(applied[applied.length - 1].name).toBe('015_background_job_queue');
 
     const repo = new LocalMemoryRepository(db);
     const now = new Date().toISOString();

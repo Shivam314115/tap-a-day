@@ -74,22 +74,22 @@ describe('platformLocation (T7.1)', () => {
       expect(coords).toBeNull();
     });
 
-    it('reverse geocodes coordinates into a readable place name', async () => {
+    it('reverseGeocodeAsync stays strictly offline and returns null', async () => {
       const name = await platformLocation.reverseGeocodeAsync(15.2993, 74.124);
-      expect(name).toBe('Baga Beach, North Goa, Calangute');
+      expect(name).toBeNull();
+      expect(Location.reverseGeocodeAsync).not.toHaveBeenCalled();
     });
 
-    it('geocodes an address string to coordinates', async () => {
+    it('geocodeAsync stays strictly offline and returns null', async () => {
       const coords = await platformLocation.geocodeAsync('Baga Beach, Goa');
-      expect(coords).not.toBeNull();
-      expect(coords?.lat).toBe(15.2993);
-      expect(coords?.lng).toBe(74.124);
+      expect(coords).toBeNull();
+      expect(Location.geocodeAsync).not.toHaveBeenCalled();
     });
 
-    it('detectPlaceAsync auto-detects name and coordinates', async () => {
+    it('detectPlaceAsync auto-detects GPS coordinates locally without network geocoding', async () => {
       const result = await platformLocation.detectPlaceAsync();
       expect(result).not.toBeNull();
-      expect(result?.placeName).toBe('Baga Beach, North Goa, Calangute');
+      expect(result?.placeName).toBe('15.2993, 74.1240');
       expect(result?.coords.lat).toBe(15.2993);
       expect(result?.coords.lng).toBe(74.124);
     });

@@ -58,7 +58,7 @@ describe('ReminderSetupScreen (T3.4)', () => {
         0,
         true,
       );
-      expect(mockReplace).toHaveBeenCalledWith('/');
+      expect(mockReplace).toHaveBeenCalledWith('/(tabs)/home');
     });
   });
 });

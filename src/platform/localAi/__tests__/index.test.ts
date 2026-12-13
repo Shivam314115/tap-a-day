@@ -29,7 +29,7 @@ describe('Local SLM catalog and hardware gate', () => {
     setDeviceCapabilitiesForTesting({ ramMb: null });
 
     await expect(
-      localAiManager.downloadModel('smollm2-360m-q4'),
+      localAiManager.importModelFile('smollm2-360m-q4', 'file:///tmp/model.gguf'),
     ).resolves.toMatchObject({
       success: false,
       error: expect.stringContaining('RAM could not be read'),

@@ -1,7 +1,10 @@
 import { create } from 'zustand';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { notifications } from '@/src/platform';
 import { updatePreferredTime, getNotificationPrefs } from './notificationRepository';
 import { getDailyPrompt } from '@/src/config/prompts';
+
+const LOCAL_NOTIFICATION_PREFS_KEY = 'tap_a_day_local_notification_prefs';
 
 export interface NotificationState {
   preferredTime: string;
@@ -28,6 +31,30 @@ export const useNotificationStore = create<NotificationState>((set) => ({
 
   loadPreferences: async (userId: string) => {
     set({ isLoading: true, error: null });
+    if (!userId || userId === 'local-user') {
+      try {
+        const raw = await AsyncStorage.getItem(LOCAL_NOTIFICATION_PREFS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            preferredTime?: string;
+            dailyPromptEnabled?: boolean;
+          };
+          set({
+            preferredTime: parsed.preferredTime || '20:00:00',
+            dailyPromptEnabled:
+              typeof parsed.dailyPromptEnabled === 'boolean'
+                ? parsed.dailyPromptEnabled
+                : true,
+            isLoading: false,
+          });
+          return;
+        }
+      } catch {
+        // Fall through to defaults
+      }
+      set({ isLoading: false });
+      return;
+    }
     const { data, error } = await getNotificationPrefs(userId);
     if (error) {
       set({ isLoading: false, error: error.message });
@@ -81,7 +108,12 @@ export const useNotificationStore = create<NotificationState>((set) => ({
         await notifications.cancelAllScheduledNotificationsAsync();
       }
 
-      // 3. Persist to Supabase in background
+      // 3. Persist locally and optionally to remote backend when enabled
+      await AsyncStorage.setItem(
+        LOCAL_NOTIFICATION_PREFS_KEY,
+        JSON.stringify({ preferredTime: formattedTime, dailyPromptEnabled: enabled }),
+      ).catch(() => {});
+
       if (userId && userId !== 'local-user') {
         void updatePreferredTime(userId, formattedTime, enabled);
       }

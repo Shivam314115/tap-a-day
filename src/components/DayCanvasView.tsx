@@ -212,314 +212,380 @@ export const DayCanvasView: React.FC<DayCanvasViewProps> = ({
     return lineEstimate + tasks.length * 40 + (tags.length > 0 ? 48 : 0);
   }, [mainTextItems, tasks.length, tags.length]);
 
-  const { elements, canvasHeight } = useMemo(
+  const { elements } = useMemo(
     () => resolveDayCanvasElements(items, Math.max(360, estimatedWritingHeight)),
     [items, estimatedWritingHeight],
   );
 
+  const normalizedCollage = useMemo(() => {
+    if (elements.length === 0) {
+      return { offsetElY: 0, collageHeight: 0 };
+    }
+    const minElY = Math.min(...elements.map((e) => e.y));
+    const offsetElY = minElY > 16 ? minElY - 16 : 0;
+    const collageHeight = Math.max(
+      240,
+      elements.reduce((maxY, e) => Math.max(maxY, e.y - offsetElY + e.height + 24), 240),
+    );
+    return { offsetElY, collageHeight };
+  }, [elements]);
+
+  const hasWritingHeader = Boolean(
+    memory?.title || tags.length > 0 || mainTextItems.length > 0 || tasks.length > 0,
+  );
   const scaledWidth = Math.round(DAY_CANVAS_BASE_WIDTH * autoFitScale);
-  const scaledHeight = Math.round(canvasHeight * autoFitScale);
+  const scaledHeight = Math.round(normalizedCollage.collageHeight * autoFitScale);
 
   return (
     <View
       testID="day-canvas-readonly"
       accessibilityLabel="Saved notebook canvas page view"
-      style={[styles.outerFrame, { width: scaledWidth, height: scaledHeight }]}
+      style={styles.rootColumn}
     >
-      <View
-        style={{
-          width: DAY_CANVAS_BASE_WIDTH,
-          height: canvasHeight,
-          transform: [
-            { translateX: (DAY_CANVAS_BASE_WIDTH * (autoFitScale - 1)) / 2 },
-            { translateY: (canvasHeight * (autoFitScale - 1)) / 2 },
-            { scale: autoFitScale },
-          ],
-        }}
-      >
+      {hasWritingHeader && (
         <NotebookBackground
           variant="fullNotebook"
           marginLeft={34}
-          style={{ width: DAY_CANVAS_BASE_WIDTH, height: canvasHeight }}
+          style={styles.readableWritingSheet}
         >
-          <View style={[styles.sheetInner, { height: canvasHeight }]}>
-            <View style={styles.writingColumn}>
-              {memory?.title ? (
-                <Text
-                  style={[
-                    styles.titleText,
-                    {
-                      color: journalFont.inkColor,
-                      fontFamily: journalFont.fontFamily,
-                    },
-                  ]}
-                >
-                  {memory.title}
-                </Text>
-              ) : null}
+          <View style={styles.readableWritingInner}>
+            {memory?.title ? (
+              <Text
+                style={[
+                  styles.titleText,
+                  {
+                    color: journalFont.inkColor,
+                    fontFamily: journalFont.fontFamily,
+                  },
+                ]}
+              >
+                {memory.title}
+              </Text>
+            ) : null}
 
-              {tags.length > 0 && (
-                <View style={styles.tagsRow}>
-                  {tags.map((tag) => (
-                    <Text
-                      key={tag}
-                      style={[
-                        styles.tagPill,
-                        {
-                          color: theme.colors.onSurfaceMuted,
-                          backgroundColor: theme.colors.surfaceVariant,
-                          fontFamily: theme.fonts.uiMedium,
-                        },
-                      ]}
-                    >
-                      #{tag}
-                    </Text>
-                  ))}
-                </View>
-              )}
-
-              {mainTextItems.map((item) => (
-                <Text
-                  key={item.id}
-                  style={[
-                    styles.bodyText,
-                    {
-                      color: journalFont.inkColor,
-                      fontFamily: journalFont.fontFamily,
-                      fontSize: journalFont.fontSize,
-                      lineHeight: NOTEBOOK_LINE_HEIGHT,
-                    },
-                  ]}
-                >
-                  {item.text_content}
-                </Text>
-              ))}
-
-              {tasks.length > 0 && (
-                <NotebookChecklist
-                  tasks={tasks}
-                  editable={false}
-                  onToggleTask={() => {}}
-                  onAddTask={() => {}}
-                  onDeleteTask={() => {}}
-                />
-              )}
-            </View>
-
-            {elements.map((el) => {
-              const transform = el.rotationDeg
-                ? [{ rotate: `${el.rotationDeg}deg` }]
-                : undefined;
-
-              if (el.kind === 'drawing') {
-                const strokes = el.meta.strokes ?? [];
-                return (
-                  <View
-                    key={el.item.id}
-                    pointerEvents="none"
+            {tags.length > 0 && (
+              <View style={styles.tagsRow}>
+                {tags.map((tag) => (
+                  <Text
+                    key={tag}
                     style={[
-                      styles.absElement,
+                      styles.tagPill,
                       {
-                        left: el.x,
-                        top: el.y,
-                        width: el.width,
-                        height: el.height,
-                        zIndex: el.zIndex,
+                        color: theme.colors.onSurfaceMuted,
+                        backgroundColor: theme.colors.surfaceVariant,
+                        fontFamily: theme.fonts.uiMedium,
                       },
                     ]}
                   >
-                    <Svg width={el.width} height={el.height}>
-                      {strokes.map((st, idx) => (
-                        <Path
-                          key={idx}
-                          d={st.d}
-                          stroke={st.color}
-                          strokeWidth={st.strokeWidth}
-                          fill="none"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      ))}
-                    </Svg>
-                  </View>
-                );
-              }
+                    #{tag}
+                  </Text>
+                ))}
+              </View>
+            )}
 
-              if (el.kind === 'note') {
-                return (
-                  <View
-                    key={el.item.id}
-                    style={[
-                      styles.absElement,
-                      styles.floatingNoteCard,
-                      theme.shadows.paper,
-                      {
-                        left: el.x,
-                        top: el.y,
-                        width: el.width,
-                        minHeight: el.height,
-                        zIndex: el.zIndex,
-                        backgroundColor: theme.colors.notebook.tapePeach,
-                        borderColor: theme.colors.outline,
-                        borderRadius: theme.radii.sm,
-                        transform,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.noteText,
-                        {
-                          color: journalFont.inkColor,
-                          fontFamily: journalFont.fontFamily,
-                        },
-                      ]}
-                    >
-                      {el.item.text_content}
-                    </Text>
-                  </View>
-                );
-              }
+            {mainTextItems.map((item) => (
+              <Text
+                key={item.id}
+                style={[
+                  styles.bodyText,
+                  {
+                    color: journalFont.inkColor,
+                    fontFamily: journalFont.fontFamily,
+                    fontSize: journalFont.fontSize,
+                    lineHeight: NOTEBOOK_LINE_HEIGHT,
+                  },
+                ]}
+              >
+                {item.text_content}
+              </Text>
+            ))}
 
-              if (el.kind === 'photo') {
-                const upload = uploads.find((u) => u.item_id === el.item.id);
-                const uri = resolveMediaDisplayUri({
-                  mediaPath: el.item.media_path,
-                  localUploadUri: upload?.local_uri,
-                  signedUrl: signedUrls[el.item.id],
-                });
-                return (
-                  <Pressable
-                    key={el.item.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={el.item.text_content || 'Open photo'}
-                    onPress={() => {
-                      if (uri) {
-                        onPressPhoto({
-                          id: el.item.id,
-                          uri,
-                          caption: el.item.text_content,
-                        });
-                      }
-                    }}
-                    style={[
-                      styles.absElement,
-                      styles.polaroidCard,
-                      theme.shadows.paper,
-                      {
-                        left: el.x,
-                        top: el.y,
-                        width: el.width,
-                        zIndex: el.zIndex,
-                        backgroundColor: theme.colors.notebook.polaroidFrame,
-                        borderColor: theme.colors.outline,
-                        transform,
-                      },
-                    ]}
-                  >
-                    {uri ? (
-                      <Image
-                        source={{ uri }}
-                        style={{ width: el.width - 16, height: Math.max(96, el.height - 42) }}
-                        resizeMode="cover"
-                      />
-                    ) : (
+            {tasks.length > 0 && (
+              <NotebookChecklist
+                tasks={tasks}
+                editable={false}
+                onToggleTask={() => {}}
+                onAddTask={() => {}}
+                onDeleteTask={() => {}}
+              />
+            )}
+          </View>
+        </NotebookBackground>
+      )}
+
+      {elements.length > 0 && (
+        <View
+          style={[
+            styles.outerFrame,
+            {
+              width: scaledWidth,
+              height: scaledHeight,
+              borderColor: theme.colors.outline,
+            },
+          ]}
+        >
+          <View
+            style={{
+              width: DAY_CANVAS_BASE_WIDTH,
+              height: normalizedCollage.collageHeight,
+              transform: [
+                { translateX: (DAY_CANVAS_BASE_WIDTH * (autoFitScale - 1)) / 2 },
+                {
+                  translateY:
+                    (normalizedCollage.collageHeight * (autoFitScale - 1)) / 2,
+                },
+                { scale: autoFitScale },
+              ],
+            }}
+          >
+            <NotebookBackground
+              variant="plainPaper"
+              style={{
+                width: DAY_CANVAS_BASE_WIDTH,
+                height: normalizedCollage.collageHeight,
+              }}
+            >
+              <View style={{ width: DAY_CANVAS_BASE_WIDTH, height: normalizedCollage.collageHeight, position: 'relative' }}>
+                {elements.map((el) => {
+                  const topY = Math.max(0, el.y - normalizedCollage.offsetElY);
+                  const transform = el.rotationDeg
+                    ? [{ rotate: `${el.rotationDeg}deg` }]
+                    : undefined;
+
+                  if (el.kind === 'drawing') {
+                    const strokes = el.meta.strokes ?? [];
+                    return (
                       <View
+                        key={el.item.id}
+                        pointerEvents="none"
                         style={[
-                          styles.photoMissing,
+                          styles.absElement,
                           {
-                            width: el.width - 16,
-                            height: Math.max(96, el.height - 42),
-                            backgroundColor: theme.colors.surfaceVariant,
+                            left: el.x,
+                            top: topY,
+                            width: el.width,
+                            height: el.height,
+                            zIndex: el.zIndex,
                           },
                         ]}
                       >
-                        <Ionicons name="image-outline" size={24} color={theme.colors.onSurfaceMuted} />
+                        <Svg width={el.width} height={el.height}>
+                          {strokes.map((st, idx) => (
+                            <Path
+                              key={idx}
+                              d={st.d}
+                              stroke={st.color}
+                              strokeWidth={st.strokeWidth}
+                              fill="none"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          ))}
+                        </Svg>
                       </View>
-                    )}
-                    {el.item.text_content ? (
-                      <Text
-                        numberOfLines={2}
+                    );
+                  }
+
+                  if (el.kind === 'note') {
+                    return (
+                      <View
+                        key={el.item.id}
                         style={[
-                          styles.polaroidCaption,
-                          { color: theme.colors.onSurface, fontFamily: journalFont.fontFamily },
+                          styles.absElement,
+                          styles.floatingNoteCard,
+                          theme.shadows.paper,
+                          {
+                            left: el.x,
+                            top: topY,
+                            width: el.width,
+                            minHeight: el.height,
+                            zIndex: el.zIndex,
+                            backgroundColor: theme.colors.notebook.tapePeach,
+                            borderColor: theme.colors.outline,
+                            borderRadius: theme.radii.sm,
+                            transform,
+                          },
                         ]}
                       >
-                        {el.item.text_content}
-                      </Text>
-                    ) : null}
-                  </Pressable>
-                );
-              }
+                        <Text
+                          style={[
+                            styles.noteText,
+                            {
+                              color: journalFont.inkColor,
+                              fontFamily: journalFont.fontFamily,
+                            },
+                          ]}
+                        >
+                          {el.item.text_content}
+                        </Text>
+                      </View>
+                    );
+                  }
 
-              if (el.kind === 'video') {
-                const upload = uploads.find((u) => u.item_id === el.item.id);
-                const uri = resolveMediaDisplayUri({
-                  mediaPath: el.item.media_path,
-                  localUploadUri: upload?.local_uri,
-                  signedUrl: signedUrls[el.item.id],
-                });
-                return (
-                  <View
-                    key={el.item.id}
-                    style={[
-                      styles.absElement,
-                      {
-                        left: el.x,
-                        top: el.y,
-                        width: el.width,
-                        zIndex: el.zIndex,
-                        transform,
-                      },
-                    ]}
-                  >
-                    <VideoMemoryCard
-                      uri={uri || ''}
-                      durationSec={el.item.duration_sec}
-                      caption={el.item.text_content}
-                    />
-                  </View>
-                );
-              }
+                  if (el.kind === 'photo') {
+                    const upload = uploads.find((u) => u.item_id === el.item.id);
+                    const fullUri = resolveMediaDisplayUri({
+                      mediaPath: el.item.media_path,
+                      localUploadUri: upload?.local_uri,
+                      signedUrl: signedUrls[el.item.id],
+                    });
+                    const thumbUri =
+                      resolveMediaDisplayUri({
+                        mediaPath: el.item.thumbnail_path ?? el.item.media_path,
+                        localUploadUri: upload?.local_uri,
+                        signedUrl: signedUrls[el.item.id],
+                      }) ?? fullUri;
+                    return (
+                      <Pressable
+                        key={el.item.id}
+                        accessibilityRole="button"
+                        accessibilityLabel={el.item.text_content || 'Open photo'}
+                        onPress={() => {
+                          if (fullUri) {
+                            onPressPhoto({
+                              id: el.item.id,
+                              uri: fullUri,
+                              caption: el.item.text_content,
+                            });
+                          }
+                        }}
+                        style={[
+                          styles.absElement,
+                          styles.polaroidCard,
+                          theme.shadows.paper,
+                          {
+                            left: el.x,
+                            top: topY,
+                            width: el.width,
+                            zIndex: el.zIndex,
+                            backgroundColor: theme.colors.notebook.polaroidFrame,
+                            borderColor: theme.colors.outline,
+                            transform,
+                          },
+                        ]}
+                      >
+                        {thumbUri ? (
+                          <Image
+                            source={{ uri: thumbUri }}
+                            style={{ width: el.width - 16, height: Math.max(96, el.height - 42) }}
+                            resizeMode="cover"
+                          />
+                        ) : (
+                          <View
+                            style={[
+                              styles.photoMissing,
+                              {
+                                width: el.width - 16,
+                                height: Math.max(96, el.height - 42),
+                                backgroundColor: theme.colors.surfaceVariant,
+                              },
+                            ]}
+                          >
+                            <Ionicons name="image-outline" size={24} color={theme.colors.onSurfaceMuted} />
+                          </View>
+                        )}
+                        {el.item.text_content ? (
+                          <Text
+                            numberOfLines={2}
+                            style={[
+                              styles.polaroidCaption,
+                              { color: theme.colors.onSurface, fontFamily: journalFont.fontFamily },
+                            ]}
+                          >
+                            {el.item.text_content}
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                    );
+                  }
 
-              const voiceUri = resolveMediaDisplayUri({
-                mediaPath: el.item.media_path,
-                signedUrl: signedUrls[el.item.id],
-              });
-              return (
-                <View
-                  key={el.item.id}
-                  style={[
-                    styles.absElement,
-                    {
-                      left: el.x,
-                      top: el.y,
-                      width: el.width,
-                      zIndex: el.zIndex,
-                      transform,
-                    },
-                  ]}
-                >
-                  <VoiceNoteCard
-                    uri={voiceUri || ''}
-                    durationSec={el.item.duration_sec ?? 15}
-                    caption={el.item.text_content ?? undefined}
-                  />
-                </View>
-              );
-            })}
+                  if (el.kind === 'video') {
+                    const upload = uploads.find((u) => u.item_id === el.item.id);
+                    const uri = resolveMediaDisplayUri({
+                      mediaPath: el.item.media_path,
+                      localUploadUri: upload?.local_uri,
+                      signedUrl: signedUrls[el.item.id],
+                    });
+                    return (
+                      <View
+                        key={el.item.id}
+                        style={[
+                          styles.absElement,
+                          {
+                            left: el.x,
+                            top: topY,
+                            width: el.width,
+                            zIndex: el.zIndex,
+                            transform,
+                          },
+                        ]}
+                      >
+                        <VideoMemoryCard
+                          uri={uri || ''}
+                          durationSec={el.item.duration_sec}
+                          caption={el.item.text_content}
+                        />
+                      </View>
+                    );
+                  }
+
+                  const voiceUri = resolveMediaDisplayUri({
+                    mediaPath: el.item.media_path,
+                    signedUrl: signedUrls[el.item.id],
+                  });
+                  return (
+                    <View
+                      key={el.item.id}
+                      style={[
+                        styles.absElement,
+                        {
+                          left: el.x,
+                          top: topY,
+                          width: el.width,
+                          zIndex: el.zIndex,
+                          transform,
+                        },
+                      ]}
+                    >
+                      <VoiceNoteCard
+                        uri={voiceUri || ''}
+                        durationSec={el.item.duration_sec ?? 15}
+                        caption={el.item.text_content ?? undefined}
+                      />
+                    </View>
+                  );
+                })}
+              </View>
+            </NotebookBackground>
           </View>
-        </NotebookBackground>
-      </View>
+        </View>
+      )}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
+  rootColumn: {
+    width: '100%',
+    gap: 12,
+  },
+  readableWritingSheet: {
+    borderRadius: 6,
+    overflow: 'hidden',
+  },
+  readableWritingInner: {
+    paddingLeft: 46,
+    paddingRight: 18,
+    paddingTop: 14,
+    paddingBottom: 16,
+    gap: 10,
+  },
   outerFrame: {
     alignSelf: 'center',
     overflow: 'hidden',
-    marginVertical: 8,
+    marginVertical: 4,
+    borderRadius: 6,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   sheetInner: {
     paddingLeft: 46,

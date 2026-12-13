@@ -2,8 +2,8 @@
  * Optional On-Device Quantized Small Language Model (SLM) Manager & Runtime
  *
  * - Curates compact open-source GGUF models (360M -> 1B, Q4_K_M)
- * - Downloads strictly over explicit opt-in action into `documentDirectory/tapaday_models/`
- * - Downloads atomically via `.part` staging + byte-bounds + GGUF magic + optional SHA-256 verification
+ * - Imports user-supplied local GGUF files into `documentDirectory/tapaday_models/` (strictly offline)
+ * - Stages atomically via `.part` staging + byte-bounds + GGUF magic + optional SHA-256 verification
  * - Enforces uniform RAM gates, timeout, AbortSignal cancellation, and post-inference cooldown unload
  */
 
@@ -27,7 +27,6 @@ export interface LocalSlmSpec {
   minRamMb: number;
   contextLimit: number;
   filename: string;
-  downloadUrl: string;
   description: string;
 }
 
@@ -44,8 +43,6 @@ export const LOCAL_SLM_CATALOG: LocalSlmSpec[] = [
     minRamMb: 3500,
     contextLimit: 1024,
     filename: 'SmolLM2-360M-Instruct-Q4_K_M.gguf',
-    downloadUrl:
-      'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
     description: 'Ultra-lightweight model for short topic summaries on 4 GB+ devices.',
   },
   {
@@ -60,8 +57,6 @@ export const LOCAL_SLM_CATALOG: LocalSlmSpec[] = [
     minRamMb: 4096,
     contextLimit: 1024,
     filename: 'Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
-    downloadUrl:
-      'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
     description: 'Compact mid-tier model balanced for concise bullet recaps.',
   },
   {
@@ -76,8 +71,6 @@ export const LOCAL_SLM_CATALOG: LocalSlmSpec[] = [
     minRamMb: 5800,
     contextLimit: 1024,
     filename: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
-    downloadUrl:
-      'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf',
     description: 'Reflective tone with 2-thread cool mode & auto-unload for 6 GB+ phones.',
   },
 ];
@@ -289,8 +282,9 @@ export class LocalAiManager {
     return result;
   }
 
-  async downloadModel(
+  async importModelFile(
     modelId: string,
+    sourceUri: string,
     onProgress?: (progress01: number) => void,
   ): Promise<{ success: boolean; localUri?: string; error?: string; cancelled?: boolean }> {
     const spec = LOCAL_SLM_CATALOG.find((m) => m.id === modelId);
@@ -304,6 +298,10 @@ export class LocalAiManager {
       return { success: false, error: gate.reason };
     }
 
+    if (!sourceUri) {
+      return { success: false, error: 'No local GGUF file was selected.' };
+    }
+
     await this.ensureDirectory();
     const targetUri = this.getModelPath(spec);
     const partUri = `${targetUri}.part`;
@@ -312,82 +310,47 @@ export class LocalAiManager {
     await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
 
     try {
-      if (typeof FileSystem.createDownloadResumable !== 'function') {
-        return { success: false, error: 'File download manager unavailable in this runtime.' };
-      }
+      onProgress?.(0.2);
+      await FileSystem.copyAsync({ from: sourceUri, to: partUri });
+      onProgress?.(0.75);
 
-      const downloadResumable = FileSystem.createDownloadResumable(
-        spec.downloadUrl,
-        partUri,
-        { md5: true },
-        (dp) => {
-          if (dp.totalBytesExpectedToWrite > 0 && onProgress) {
-            onProgress(
-              Math.min(1, dp.totalBytesWritten / dp.totalBytesExpectedToWrite),
-            );
-          }
-        },
-      );
-
-      this.activeDownloads.set(modelId, {
-        cancelAsync: async () => {
-          await downloadResumable.cancelAsync().catch(() => {});
-        },
-      });
-
-      const res = await downloadResumable.downloadAsync();
-      this.activeDownloads.delete(modelId);
-
-      if (!res?.uri) {
-        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
-        return { success: false, cancelled: true, error: 'Download cancelled or incomplete.' };
-      }
-
-      // Check MD5 header mismatch if server provided md5 and FileSystem checked md5
-      if (res.md5) {
-        const partInfo = await FileSystem.getInfoAsync(res.uri, { md5: true }).catch(() => null);
-        const fileMd5 = (partInfo as { md5?: string } | null)?.md5;
-        if (fileMd5 && fileMd5.toLowerCase() !== res.md5.toLowerCase()) {
-          await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
-          return {
-            success: false,
-            error: 'Downloaded model checksum did not match. Partial file removed.',
-          };
-        }
-      }
-
-      const integrity = await verifyModelFileIntegrity(res.uri, spec);
+      const integrity = await verifyModelFileIntegrity(partUri, spec);
       if (!integrity.valid) {
         await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
         return {
           success: false,
-          error: integrity.reason || 'Downloaded model failed integrity check.',
+          error: integrity.reason || 'Selected GGUF model failed integrity check.',
         };
       }
 
       // Atomic promote from .part -> targetUri
       await FileSystem.deleteAsync(targetUri, { idempotent: true }).catch(() => {});
       if (typeof FileSystem.moveAsync === 'function') {
-        await FileSystem.moveAsync({ from: res.uri, to: targetUri });
+        await FileSystem.moveAsync({ from: partUri, to: targetUri });
       } else {
-        await FileSystem.copyAsync({ from: res.uri, to: targetUri });
-        await FileSystem.deleteAsync(res.uri, { idempotent: true }).catch(() => {});
+        await FileSystem.copyAsync({ from: partUri, to: targetUri });
+        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
       }
 
       if (typeof FileSystem.writeAsStringAsync === 'function') {
-        const receipt = spec.sha256 ?? (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, `${spec.id}:${integrity.sizeBytes}`).catch(() => ''));
+        const receipt =
+          spec.sha256 ??
+          (await Crypto.digestStringAsync(
+            Crypto.CryptoDigestAlgorithm.SHA256,
+            `${spec.id}:${integrity.sizeBytes}`,
+          ).catch(() => ''));
         if (receipt) {
           await FileSystem.writeAsStringAsync(`${targetUri}.sha256`, receipt).catch(() => {});
         }
       }
 
+      onProgress?.(1);
       return { success: true, localUri: targetUri };
     } catch (err: any) {
-      this.activeDownloads.delete(modelId);
       await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
       return {
         success: false,
-        error: err?.message || 'Failed to download offline AI model.',
+        error: err?.message || 'Failed to import local offline AI model.',
       };
     }
   }

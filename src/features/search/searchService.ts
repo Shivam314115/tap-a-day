@@ -210,6 +210,8 @@ export class SearchService {
 
     const query = filters.query?.trim().toLocaleLowerCase();
     if (query) {
+      const existingIds = new Set(results.map((r) => r.id));
+      const existingDates = new Set(results.map((r) => r.date));
       const [tasks, taggedMemories] = await Promise.all([
         taskRepository.getAllTasks(),
         organizationRepository.getAllTaggedMemories(),
@@ -220,15 +222,17 @@ export class SearchService {
       >();
       tasks
         .filter((task) => task.title.toLocaleLowerCase().includes(query))
-        .forEach((task) =>
+        .forEach((task) => {
+          if (existingDates.has(task.memory_date)) return;
           candidates.set(`date:${task.memory_date}`, {
             date: task.memory_date,
             snippet: `Task: ${task.title}`,
-          }),
-        );
+          });
+        });
       taggedMemories
         .filter((entry) => entry.tag.toLocaleLowerCase().includes(query))
         .forEach((entry) => {
+          if (existingIds.has(entry.memoryId)) return;
           const key = `memory:${entry.memoryId}`;
           if (!candidates.has(key)) {
             candidates.set(key, {
@@ -238,13 +242,15 @@ export class SearchService {
           }
         });
 
+      const resolvedMems: { mem: LocalMemory; snippet: string }[] = [];
       for (const candidate of candidates.values()) {
+        if (resolvedMems.length >= 60) break;
         const memory = candidate.memoryId
           ? await localMemoryRepository.getMemoryById(candidate.memoryId)
           : candidate.date
             ? await localMemoryRepository.getMemoryByDate(candidate.date)
             : null;
-        if (!memory || sealedIds.has(memory.id) || results.some((result) => result.id === memory.id)) continue;
+        if (!memory || sealedIds.has(memory.id) || existingIds.has(memory.id)) continue;
         if (filters.date && memory.date !== filters.date) continue;
         if (filters.year && !memory.date.startsWith(`${filters.year}-`)) continue;
         if (filters.mood && memory.mood !== filters.mood) continue;
@@ -253,22 +259,36 @@ export class SearchService {
           !memory.place_name?.toLocaleLowerCase().includes(filters.place.toLocaleLowerCase())
         ) continue;
         if (filters.isHighlightOnly && !memory.is_highlight) continue;
+        existingIds.add(memory.id);
+        resolvedMems.push({ mem: memory, snippet: candidate.snippet });
+      }
 
-        const items = await localMemoryRepository.getItemsByMemoryId(memory.id);
-        results.push({
-          id: memory.id,
-          date: memory.date,
-          title: memory.title,
-          mood: (memory.mood as MoodType) ?? null,
-          place_name: memory.place_name ?? null,
-          is_highlight: memory.is_highlight,
-          snippet: candidate.snippet,
-          has_photo: items.some((item) => item.item_type === 'photo'),
-          has_video: items.some((item) => item.item_type === 'video'),
-          has_voice: items.some((item) => item.item_type === 'voice'),
-          is_offline_result: true,
-          is_pinned: memory.is_pinned ?? false,
-        });
+      if (resolvedMems.length > 0) {
+        const itemsMap =
+          typeof localMemoryRepository.getItemsByMemoryIds === 'function'
+            ? await localMemoryRepository.getItemsByMemoryIds(
+                resolvedMems.map((r) => r.mem.id),
+              )
+            : new Map();
+        for (const { mem: memory, snippet } of resolvedMems) {
+          const items =
+            itemsMap.get(memory.id) ??
+            (await localMemoryRepository.getItemsByMemoryId(memory.id));
+          results.push({
+            id: memory.id,
+            date: memory.date,
+            title: memory.title,
+            mood: (memory.mood as MoodType) ?? null,
+            place_name: memory.place_name ?? null,
+            is_highlight: memory.is_highlight,
+            snippet,
+            has_photo: items.some((item: any) => item.item_type === 'photo'),
+            has_video: items.some((item: any) => item.item_type === 'video'),
+            has_voice: items.some((item: any) => item.item_type === 'voice'),
+            is_offline_result: true,
+            is_pinned: memory.is_pinned ?? false,
+          });
+        }
       }
     }
 

@@ -11,6 +11,7 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as DocumentPicker from 'expo-document-picker';
 import { useTheme } from '@/src/theme';
 import {
   NotebookBackground,
@@ -91,18 +92,29 @@ export default function SettingsAdvancedScreen() {
   const handleDownloadModel = async (spec: LocalSlmSpec) => {
     if (downloadingModelId) return;
     haptics.selection();
-    setDownloadingModelId(spec.id);
-    setDownloadProgress(0);
-    setStatusMessage(`Downloading ${spec.name} (verifying GGUF integrity)...`);
 
     try {
-      const res = await localAiManager.downloadModel(spec.id, (p) =>
-        setDownloadProgress(p),
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets?.[0]?.uri) {
+        return;
+      }
+
+      setDownloadingModelId(spec.id);
+      setDownloadProgress(0);
+      setStatusMessage(`Importing ${spec.name} (verifying GGUF integrity)...`);
+
+      const res = await localAiManager.importModelFile(
+        spec.id,
+        picked.assets[0].uri,
+        (p) => setDownloadProgress(p),
       );
       if (!res.success) {
-        setStatusMessage(res.error || 'Download failed.');
+        setStatusMessage(res.error || 'Import failed.');
         if (!res.cancelled) {
-          Alert.alert('Download Notice', res.error || 'Could not download model.');
+          Alert.alert('Import Notice', res.error || 'Could not import model.');
         }
       } else {
         await setSelectedModelId(spec.id);
@@ -110,8 +122,8 @@ export default function SettingsAdvancedScreen() {
         setStatusMessage(`${spec.name} verified and ready.`);
       }
     } catch {
-      setStatusMessage('The local model could not be downloaded.');
-      Alert.alert('Model Download', 'The local model could not be downloaded.');
+      setStatusMessage('The local model could not be imported.');
+      Alert.alert('Model Import', 'The local model could not be imported.');
     } finally {
       setDownloadingModelId(null);
       setDownloadProgress(0);
@@ -122,7 +134,7 @@ export default function SettingsAdvancedScreen() {
     await localAiManager.cancelDownload(modelId);
     setDownloadingModelId(null);
     setDownloadProgress(0);
-    setStatusMessage('Model download cancelled and partial file removed.');
+    setStatusMessage('Model import cancelled and partial file removed.');
   };
 
   const handleDeleteModel = async (modelId: string) => {
@@ -134,34 +146,32 @@ export default function SettingsAdvancedScreen() {
     setStatusMessage('Model deleted from device.');
   };
 
-  const handleDownloadVoiceModel = () => {
+  const handleDownloadVoiceModel = async () => {
     if (!voiceAsrSupported || downloadingVoiceModel) return;
-    Alert.alert(
-      'Download Speech Model',
-      `Download ${voiceSpec.name} (~${voiceSpec.approxSizeMb} MB) once over Wi-Fi/data so voice notes can be transcribed completely offline?`,
-      [
-        { text: 'Not Now', style: 'cancel' },
-        {
-          text: 'Download',
-          onPress: async () => {
-            setDownloadingVoiceModel(true);
-            setVoiceDownloadProgress(0);
-            try {
-              const res = await voiceAsr.downloadModelWithConsent((p) =>
-                setVoiceDownloadProgress(p),
-              );
-              if (!res.success && !res.cancelled) {
-                Alert.alert('Speech Model', res.error || 'Could not download speech model.');
-              }
-              await refreshModels();
-            } finally {
-              setDownloadingVoiceModel(false);
-              setVoiceDownloadProgress(0);
-            }
-          },
-        },
-      ],
-    );
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: '*/*',
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets?.[0]?.uri) {
+        return;
+      }
+
+      setDownloadingVoiceModel(true);
+      setVoiceDownloadProgress(0);
+      const res = await voiceAsr.importModelFile(picked.assets[0].uri, (p) =>
+        setVoiceDownloadProgress(p),
+      );
+      if (!res.success && !res.cancelled) {
+        Alert.alert('Speech Model', res.error || 'Could not import speech model.');
+      }
+      await refreshModels();
+    } catch {
+      Alert.alert('Speech Model', 'Could not import local Whisper model file.');
+    } finally {
+      setDownloadingVoiceModel(false);
+      setVoiceDownloadProgress(0);
+    }
   };
 
   return (
@@ -286,7 +296,7 @@ export default function SettingsAdvancedScreen() {
                 { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
               ]}
             >
-              Downloads only when you tap Download. Partial or corrupt GGUF files are rejected automatically.
+              Import a local open-source `.gguf` file from your phone storage. Strict local-only mode makes zero network downloads; partial or corrupt GGUF files are rejected automatically.
             </Text>
 
             {catalog.map((spec) => {
@@ -335,7 +345,7 @@ export default function SettingsAdvancedScreen() {
                     >
                       {gate.allowed
                         ? `Min RAM: ${(spec.minRamMb / 1024).toFixed(1)} GB · ${
-                            isDownloaded ? 'Verified GGUF ready' : 'Optional download'
+                            isDownloaded ? 'Verified GGUF ready' : 'Optional local GGUF import'
                           }`
                         : gate.reason}
                     </Text>
@@ -404,7 +414,7 @@ export default function SettingsAdvancedScreen() {
                       </Text>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`Cancel ${spec.name} download`}
+                        accessibilityLabel={`Cancel ${spec.name} import`}
                         onPress={() => void handleCancelDownload(spec.id)}
                         style={[
                           styles.pillBtn,
@@ -428,7 +438,7 @@ export default function SettingsAdvancedScreen() {
                   ) : (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Download ${spec.name}`}
+                      accessibilityLabel={`Import ${spec.name}`}
                       disabled={!gate.allowed || Boolean(downloadingModelId) || !smartFeaturesEnabled}
                       onPress={() => void handleDownloadModel(spec)}
                       style={[
@@ -448,7 +458,7 @@ export default function SettingsAdvancedScreen() {
                           fontSize: 12,
                         }}
                       >
-                        Download
+                        Import
                       </Text>
                     </Pressable>
                   )}
@@ -502,8 +512,8 @@ export default function SettingsAdvancedScreen() {
                     ]}
                   >
                     {voiceModelDownloaded
-                      ? 'Downloaded and ready for background transcription.'
-                      : 'Not downloaded yet. Downloads only with your consent.'}
+                      ? 'Imported and ready for background transcription.'
+                      : 'Not imported yet. Import a local ggml-tiny.en-q5_1.bin file from device storage.'}
                   </Text>
                 </View>
 
@@ -532,7 +542,7 @@ export default function SettingsAdvancedScreen() {
                 ) : downloadingVoiceModel ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Cancel speech model download"
+                    accessibilityLabel="Cancel speech model import"
                     onPress={() => void voiceAsr.cancelDownload()}
                     style={[
                       styles.pillBtn,
@@ -552,8 +562,8 @@ export default function SettingsAdvancedScreen() {
                 ) : (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Download speech model"
-                    onPress={handleDownloadVoiceModel}
+                    accessibilityLabel="Import speech model"
+                    onPress={() => void handleDownloadVoiceModel()}
                     style={[
                       styles.pillBtn,
                       { borderColor: theme.colors.primary, borderRadius: theme.radii.sm },
@@ -566,7 +576,7 @@ export default function SettingsAdvancedScreen() {
                         fontSize: 12,
                       }}
                     >
-                      Download
+                      Import
                     </Text>
                   </Pressable>
                 )}

@@ -458,7 +458,7 @@ export default function ExportStudioScreen() {
                 </View>
 
                 <View style={styles.rowBetween}>
-                  <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
+                  <Text style={{ flex: 1, marginRight: 12, color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
                     Blur sensitive entry text
                   </Text>
                   <Switch
@@ -471,7 +471,7 @@ export default function ExportStudioScreen() {
                 </View>
 
                 <View style={styles.rowBetween}>
-                  <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
+                  <Text style={{ flex: 1, marginRight: 12, color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
                     Remove watermark ({canRemoveWatermark ? 'Plus Unlocked' : 'Plus'})
                   </Text>
                   <Switch

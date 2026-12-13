@@ -189,6 +189,14 @@ export class OrganizationRepository {
     return rows.map((row) => row.memory_id);
   }
 
+  async getCollectionIdsForMemory(memoryId: string): Promise<string[]> {
+    const rows = await this.db.getAllAsync<{ collection_id: string }>(
+      `SELECT collection_id FROM local_collection_memories WHERE memory_id = ?`,
+      [memoryId],
+    );
+    return rows.map((row) => row.collection_id);
+  }
+
   async deleteCollection(collectionId: string): Promise<void> {
     await this.db.runAsync(
       `DELETE FROM local_collection_memories WHERE collection_id = ?`,

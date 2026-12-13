@@ -41,7 +41,11 @@ export async function syncMemoryFts(
          m.id,
          m.date,
          COALESCE(m.title, ''),
-         COALESCE((SELECT GROUP_CONCAT(COALESCE(i.text_content, '') || ' ' || COALESCE(i.transcript_text, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content IS NOT NULL OR i.transcript_text IS NOT NULL)), ''),
+         TRIM(
+           COALESCE((SELECT GROUP_CONCAT(COALESCE(i.text_content, '') || ' ' || COALESCE(i.transcript_text, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content IS NOT NULL OR i.transcript_text IS NOT NULL)), '')
+           || ' ' ||
+           COALESCE((SELECT GROUP_CONCAT(tk.title, ' ') FROM local_tasks tk WHERE tk.memory_date = m.date), '')
+         ),
          COALESCE((SELECT GROUP_CONCAT(COALESCE(i.ocr_text, '') || ' ' || COALESCE(i.ai_context, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.ocr_text IS NOT NULL OR i.ai_context IS NOT NULL)), ''),
          COALESCE(m.place_name, ''),
          COALESCE(m.mood, ''),
@@ -76,7 +80,11 @@ export async function rebuildFtsIndex(db: ILocalDb = localDb): Promise<boolean> 
         m.id,
         m.date,
         COALESCE(m.title, ''),
-        COALESCE((SELECT GROUP_CONCAT(COALESCE(i.text_content, '') || ' ' || COALESCE(i.transcript_text, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content IS NOT NULL OR i.transcript_text IS NOT NULL)), ''),
+        TRIM(
+          COALESCE((SELECT GROUP_CONCAT(COALESCE(i.text_content, '') || ' ' || COALESCE(i.transcript_text, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content IS NOT NULL OR i.transcript_text IS NOT NULL)), '')
+          || ' ' ||
+          COALESCE((SELECT GROUP_CONCAT(tk.title, ' ') FROM local_tasks tk WHERE tk.memory_date = m.date), '')
+        ),
         COALESCE((SELECT GROUP_CONCAT(COALESCE(i.ocr_text, '') || ' ' || COALESCE(i.ai_context, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.ocr_text IS NOT NULL OR i.ai_context IS NOT NULL)), ''),
         COALESCE(m.place_name, ''),
         COALESCE(m.mood, ''),

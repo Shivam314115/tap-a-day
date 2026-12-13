@@ -5,8 +5,9 @@
  * freely position across the large pinch-zoomable journal page.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   GestureResponderEvent,
   Image,
   Pressable,
@@ -30,18 +31,19 @@ function useCanvasDrag(params: {
   onPress?: () => void;
 }) {
   const { id, x, y, zoomScale, editable, onDragStateChange, onMoveEnd, onPress } = params;
-  const [dragDelta, setDragDelta] = useState<{ dx: number; dy: number }>({
-    dx: 0,
-    dy: 0,
-  });
+  const [pan] = useState(() => new Animated.ValueXY({ x: 0, y: 0 }));
   const [isDragging, setIsDragging] = useState(false);
   const startPointRef = useRef<{ x: number; y: number } | null>(null);
   const clampedScale = Math.max(0.45, zoomScale);
 
+  useEffect(() => {
+    pan.setValue({ x: 0, y: 0 });
+  }, [x, y, pan]);
+
   const resetDrag = () => {
     startPointRef.current = null;
     setIsDragging(false);
-    setDragDelta({ dx: 0, dy: 0 });
+    pan.setValue({ x: 0, y: 0 });
     onDragStateChange?.(false);
   };
 
@@ -65,10 +67,9 @@ function useCanvasDrag(params: {
         resetDrag();
         return;
       }
-      setDragDelta({
-        dx: (e.nativeEvent.pageX - startPointRef.current.x) / clampedScale,
-        dy: (e.nativeEvent.pageY - startPointRef.current.y) / clampedScale,
-      });
+      const dx = (e.nativeEvent.pageX - startPointRef.current.x) / clampedScale;
+      const dy = (e.nativeEvent.pageY - startPointRef.current.y) / clampedScale;
+      pan.setValue({ x: dx, y: dy });
     },
     onResponderRelease: (e: GestureResponderEvent) => {
       if (!editable || !startPointRef.current) return;
@@ -89,10 +90,8 @@ function useCanvasDrag(params: {
   };
 
   return {
-    dragDelta,
+    pan,
     isDragging,
-    currentLeft: Math.max(0, x + dragDelta.dx),
-    currentTop: Math.max(0, y + dragDelta.dy),
     responderHandlers,
   };
 }
@@ -119,7 +118,7 @@ export interface DraggablePolaroidProps {
   onDelete?: (id: string) => void;
 }
 
-export function DraggablePolaroid({
+export const DraggablePolaroid = React.memo(function DraggablePolaroid({
   id,
   uri,
   caption,
@@ -147,18 +146,22 @@ export function DraggablePolaroid({
   });
 
   return (
-    <View
+    <Animated.View
       {...drag.responderHandlers}
       style={[
         styles.polaroidFrame,
         drag.isDragging ? theme.shadows.raised : theme.shadows.polaroid,
         {
-          left: drag.currentLeft,
-          top: drag.currentTop,
+          left: Math.max(0, x),
+          top: Math.max(0, y),
           backgroundColor: theme.colors.notebook.polaroidFrame,
           borderColor: drag.isDragging ? theme.colors.primary : theme.colors.outline,
           borderRadius: theme.radii.sm,
-          transform: [{ rotate: `${drag.isDragging ? 0 : tiltDeg}deg` }],
+          transform: [
+            { translateX: drag.pan.x },
+            { translateY: drag.pan.y },
+            { rotate: `${drag.isDragging ? 0 : tiltDeg}deg` },
+          ],
         },
       ]}
       accessibilityLabel={`Movable Polaroid photo${caption ? `: ${caption}` : ''}`}
@@ -217,9 +220,9 @@ export function DraggablePolaroid({
           Drag photo anywhere
         </Text>
       )}
-    </View>
+    </Animated.View>
   );
-}
+});
 
 export interface DraggableVideoCardProps {
   id: string;
@@ -236,7 +239,7 @@ export interface DraggableVideoCardProps {
   onDelete?: (id: string) => void;
 }
 
-export function DraggableVideoCard({
+export const DraggableVideoCard = React.memo(function DraggableVideoCard({
   id,
   thumbnailUri,
   caption,
@@ -264,18 +267,22 @@ export function DraggableVideoCard({
   });
 
   return (
-    <View
+    <Animated.View
       {...drag.responderHandlers}
       style={[
         styles.polaroidFrame,
         drag.isDragging ? theme.shadows.raised : theme.shadows.polaroid,
         {
-          left: drag.currentLeft,
-          top: drag.currentTop,
+          left: Math.max(0, x),
+          top: Math.max(0, y),
           backgroundColor: theme.colors.notebook.polaroidFrame,
           borderColor: drag.isDragging ? theme.colors.primary : theme.colors.outline,
           borderRadius: theme.radii.sm,
-          transform: [{ rotate: `${drag.isDragging ? 0 : 1.2}deg` }],
+          transform: [
+            { translateX: drag.pan.x },
+            { translateY: drag.pan.y },
+            { rotate: `${drag.isDragging ? 0 : 1.2}deg` },
+          ],
         },
       ]}
       accessibilityLabel={`Movable video clip${caption ? `: ${caption}` : ''}`}
@@ -357,9 +364,9 @@ export function DraggableVideoCard({
       >
         {caption || 'Drag video anywhere'}
       </Text>
-    </View>
+    </Animated.View>
   );
-}
+});
 
 export interface DraggableVoiceCardProps {
   id: string;
@@ -375,7 +382,7 @@ export interface DraggableVoiceCardProps {
   onDelete?: (id: string) => void;
 }
 
-export function DraggableVoiceCard({
+export const DraggableVoiceCard = React.memo(function DraggableVoiceCard({
   id,
   caption,
   durationSec,
@@ -402,19 +409,23 @@ export function DraggableVoiceCard({
   });
 
   return (
-    <View
+    <Animated.View
       {...drag.responderHandlers}
       style={[
         styles.voiceCard,
         drag.isDragging ? theme.shadows.raised : theme.shadows.paper,
         {
-          left: drag.currentLeft,
-          top: drag.currentTop,
+          left: Math.max(0, x),
+          top: Math.max(0, y),
           backgroundColor: theme.colors.surface,
           borderColor: drag.isDragging
             ? theme.colors.primary
             : theme.colors.notebook.violet,
           borderRadius: theme.radii.sm,
+          transform: [
+            { translateX: drag.pan.x },
+            { translateY: drag.pan.y },
+          ],
         },
       ]}
       accessibilityLabel={`Movable voice note${caption ? `: ${caption}` : ''}`}
@@ -473,9 +484,9 @@ export function DraggableVoiceCard({
           </Text>
         </View>
       </View>
-    </View>
+    </Animated.View>
   );
-}
+});
 
 export interface DraggableInkNoteProps {
   id: string;
@@ -490,7 +501,7 @@ export interface DraggableInkNoteProps {
   onDelete?: (id: string) => void;
 }
 
-export function DraggableInkNote({
+export const DraggableInkNote = React.memo(function DraggableInkNote({
   id,
   text,
   x,
@@ -515,18 +526,22 @@ export function DraggableInkNote({
   });
 
   return (
-    <View
+    <Animated.View
       style={[
         styles.inkNoteBox,
         drag.isDragging ? theme.shadows.raised : theme.shadows.paper,
         {
-          left: drag.currentLeft,
-          top: drag.currentTop,
+          left: Math.max(0, x),
+          top: Math.max(0, y),
           backgroundColor: theme.colors.surface,
           borderColor: drag.isDragging
             ? theme.colors.primary
             : theme.colors.notebook.marginPink,
           borderRadius: theme.radii.sm,
+          transform: [
+            { translateX: drag.pan.x },
+            { translateY: drag.pan.y },
+          ],
         },
       ]}
     >
@@ -583,9 +598,9 @@ export function DraggableInkNote({
           {text}
         </Text>
       )}
-    </View>
+    </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   polaroidFrame: {

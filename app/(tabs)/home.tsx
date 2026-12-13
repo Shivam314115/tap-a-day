@@ -144,8 +144,8 @@ export default function HomeScreen() {
   useEffect(() => {
     let isMounted = true;
     async function loadProfile() {
-      if (!user?.id) return;
-      const { data } = await profileRepository.getProfile(user.id);
+      const effectiveUserId = user?.id || 'local-user';
+      const { data } = await profileRepository.getProfile(effectiveUserId);
       if (data && isMounted) {
         setDisplayName(data.display_name);
         setDailyPrompt(getDailyPrompt(data.interests || [], new Date()));
@@ -170,24 +170,31 @@ export default function HomeScreen() {
       ]);
       setTodayMemory(existingToday);
       setSelectedMood((existingToday?.mood as MoodType) || null);
+      const batchedItemsMap =
+        typeof localMemoryRepository.getItemsByMemoryIds === 'function'
+          ? await localMemoryRepository.getItemsByMemoryIds(memories.map((m) => m.id))
+          : null;
       const memoriesWithItems = await Promise.all(
         memories.map(async (mem) => {
           try {
-            if (typeof localMemoryRepository.getItemsByMemoryId === 'function') {
-              const items = await localMemoryRepository.getItemsByMemoryId(mem.id);
-              if (Array.isArray(items)) {
-                const photoItem = items.find((it) => it.item_type === 'photo');
-                const videoItem = items.find((it) => it.item_type === 'video');
-                const textItem = items.find((it) => it.item_type === 'text');
-                return {
-                  ...mem,
-                  photoUrl:
-                    photoItem?.media_path ??
-                    videoItem?.thumbnail_path ??
-                    undefined,
-                  bodyPreview: textItem?.text_content ?? undefined,
-                };
-              }
+            const items = batchedItemsMap
+              ? batchedItemsMap.get(mem.id) ?? []
+              : typeof localMemoryRepository.getItemsByMemoryId === 'function'
+                ? await localMemoryRepository.getItemsByMemoryId(mem.id)
+                : [];
+            if (Array.isArray(items) && items.length > 0) {
+              const photoItem = items.find((it) => it.item_type === 'photo');
+              const videoItem = items.find((it) => it.item_type === 'video');
+              const textItem = items.find((it) => it.item_type === 'text');
+              return {
+                ...mem,
+                photoUrl:
+                  photoItem?.thumbnail_path ??
+                  photoItem?.media_path ??
+                  videoItem?.thumbnail_path ??
+                  undefined,
+                bodyPreview: textItem?.text_content ?? undefined,
+              };
             }
           } catch {
             // Safely fallback to memory object
@@ -715,16 +722,13 @@ const styles = StyleSheet.create({
     paddingBottom: 96,
   },
   header: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    flexDirection: 'column',
     alignItems: 'flex-start',
-    gap: 8,
-    marginBottom: 24,
+    gap: 10,
+    marginBottom: 20,
   },
   headerTitles: {
-    flex: 1,
-    marginRight: 12,
+    width: '100%',
   },
   dateText: {
     fontSize: 13,

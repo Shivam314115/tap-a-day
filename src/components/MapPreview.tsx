@@ -4,7 +4,6 @@ import {
   Text,
   StyleSheet,
   Pressable,
-  Linking,
   ViewStyle,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,19 +33,6 @@ export function MapPreview({
     typeof longitude === 'number' &&
     !isNaN(latitude) &&
     !isNaN(longitude);
-
-  const handleOpenMaps = async () => {
-    if (!hasCoords) return;
-    const url = `https://www.google.com/maps/search/?api=1&query=${latitude},${longitude}`;
-    try {
-      const supported = await Linking.canOpenURL(url);
-      if (supported) {
-        await Linking.openURL(url);
-      }
-    } catch {
-      // Graceful fallback
-    }
-  };
 
   return (
     <View
@@ -174,31 +160,6 @@ export function MapPreview({
         </View>
 
         <View style={styles.actionsContainer}>
-          {hasCoords && (
-            <Pressable
-              accessible
-              accessibilityRole="button"
-              accessibilityLabel="Open in Maps"
-              onPress={handleOpenMaps}
-              style={({ pressed }) => [
-                styles.actionButton,
-                {
-                  backgroundColor: theme.colors.background,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                  borderWidth: 1,
-                  opacity: pressed ? 0.75 : 1,
-                },
-              ]}
-            >
-              <Ionicons
-                name="navigate-outline"
-                size={16}
-                color={theme.colors.primary}
-              />
-            </Pressable>
-          )}
-
           {onEdit && (
             <Pressable
               accessible

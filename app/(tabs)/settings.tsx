@@ -86,7 +86,7 @@ export default function ShelfScreen() {
       accentColor: theme.colors.primary,
       onTap: () => {
         haptics.selection();
-        router.push('/(tabs)/year' as any);
+        router.push('/year' as any);
       },
       accessibilityLabel: `Open ${currentYear} Journal Volume`,
     },
@@ -441,13 +441,16 @@ const styles = StyleSheet.create({
   },
   sectionHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginTop: 8,
     marginBottom: 14,
   },
   sectionHeading: {
     fontSize: 18,
+    flexShrink: 1,
   },
   managePill: {
     minHeight: 44,
@@ -524,11 +527,15 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   linkLeft: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    marginRight: 10,
   },
   linkTitle: {
     fontSize: 15,
+    flexShrink: 1,
   },
 });

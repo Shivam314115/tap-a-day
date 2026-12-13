@@ -45,7 +45,7 @@ export default function InterestsScreen() {
       return;
     }
 
-    const userId = user?.id || 'mock-user-id';
+    const userId = user?.id || 'local-user';
     const success = await saveInterests(userId, selected);
 
     if (success || !user) {

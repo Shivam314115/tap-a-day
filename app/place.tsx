@@ -43,7 +43,6 @@ export default function PlaceScreen() {
   const [placeName, setPlaceName] = useState('');
   const [coords, setCoords] = useState<ILocationCoords | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
-  const [isLookingUp, setIsLookingUp] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [hasExistingPlace, setHasExistingPlace] = useState(false);
@@ -136,32 +135,6 @@ export default function PlaceScreen() {
     } finally {
       if (isMountedRef.current) {
         setIsDetecting(false);
-      }
-    }
-  };
-
-  const handleLookupCoords = async () => {
-    if (!placeName.trim() || isLookingUp) return;
-    setIsLookingUp(true);
-    setStatusMessage(null);
-
-    try {
-      const result = await platformLocation.geocodeAsync(placeName.trim());
-      if (!isMountedRef.current) return;
-
-      if (result) {
-        setCoords(result);
-        setStatusMessage('Coordinates found for this place.');
-      } else {
-        setStatusMessage('Could not pinpoint coordinates. Location will still be saved as typed.');
-      }
-    } catch {
-      if (isMountedRef.current) {
-        setStatusMessage('Could not pinpoint coordinates. Location will still be saved as typed.');
-      }
-    } finally {
-      if (isMountedRef.current) {
-        setIsLookingUp(false);
       }
     }
   };
@@ -592,44 +565,6 @@ export default function PlaceScreen() {
                 </Pressable>
               ))}
             </View>
-
-            {placeName.trim().length > 0 && !coords && (
-              <Pressable
-                accessible
-                accessibilityRole="button"
-                accessibilityLabel="Look up coordinates"
-                disabled={isLookingUp}
-                onPress={handleLookupCoords}
-                style={({ pressed }) => [
-                  styles.lookupButton,
-                  {
-                    backgroundColor: theme.colors.background,
-                    borderColor: theme.colors.outline,
-                    borderRadius: theme.radii.sm,
-                    opacity: isLookingUp ? 0.6 : pressed ? 0.8 : 1,
-                  },
-                ]}
-              >
-                {isLookingUp ? (
-                  <ActivityIndicator size="small" color={theme.colors.onSurface} />
-                ) : (
-                  <Ionicons
-                    name="search-outline"
-                    size={16}
-                    color={theme.colors.onSurface}
-                    style={styles.buttonIcon}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.lookupButtonText,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
-                  ]}
-                >
-                  {isLookingUp ? 'Searching coordinates...' : 'Pin on Map'}
-                </Text>
-              </Pressable>
-            )}
           </PaperSurface>
 
           {/* Map Preview */}

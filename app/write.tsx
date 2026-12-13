@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
+  AppState,
   StyleSheet,
   Text,
   View,
@@ -24,7 +25,6 @@ import {
 import {
   NotebookBackground,
   PaperNote,
-  HandDrawnHighlight,
   DraggablePolaroid,
   DraggableVideoCard,
   DraggableVoiceCard,
@@ -170,6 +170,12 @@ export default function WriteScreen({
     start: 0,
     end: 0,
   });
+  const [canvasViewport, setCanvasViewport] = useState({
+    scrollX: 0,
+    scrollY: 0,
+    width: 0,
+    height: 0,
+  });
 
   const pinchInitialDistRef = useRef<number | null>(null);
   const pinchInitialScaleRef = useRef<number>(1);
@@ -301,7 +307,7 @@ export default function WriteScreen({
             .filter((i) => i.item_type === 'photo' && i.media_path)
             .map((p, idx) => ({
               id: p.id,
-              uri: p.media_path!,
+              uri: p.thumbnail_path ?? p.media_path!,
               caption: p.text_content,
               x: p.pos_x ?? 420 + (idx % 2) * 185,
               y: p.pos_y ?? 42 + Math.floor(idx / 2) * 190,
@@ -425,7 +431,7 @@ export default function WriteScreen({
               .filter((i) => i.item_type === 'photo' && i.media_path)
               .map((p, idx) => ({
                 id: p.id,
-                uri: p.media_path!,
+                uri: p.thumbnail_path ?? p.media_path!,
                 caption: p.text_content,
                 x: p.pos_x ?? 420 + (idx % 2) * 185,
                 y: p.pos_y ?? 42 + Math.floor(idx / 2) * 190,
@@ -465,8 +471,61 @@ export default function WriteScreen({
     }, [selectedDate]),
   );
 
+  const latestDraftRef = useRef({
+    selectedDate,
+    title,
+    textContent,
+    selectedMood,
+    isHighlight,
+    isLocked,
+  });
+
+  useEffect(() => {
+    latestDraftRef.current = {
+      selectedDate,
+      title,
+      textContent,
+      selectedMood,
+      isHighlight,
+      isLocked,
+    };
+  }, [selectedDate, title, textContent, selectedMood, isHighlight, isLocked]);
+
+  const executeAutosaveNow = useCallback(async () => {
+    if (isInitialLoadRef.current || !isMountedRef.current) return;
+    const snap = latestDraftRef.current;
+    if (snap.isLocked) return;
+    if (
+      !snap.title.trim() &&
+      !snap.textContent.trim() &&
+      !snap.selectedMood &&
+      !snap.isHighlight
+    ) {
+      return;
+    }
+
+    try {
+      await draftRepository.saveDraft({
+        id: `draft_${snap.selectedDate}`,
+        date: snap.selectedDate,
+        title: snap.title.trim() || null,
+        mood: snap.selectedMood || null,
+        text_content: snap.textContent || null,
+        is_highlight: snap.isHighlight,
+        updated_at: new Date().toISOString(),
+      });
+      if (isMountedRef.current) {
+        setDraftStatus('Draft autosaved');
+      }
+    } catch {
+      if (isMountedRef.current) {
+        setDraftStatus('Autosave failed — tap Save');
+      }
+    }
+  }, []);
+
   // Autosave draft on content change
-  const triggerAutosave = useCallback(() => {
+  useEffect(() => {
     if (isInitialLoadRef.current || isLocked) return;
 
     if (autosaveTimeoutRef.current) {
@@ -474,46 +533,39 @@ export default function WriteScreen({
       autosaveTimeoutRef.current = null;
     }
 
-    const executeSave = async () => {
-      if (!isMountedRef.current) return;
-
-      if (!title.trim() && !textContent.trim() && !selectedMood && !isHighlight) {
-        return;
-      }
-
-      try {
-        await draftRepository.saveDraft({
-          id: `draft_${selectedDate}`,
-          date: selectedDate,
-          title: title.trim() || null,
-          mood: selectedMood || null,
-          text_content: textContent || null,
-          is_highlight: isHighlight,
-          updated_at: new Date().toISOString(),
-        });
-        if (isMountedRef.current) {
-          setDraftStatus('Draft autosaved');
-        }
-      } catch {
-        // Gracefully ignore autosave errors
-      }
-    };
-
     if (autosaveDebounceMs <= 0) {
-      void executeSave();
+      autosaveTimeoutRef.current = setTimeout(() => {
+        void executeAutosaveNow();
+      }, 0);
     } else {
-      autosaveTimeoutRef.current = setTimeout(executeSave, autosaveDebounceMs);
+      autosaveTimeoutRef.current = setTimeout(() => {
+        void executeAutosaveNow();
+      }, autosaveDebounceMs);
     }
-  }, [selectedDate, title, textContent, selectedMood, isHighlight, autosaveDebounceMs, isLocked]);
 
-  useEffect(() => {
-    triggerAutosave();
     return () => {
       if (autosaveTimeoutRef.current) {
         clearTimeout(autosaveTimeoutRef.current);
+        autosaveTimeoutRef.current = null;
       }
     };
-  }, [triggerAutosave]);
+  }, [autosaveDebounceMs, executeAutosaveNow, isLocked, selectedDate, title, textContent, selectedMood, isHighlight]);
+
+  // Flush pending draft immediately when backgrounded/interrupted
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'inactive' || nextState === 'background') {
+        if (autosaveTimeoutRef.current) {
+          clearTimeout(autosaveTimeoutRef.current);
+          autosaveTimeoutRef.current = null;
+        }
+        void executeAutosaveNow();
+      }
+    });
+    return () => {
+      sub.remove();
+    };
+  }, [executeAutosaveNow]);
 
   const applyListOrQuote = (prefix: string) => {
     const { start, end } = selection;
@@ -1118,7 +1170,28 @@ export default function WriteScreen({
     }
   };
 
-  const formattedDate = format(parseISO(selectedDate), 'EEEE, MMMM d, yyyy');
+  const isBoxInViewport = useCallback(
+    (boxX: number, boxY: number, boxW: number, boxH: number) => {
+      if (canvasViewport.width <= 0 || canvasViewport.height <= 0) {
+        return true;
+      }
+      const scale = Math.max(0.45, zoomScale);
+      const overscan = 240;
+      const viewLeft = canvasViewport.scrollX / scale - overscan;
+      const viewTop = canvasViewport.scrollY / scale - overscan;
+      const viewRight = (canvasViewport.scrollX + canvasViewport.width) / scale + overscan;
+      const viewBottom = (canvasViewport.scrollY + canvasViewport.height) / scale + overscan;
+      return (
+        boxX + boxW >= viewLeft &&
+        boxX <= viewRight &&
+        boxY + boxH >= viewTop &&
+        boxY <= viewBottom
+      );
+    },
+    [canvasViewport.height, canvasViewport.scrollX, canvasViewport.scrollY, canvasViewport.width, zoomScale],
+  );
+
+  const formattedDate = format(parseISO(selectedDate), 'EEE, MMM d, yyyy');
 
   return (
     <SafeAreaView
@@ -1128,7 +1201,7 @@ export default function WriteScreen({
         style={styles.keyboardAvoid}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {/* Top Navigation Bar */}
+        {/* Top Navigation Bar: cleanly [X] + Date + [Save] so Save never clips */}
         <View
           style={[
             styles.topBar,
@@ -1157,17 +1230,24 @@ export default function WriteScreen({
                 },
               ]}
               numberOfLines={1}
+              ellipsizeMode="tail"
             >
               {formattedDate}
             </Text>
             {draftStatus && (
-              draftStatus === 'Draft saved' ? (
-                <AnimatedSaveStamp visible label="Draft saved" />
+              draftStatus === 'Draft saved' || draftStatus === 'Draft autosaved' ? (
+                <AnimatedSaveStamp visible label={draftStatus} />
               ) : (
                 <Text
+                  numberOfLines={1}
                   style={[
                     styles.draftStatusText,
-                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    {
+                      color: draftStatus.includes('failed')
+                        ? theme.colors.danger
+                        : theme.colors.onSurfaceMuted,
+                      fontFamily: theme.fonts.ui,
+                    },
                   ]}
                 >
                   {draftStatus}
@@ -1177,63 +1257,6 @@ export default function WriteScreen({
           </View>
 
           <View style={styles.topRightActions}>
-            {!isLocked && isFeatureEnabled('templatesAndFocus') && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open day templates"
-                onPress={() => setIsTemplatesModalOpen(true)}
-                style={styles.highlightIconBtn}
-              >
-                <Ionicons name="document-text-outline" size={20} color={theme.colors.onSurface} />
-              </Pressable>
-            )}
-            {isFeatureEnabled('echoes') && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open related memories"
-                onPress={() => void handleOpenRelatedMemories()}
-                style={styles.highlightIconBtn}
-              >
-                <Ionicons name="albums-outline" size={20} color={theme.colors.primary} />
-              </Pressable>
-            )}
-            {!isLocked && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open local AI writing tools"
-                onPress={() => {
-                  setAiResultText('');
-                  setIsAiModalOpen(true);
-                }}
-                style={styles.highlightIconBtn}
-              >
-                <Ionicons name="sparkles-outline" size={20} color={theme.colors.notebook.violet} />
-              </Pressable>
-            )}
-            {!isLocked && (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isHighlight ? 'Memory highlighted' : 'Mark as highlight'
-                }
-                onPress={() => {
-                  haptics.selection();
-                  setIsHighlight(!isHighlight);
-                }}
-                style={styles.highlightIconBtn}
-              >
-                {isHighlight ? (
-                  <HandDrawnHighlight label="Starred" size="sm" />
-                ) : (
-                  <Ionicons
-                    name="star-outline"
-                    size={22}
-                    color={theme.colors.onSurfaceMuted}
-                  />
-                )}
-              </Pressable>
-            )}
-
             {isLocked ? (
               <View style={styles.lockedBadge}>
                 <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
@@ -1275,6 +1298,117 @@ export default function WriteScreen({
             )}
           </View>
         </View>
+
+        {/* Scrollable Secondary Action Ribbon */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[
+            styles.writeActionRibbon,
+            {
+              backgroundColor: theme.colors.surface,
+              borderBottomColor: theme.colors.outline,
+            },
+          ]}
+          contentContainerStyle={styles.writeActionRibbonContent}
+        >
+          {!isLocked && isFeatureEnabled('templatesAndFocus') && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open day templates"
+              onPress={() => setIsTemplatesModalOpen(true)}
+              style={[
+                styles.ribbonPill,
+                { backgroundColor: theme.colors.background, borderColor: theme.colors.outline },
+              ]}
+            >
+              <Ionicons name="document-text-outline" size={16} color={theme.colors.onSurface} />
+              <Text style={[styles.ribbonPillText, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium }]}>
+                Templates
+              </Text>
+            </Pressable>
+          )}
+
+          {isFeatureEnabled('echoes') && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open related memories"
+              onPress={() => void handleOpenRelatedMemories()}
+              style={[
+                styles.ribbonPill,
+                { backgroundColor: theme.colors.background, borderColor: theme.colors.outline },
+              ]}
+            >
+              <Ionicons name="albums-outline" size={16} color={theme.colors.primary} />
+              <Text style={[styles.ribbonPillText, { color: theme.colors.primary, fontFamily: theme.fonts.uiMedium }]}>
+                Related
+              </Text>
+            </Pressable>
+          )}
+
+          {!isLocked && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open local AI writing tools"
+              onPress={() => {
+                setAiResultText('');
+                setIsAiModalOpen(true);
+              }}
+              style={[
+                styles.ribbonPill,
+                { backgroundColor: theme.colors.background, borderColor: theme.colors.notebook.violet },
+              ]}
+            >
+              <Ionicons name="sparkles-outline" size={16} color={theme.colors.notebook.violet} />
+              <Text style={[styles.ribbonPillText, { color: theme.colors.notebook.violet, fontFamily: theme.fonts.uiMedium }]}>
+                AI Assist
+              </Text>
+            </Pressable>
+          )}
+
+          {!isLocked && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={isHighlight ? 'Memory highlighted' : 'Mark as highlight'}
+              onPress={() => {
+                haptics.selection();
+                setIsHighlight(!isHighlight);
+              }}
+              style={[
+                styles.ribbonPill,
+                {
+                  backgroundColor: isHighlight
+                    ? theme.colors.notebook.highlight
+                    : theme.colors.background,
+                  borderColor: isHighlight ? theme.colors.inkOutline : theme.colors.outline,
+                },
+              ]}
+            >
+              <Ionicons
+                name={isHighlight ? 'star' : 'star-outline'}
+                size={16}
+                color={
+                  isHighlight
+                    ? theme.colors.notebook.highlightInk
+                    : theme.colors.onSurfaceMuted
+                }
+              />
+              <Text
+                style={[
+                  styles.ribbonPillText,
+                  {
+                    color: isHighlight
+                      ? theme.colors.notebook.highlightInk
+                      : theme.colors.onSurface,
+                    fontFamily: theme.fonts.uiMedium,
+                  },
+                ]}
+              >
+                {isHighlight ? 'Starred' : 'Highlight'}
+              </Text>
+            </Pressable>
+          )}
+        </ScrollView>
 
         {isLocked && (
           <View
@@ -1340,6 +1474,21 @@ export default function WriteScreen({
           scrollEnabled={!isDraggingCanvasItem && !isPinching}
           nestedScrollEnabled
           showsVerticalScrollIndicator
+          scrollEventThrottle={32}
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            setCanvasViewport((prev) =>
+              prev.width === width && prev.height === height
+                ? prev
+                : { ...prev, width, height },
+            );
+          }}
+          onScroll={(e) => {
+            const scrollY = e.nativeEvent.contentOffset.y;
+            setCanvasViewport((prev) =>
+              Math.abs(prev.scrollY - scrollY) < 12 ? prev : { ...prev, scrollY },
+            );
+          }}
         >
           <ScrollView
             horizontal
@@ -1347,6 +1496,13 @@ export default function WriteScreen({
             keyboardShouldPersistTaps="handled"
             scrollEnabled={!isDraggingCanvasItem && !isPinching}
             showsHorizontalScrollIndicator
+            scrollEventThrottle={32}
+            onScroll={(e) => {
+              const scrollX = e.nativeEvent.contentOffset.x;
+              setCanvasViewport((prev) =>
+                Math.abs(prev.scrollX - scrollX) < 12 ? prev : { ...prev, scrollX },
+              );
+            }}
             contentContainerStyle={{
               width: Math.round(SHEET_BASE_WIDTH * zoomScale),
               height: Math.round(sheetHeight * zoomScale),
@@ -1514,14 +1670,18 @@ export default function WriteScreen({
                   </View>
 
                   {/* Movable Scrapbook Polaroid Photos */}
-                  {canvasPhotos.map((photo) => (
+                  {canvasPhotos.map((photo) => {
+                    const px = canvasPositionById.get(photo.id)?.x ?? photo.x;
+                    const py = canvasPositionById.get(photo.id)?.y ?? photo.y;
+                    if (!isBoxInViewport(px, py, 168, 220)) return null;
+                    return (
                     <DraggablePolaroid
                       key={photo.id}
                       id={photo.id}
                       uri={photo.uri}
                       caption={photo.caption}
-                      x={canvasPositionById.get(photo.id)?.x ?? photo.x}
-                      y={canvasPositionById.get(photo.id)?.y ?? photo.y}
+                      x={px}
+                      y={py}
                       zoomScale={zoomScale}
                       editable={!isLocked}
                       onDragStateChange={setIsDraggingCanvasItem}
@@ -1535,18 +1695,23 @@ export default function WriteScreen({
                         void localMemoryRepository.deleteItem(id);
                       }}
                     />
-                  ))}
+                    );
+                  })}
 
                   {/* Movable Video Clip Cards */}
-                  {canvasVideos.map((vid) => (
+                  {canvasVideos.map((vid) => {
+                    const vx = canvasPositionById.get(vid.id)?.x ?? vid.x;
+                    const vy = canvasPositionById.get(vid.id)?.y ?? vid.y;
+                    if (!isBoxInViewport(vx, vy, 168, 220)) return null;
+                    return (
                     <DraggableVideoCard
                       key={vid.id}
                       id={vid.id}
                       thumbnailUri={vid.thumbnailUri}
                       caption={vid.caption}
                       durationSec={vid.durationSec}
-                      x={canvasPositionById.get(vid.id)?.x ?? vid.x}
-                      y={canvasPositionById.get(vid.id)?.y ?? vid.y}
+                      x={vx}
+                      y={vy}
                       zoomScale={zoomScale}
                       editable={!isLocked}
                       onDragStateChange={setIsDraggingCanvasItem}
@@ -1566,17 +1731,22 @@ export default function WriteScreen({
                         void localMemoryRepository.deleteItem(id);
                       }}
                     />
-                  ))}
+                    );
+                  })}
 
                   {/* Movable Voice Memo Cards */}
-                  {canvasVoices.map((voice) => (
+                  {canvasVoices.map((voice) => {
+                    const ax = canvasPositionById.get(voice.id)?.x ?? voice.x;
+                    const ay = canvasPositionById.get(voice.id)?.y ?? voice.y;
+                    if (!isBoxInViewport(ax, ay, 210, 96)) return null;
+                    return (
                     <DraggableVoiceCard
                       key={voice.id}
                       id={voice.id}
                       caption={voice.caption}
                       durationSec={voice.durationSec}
-                      x={canvasPositionById.get(voice.id)?.x ?? voice.x}
-                      y={canvasPositionById.get(voice.id)?.y ?? voice.y}
+                      x={ax}
+                      y={ay}
                       zoomScale={zoomScale}
                       editable={!isLocked}
                       onDragStateChange={setIsDraggingCanvasItem}
@@ -1596,16 +1766,21 @@ export default function WriteScreen({
                         void localMemoryRepository.deleteItem(id);
                       }}
                     />
-                  ))}
+                    );
+                  })}
 
                   {/* Floating "Write Anywhere & Everywhere" Ink Notes */}
-                  {floatingNotes.map((note) => (
+                  {floatingNotes.map((note) => {
+                    const nx = canvasPositionById.get(note.id)?.x ?? note.x;
+                    const ny = canvasPositionById.get(note.id)?.y ?? note.y;
+                    if (!isBoxInViewport(nx, ny, 220, 140)) return null;
+                    return (
                     <DraggableInkNote
                       key={note.id}
                       id={note.id}
                       text={note.text}
-                      x={canvasPositionById.get(note.id)?.x ?? note.x}
-                      y={canvasPositionById.get(note.id)?.y ?? note.y}
+                      x={nx}
+                      y={ny}
                       zoomScale={zoomScale}
                       editable={!isLocked}
                       onDragStateChange={setIsDraggingCanvasItem}
@@ -1614,9 +1789,9 @@ export default function WriteScreen({
                           prev.map((n) => (n.id === id ? { ...n, text: val } : n)),
                         )
                       }
-                      onMoveEnd={(id, nx, ny) => {
+                      onMoveEnd={(id, nextX, nextY) => {
                         setFloatingNotes((prev) =>
-                          prev.map((n) => (n.id === id ? { ...n, x: nx, y: ny } : n)),
+                          prev.map((n) => (n.id === id ? { ...n, x: nextX, y: nextY } : n)),
                         );
                       }}
                       onDelete={(id) => {
@@ -1624,10 +1799,17 @@ export default function WriteScreen({
                         void localMemoryRepository.deleteItem(id);
                       }}
                     />
-                  ))}
+                    );
+                  })}
 
                   {/* Vector Freehand Drawings Saved on Sheet (Phase 4.6) */}
-                  {savedDrawings.map((drawing) => (
+                  {savedDrawings.map((drawing) =>
+                    !isBoxInViewport(
+                      drawing.x,
+                      drawing.y,
+                      drawing.width,
+                      drawing.height,
+                    ) ? null : (
                     <View
                       key={drawing.id}
                       pointerEvents="none"
@@ -2500,11 +2682,12 @@ const styles = StyleSheet.create({
   topBarCenter: {
     flex: 1,
     alignItems: 'center',
-    marginHorizontal: 6,
+    marginHorizontal: 8,
+    minWidth: 0,
   },
   dateTitle: {
-    fontSize: 17,
-    lineHeight: 22,
+    fontSize: 16,
+    lineHeight: 20,
   },
   draftStatusText: {
     fontSize: 11,
@@ -2514,6 +2697,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+  },
+  writeActionRibbon: {
+    flexGrow: 0,
+    borderBottomWidth: 1,
+  },
+  writeActionRibbonContent: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    gap: 8,
+    alignItems: 'center',
+  },
+  ribbonPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderRadius: 999,
+  },
+  ribbonPillText: {
+    fontSize: 13,
   },
   highlightIconBtn: {
     padding: 6,

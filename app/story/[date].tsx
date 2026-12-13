@@ -45,6 +45,8 @@ import {
 } from '@/src/features/media/resolveMediaUri';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { createMediaSignedUrl } from '@/src/lib/storage';
+import { isFeatureEnabled } from '@/src/config/features';
+import { capsulesRepository, LocalCapsule } from '@/src/features/retention/capsulesRepository';
 
 export default function MemoryStoryScreen() {
   const theme = useTheme();
@@ -55,8 +57,10 @@ export default function MemoryStoryScreen() {
 
   const [memory, setMemory] = useState<LocalMemory | null>(null);
   const [items, setItems] = useState<LocalMemoryItem[]>([]);
+  const [sealedCapsule, setSealedCapsule] = useState<LocalCapsule | null>(null);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const timeCapsulesEnabled = isFeatureEnabled('timeCapsules');
   const [selectedPhoto, setSelectedPhoto] = useState<{
     uri: string;
     caption: string | null;
@@ -80,6 +84,23 @@ export default function MemoryStoryScreen() {
           setMemory(mem);
 
           if (mem) {
+            if (
+              timeCapsulesEnabled &&
+              typeof capsulesRepository.unlockDueCapsules === 'function'
+            ) {
+              await capsulesRepository.unlockDueCapsules().catch(() => {});
+              const sealState = await capsulesRepository
+                .isMemorySealed(mem.id)
+                .catch(() => ({ sealed: false, capsule: null }));
+              if (!isMounted) return;
+              if (sealState.sealed && sealState.capsule) {
+                setSealedCapsule(sealState.capsule);
+                setItems([]);
+                return;
+              }
+            }
+            setSealedCapsule(null);
+
             const loadedItems = await localMemoryRepository.getItemsByMemoryId(mem.id);
             if (!isMounted) return;
             setItems(loadedItems);
@@ -128,7 +149,7 @@ export default function MemoryStoryScreen() {
       return () => {
         isMounted = false;
       };
-    }, [dateStr]),
+    }, [dateStr, timeCapsulesEnabled]),
   );
 
   const textItems = useMemo(() => {
@@ -265,6 +286,26 @@ export default function MemoryStoryScreen() {
             <View style={styles.loadingContainer}>
               <AnimatedPencilLoader color={theme.colors.primary} label="Reading story..." />
             </View>
+          ) : sealedCapsule ? (
+            <View style={styles.emptyContainer}>
+              <Ionicons name="lock-closed" size={44} color={theme.colors.primary} />
+              <Text
+                style={[
+                  styles.emptyTitle,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                ]}
+              >
+                Time Capsule Sealed
+              </Text>
+              <Text
+                style={[
+                  styles.emptySubtitle,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                Unlocks on {sealedCapsule.unlock_date}. Sealed stories stay hidden until their unlock date (app-level lock).
+              </Text>
+            </View>
           ) : !hasAnyContent ? (
             <View style={styles.emptyContainer}>
               <AnimatedDoodleCharacter>
@@ -398,11 +439,16 @@ export default function MemoryStoryScreen() {
                       mediaPath: item.media_path,
                       signedUrl: signedUrls[item.id],
                     });
+                    const thumbSourceUri =
+                      resolveMediaDisplayUri({
+                        mediaPath: item.thumbnail_path ?? item.media_path,
+                        signedUrl: signedUrls[item.id],
+                      }) ?? imageSourceUri;
 
                     return (
                       <PolaroidCard
                         key={item.id}
-                        imageUri={imageSourceUri}
+                        imageUri={thumbSourceUri}
                         caption={item.text_content}
                         dateLabel={formattedDate}
                         aspectRatio={16 / 10}

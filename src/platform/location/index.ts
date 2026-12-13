@@ -87,30 +87,14 @@ class ExpoLocation implements ILocation {
     }
   }
 
-  async reverseGeocodeAsync(lat: number, lng: number): Promise<string | null> {
-    try {
-      const addresses = await Location.reverseGeocodeAsync({
-        latitude: lat,
-        longitude: lng,
-      });
-      if (!addresses || addresses.length === 0) return null;
-      return formatGeocodedAddress(addresses[0]);
-    } catch {
-      return null;
-    }
+  async reverseGeocodeAsync(_lat: number, _lng: number): Promise<string | null> {
+    // Strict local-only constraint: avoid OS network geocoder requests.
+    return null;
   }
 
-  async geocodeAsync(address: string): Promise<ILocationCoords | null> {
-    try {
-      const results = await Location.geocodeAsync(address);
-      if (!results || results.length === 0) return null;
-      return {
-        lat: results[0].latitude,
-        lng: results[0].longitude,
-      };
-    } catch {
-      return null;
-    }
+  async geocodeAsync(_address: string): Promise<ILocationCoords | null> {
+    // Strict local-only constraint: avoid OS network geocoder requests.
+    return null;
   }
 
   async detectPlaceAsync(): Promise<{ placeName: string; coords: ILocationCoords } | null> {
@@ -120,9 +104,8 @@ class ExpoLocation implements ILocation {
     const coords = await this.getCurrentLocationAsync();
     if (!coords) return null;
 
-    const name = await this.reverseGeocodeAsync(coords.lat, coords.lng);
     return {
-      placeName: name || `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`,
+      placeName: `${coords.lat.toFixed(4)}, ${coords.lng.toFixed(4)}`,
       coords,
     };
   }

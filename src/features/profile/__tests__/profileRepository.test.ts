@@ -1,6 +1,7 @@
 import { profileRepository, UserProfile } from '../profileRepository';
 import { useProfileStore } from '../profileStore';
 import { supabase } from '@/src/lib/supabase';
+import * as features from '@/src/config/features';
 
 const mockProfile: UserProfile = {
   id: 'user-abc',
@@ -19,7 +20,16 @@ describe('Profile Repository & Store (T3.2)', () => {
   });
 
   describe('profileRepository', () => {
-    it('getProfile selects profile from profiles table', async () => {
+    it('stores and loads local profile cleanly when cloudAccount is disabled', async () => {
+      jest.spyOn(features, 'isFeatureEnabled').mockReturnValue(false);
+      await profileRepository.updateProfile('local-user', { display_name: 'Aria' });
+      const res = await profileRepository.getProfile('local-user');
+      expect(res.data?.display_name).toBe('Aria');
+      expect(res.error).toBeNull();
+    });
+
+    it('getProfile selects profile from profiles table when cloudAccount is enabled', async () => {
+      jest.spyOn(features, 'isFeatureEnabled').mockReturnValue(true);
       const mockSingle = jest.fn().mockResolvedValue({
         data: mockProfile,
         error: null,
@@ -40,7 +50,8 @@ describe('Profile Repository & Store (T3.2)', () => {
       expect(result.error).toBeNull();
     });
 
-    it('updateInterests updates interests column in profiles table', async () => {
+    it('updateInterests updates interests column in profiles table when cloudAccount is enabled', async () => {
+      jest.spyOn(features, 'isFeatureEnabled').mockReturnValue(true);
       const updatedProfile = { ...mockProfile, interests: ['trips', 'goals', 'milestones'] };
       const mockSingle = jest.fn().mockResolvedValue({
         data: updatedProfile,

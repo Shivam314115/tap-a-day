@@ -118,26 +118,19 @@ describe('PlaceScreen (T7.1)', () => {
     });
   });
 
-  it('pins coordinates when user taps Pin on Map', async () => {
-    jest.spyOn(platformLocation, 'geocodeAsync').mockResolvedValueOnce({
-      lat: 15.5828,
-      lng: 73.7431,
-    });
-
-    const { getByPlaceholderText, getByLabelText, getByText } = await renderPlaceScreen();
+  it('keeps manual place stamps strictly offline without remote geocoding', async () => {
+    const geocodeSpy = jest.spyOn(platformLocation, 'geocodeAsync');
+    const { getByPlaceholderText, queryByLabelText, getByText } = await renderPlaceScreen();
 
     fireEvent.changeText(getByPlaceholderText(/e\.g\. Baga Beach, Goa/i), 'Anjuna Beach');
 
     await waitFor(() => {
-      expect(getByLabelText('Look up coordinates')).toBeTruthy();
+      expect(queryByLabelText('Look up coordinates')).toBeNull();
+      expect(getByText('Anjuna Beach')).toBeTruthy();
+      expect(getByText('Saved location stamp')).toBeTruthy();
     });
 
-    fireEvent.press(getByLabelText('Look up coordinates'));
-
-    await waitFor(() => {
-      expect(getByText('Coordinates found for this place.')).toBeTruthy();
-      expect(getByText(/15.5828,\s*73.7431/)).toBeTruthy();
-    });
+    expect(geocodeSpy).not.toHaveBeenCalled();
   });
 
   it('edits and removes an existing place', async () => {

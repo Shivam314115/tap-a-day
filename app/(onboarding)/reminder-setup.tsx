@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -82,7 +83,7 @@ export default function ReminderSetupScreen() {
 
   const handleFinish = async () => {
     setError(null);
-    const userId = user?.id || 'mock-user-id';
+    const userId = user?.id || 'local-user';
 
     const success = await saveReminderPreference(
       userId,
@@ -92,10 +93,9 @@ export default function ReminderSetupScreen() {
     );
 
     if (success || !user) {
-      if (user) {
-        await updateProfile(userId, { lock_enabled: true });
-      }
-      router.replace('/' as any);
+      await AsyncStorage.setItem('tap_a_day_onboarding_done', 'true').catch(() => {});
+      await updateProfile(userId, { lock_enabled: true });
+      router.replace('/(tabs)/home' as any);
     } else {
       setError('Failed to save reminder preference. Please try again.');
     }

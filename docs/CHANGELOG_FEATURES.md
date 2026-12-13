@@ -2,6 +2,12 @@
 
 This log separates features already present in the inspected worktree from proposed work. It is not a release history; dates identify documentation snapshots, not store releases.
 
+## 2026-12-13 — Phase 6: Optimization, Strict Local-Only & UI/UX Fixes
+
+- **SQLite & Background Queue:** Added Migrations `014_search_indexes_and_task_fts` and `015_background_job_queue`, batched `getItemsByMemoryIds`, FTS5 `searchMemories` with `LIMIT`/`OFFSET`, and persistent resumable `BackgroundJobQueue` (`ocr`, `thumbnail`, `transcription`, `color_extraction`, `fts_reindex`).
+- **Strict Local-Only Enforcement:** Gated `authStore` & `Linking` behind `cloudAccount=false`, added local `AsyncStorage` persistence in `profileRepository` & `notificationStore`, disabled OS network geocoding and external Maps URLs, replaced remote SLM/Whisper URLs with local `DocumentPicker` file import, and guarded `expo-device` with lazy `require`.
+- **UI/UX & Crash Safety:** Fixed header/action clipping and double margins across Today, Write, Day (`DayCanvasView`), Shelf, Calendar, Insights, and Export Studio; added `ErrorBoundary`, `StartupErrorFallback`, `StatusBar` theme sync, `Animated.ValueXY` canvas drag, viewport culling, and `AppState` draft autosave flush.
+
 ## 2026-12-08 — Current worktree inventory
 
 - **Existing:** Today mood check-in, reflection prompt, daily local reminder, calendar/year heatmap, journal and scrapbook canvas, draggable media/floating notes, checklists/habit history, photos/videos/voice/place capture, OCR indexing/editing, local search, tags/collections/pinning, Insights/Q&A, optional RAM-gated SLM catalog, app lock, JSON export and metadata restore, Android capture widget.

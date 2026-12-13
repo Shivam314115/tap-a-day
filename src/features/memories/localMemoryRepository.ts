@@ -1,5 +1,6 @@
 import { localDb, ILocalDb } from '@/src/platform/localDb';
 import {
+  buildFtsMatchQuery,
   removeMemoryFromFts,
   syncMemoryFts,
 } from '@/src/features/insights/ftsIndex';
@@ -64,6 +65,8 @@ export interface SearchFilterOptions {
   mood?: string;
   place?: string;
   isHighlightOnly?: boolean;
+  limit?: number;
+  offset?: number;
 }
 
 export interface LocalSearchResult {
@@ -420,6 +423,40 @@ export class LocalMemoryRepository {
     return rows.map((row) => this.mapItemRow(row));
   }
 
+  async getItemsByMemoryIds(
+    memoryIds: string[],
+  ): Promise<Map<string, LocalMemoryItem[]>> {
+    const grouped = new Map<string, LocalMemoryItem[]>();
+    if (!memoryIds.length) return grouped;
+
+    const uniqueIds = Array.from(new Set(memoryIds));
+    const isInMemory = typeof (this.db as any).reset === 'function';
+    if (isInMemory) {
+      for (const id of uniqueIds) {
+        grouped.set(id, await this.getItemsByMemoryId(id));
+      }
+      return grouped;
+    }
+
+    const CHUNK = 400;
+    for (let i = 0; i < uniqueIds.length; i += CHUNK) {
+      const slice = uniqueIds.slice(i, i + CHUNK);
+      const placeholders = slice.map(() => '?').join(', ');
+      const rows = await this.db.getAllAsync<any>(
+        `SELECT * FROM local_memory_items WHERE memory_id IN (${placeholders}) ORDER BY memory_id ASC, order_index ASC`,
+        slice,
+      );
+      for (const row of rows) {
+        const mapped = this.mapItemRow(row);
+        const bucket = grouped.get(mapped.memory_id);
+        if (bucket) bucket.push(mapped);
+        else grouped.set(mapped.memory_id, [mapped]);
+      }
+    }
+
+    return grouped;
+  }
+
   async getItemById(id: string): Promise<LocalMemoryItem | null> {
     const row = await this.db.getFirstAsync<any>(
       `SELECT * FROM local_memory_items WHERE id = ?`,
@@ -473,55 +510,139 @@ export class LocalMemoryRepository {
   }
 
   async searchMemories(filters: SearchFilterOptions = {}): Promise<LocalSearchResult[]> {
-    const { query, year, date, mood, place, isHighlightOnly } = filters;
+    const { query, year, date, mood, place, isHighlightOnly, limit, offset } = filters;
 
-    const whereClauses: string[] = [];
-    const params: any[] = [];
-
-    if (date) {
-      whereClauses.push('m.date = ?');
-      params.push(date);
-    } else if (year) {
-      whereClauses.push('m.date >= ? AND m.date <= ?');
-      params.push(`${year}-01-01`);
-      params.push(`${year}-12-31`);
-    }
-
-    if (mood) {
-      whereClauses.push('m.mood = ?');
-      params.push(mood);
-    }
-
-    if (place && place.trim().length > 0) {
-      const p = `%${place.trim()}%`;
-      whereClauses.push(
-        '(m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND i.place_name LIKE ?))',
-      );
-      params.push(p, p);
-    }
-
-    if (isHighlightOnly) {
-      whereClauses.push('m.is_highlight = 1');
-    }
-
-    if (query && query.trim().length > 0) {
-      const q = `%${query.trim()}%`;
-      whereClauses.push(
-        '(m.title LIKE ? OR m.date LIKE ? OR m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content LIKE ? OR i.place_name LIKE ? OR i.ocr_text LIKE ? OR i.ai_context LIKE ? OR i.transcript_text LIKE ?)))',
-      );
-      params.push(q, q, q, q, q, q, q, q);
-    }
-
-    const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
-    const sql = `SELECT m.* FROM local_memories m ${whereSql} ORDER BY m.date DESC`;
-
-    const rows = await this.db.getAllAsync<any>(sql, params);
+    const isInMemory = typeof (this.db as any).reset === 'function';
     const sealedIds = await this.getActiveSealedMemoryIds();
+    const trimmedQuery = query?.trim() || '';
+    let rows: any[] = [];
+
+    if (!isInMemory) {
+      const whereClauses: string[] = [];
+      const params: any[] = [];
+
+      if (date) {
+        whereClauses.push('m.date = ?');
+        params.push(date);
+      } else if (year) {
+        whereClauses.push('m.date >= ? AND m.date <= ?');
+        params.push(`${year}-01-01`, `${year}-12-31`);
+      }
+
+      if (mood) {
+        whereClauses.push('m.mood = ?');
+        params.push(mood);
+      }
+
+      if (place && place.trim().length > 0) {
+        const p = `%${place.trim()}%`;
+        whereClauses.push(
+          '(m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND i.place_name LIKE ?))',
+        );
+        params.push(p, p);
+      }
+
+      if (isHighlightOnly) {
+        whereClauses.push('m.is_highlight = 1');
+      }
+
+      let usedFts = false;
+      if (trimmedQuery.length > 0) {
+        const ftsMatch = buildFtsMatchQuery(trimmedQuery);
+        if (ftsMatch) {
+          usedFts = true;
+          whereClauses.push(
+            'm.id IN (SELECT memory_id FROM local_memory_fts WHERE local_memory_fts MATCH ?)',
+          );
+          params.push(ftsMatch);
+        } else {
+          const q = `%${trimmedQuery}%`;
+          whereClauses.push(
+            '(m.title LIKE ? OR m.date LIKE ? OR m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content LIKE ? OR i.place_name LIKE ? OR i.ocr_text LIKE ? OR i.ai_context LIKE ? OR i.transcript_text LIKE ?)))',
+          );
+          params.push(q, q, q, q, q, q, q, q);
+        }
+      }
+
+      const effectiveLimit =
+        typeof limit === 'number' && limit > 0 ? limit + sealedIds.size : 150 + sealedIds.size;
+      const effectiveOffset = Math.max(0, offset ?? 0);
+      const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+      const sql = `SELECT m.* FROM local_memories m ${whereSql} ORDER BY m.date DESC LIMIT ? OFFSET ?`;
+
+      try {
+        rows = await this.db.getAllAsync<any>(sql, [...params, effectiveLimit, effectiveOffset]);
+      } catch {
+        if (usedFts && trimmedQuery.length > 0) {
+          const q = `%${trimmedQuery}%`;
+          const fallbackWhere = whereClauses
+            .filter((c) => !c.includes('local_memory_fts'))
+            .concat(
+              '(m.title LIKE ? OR m.date LIKE ? OR m.place_name LIKE ? OR EXISTS (SELECT 1 FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content LIKE ? OR i.place_name LIKE ? OR i.ocr_text LIKE ? OR i.ai_context LIKE ? OR i.transcript_text LIKE ?)))',
+            );
+          const nonFtsParams = params.slice(0, params.length - 1);
+          const fallbackSql = `SELECT m.* FROM local_memories m WHERE ${fallbackWhere.join(' AND ')} ORDER BY m.date DESC LIMIT ? OFFSET ?`;
+          rows = await this.db.getAllAsync<any>(fallbackSql, [
+            ...nonFtsParams,
+            q,
+            q,
+            q,
+            q,
+            q,
+            q,
+            q,
+            q,
+            effectiveLimit,
+            effectiveOffset,
+          ]);
+        }
+      }
+    } else {
+      const allMems = await this.getAllMemories();
+      rows = allMems.filter((m) => {
+        if (date && m.date !== date) return false;
+        if (!date && year && !m.date.startsWith(`${year}-`)) return false;
+        if (mood && m.mood !== mood) return false;
+        if (isHighlightOnly && !m.is_highlight) return false;
+        return true;
+      });
+    }
+
+    const unsealedRows = rows.filter((row) => !sealedIds.has(row.id));
+    const cappedRows =
+      typeof limit === 'number' && limit > 0 ? unsealedRows.slice(0, limit) : unsealedRows;
+    const itemsByMemoryId = await this.getItemsByMemoryIds(cappedRows.map((r) => r.id));
 
     const results: LocalSearchResult[] = [];
-    for (const row of rows) {
-      if (sealedIds.has(row.id)) continue;
-      const items = await this.getItemsByMemoryId(row.id);
+    for (const row of cappedRows) {
+      const items = itemsByMemoryId.get(row.id) ?? [];
+
+      if (isInMemory) {
+        if (place && place.trim().length > 0) {
+          const lowerP = place.trim().toLowerCase();
+          const hasPlaceMatch =
+            row.place_name?.toLowerCase().includes(lowerP) ||
+            items.some((i) => i.place_name?.toLowerCase().includes(lowerP));
+          if (!hasPlaceMatch) continue;
+        }
+        if (trimmedQuery.length > 0) {
+          const lowerQ = trimmedQuery.toLowerCase();
+          const memMatch =
+            row.title?.toLowerCase().includes(lowerQ) ||
+            row.date.toLowerCase().includes(lowerQ) ||
+            row.place_name?.toLowerCase().includes(lowerQ) ||
+            items.some(
+              (i) =>
+                i.text_content?.toLowerCase().includes(lowerQ) ||
+                i.place_name?.toLowerCase().includes(lowerQ) ||
+                i.ocr_text?.toLowerCase().includes(lowerQ) ||
+                i.ai_context?.toLowerCase().includes(lowerQ) ||
+                i.transcript_text?.toLowerCase().includes(lowerQ),
+            );
+          if (!memMatch) continue;
+        }
+      }
+
       let snippet: string | null = null;
       let hasPhoto = false;
       let hasVideo = false;
@@ -532,14 +653,14 @@ export class LocalMemoryRepository {
         if (item.item_type === 'video') hasVideo = true;
         if (item.item_type === 'voice') hasVoice = true;
 
-        if (query && !snippet) {
-          const lowerQ = query.toLowerCase();
+        if (trimmedQuery && !snippet) {
+          const lowerQ = trimmedQuery.toLowerCase();
           if (item.text_content) {
             const lowerText = item.text_content.toLowerCase();
             const matchIdx = lowerText.indexOf(lowerQ);
             if (matchIdx !== -1) {
               const start = Math.max(0, matchIdx - 20);
-              const end = Math.min(item.text_content.length, matchIdx + query.length + 40);
+              const end = Math.min(item.text_content.length, matchIdx + trimmedQuery.length + 40);
               const prefix = start > 0 ? '...' : '';
               const suffix = end < item.text_content.length ? '...' : '';
               snippet = `${prefix}${item.text_content.substring(start, end).trim()}${suffix}`;
@@ -551,7 +672,7 @@ export class LocalMemoryRepository {
             const visIdx = lowerVis.indexOf(lowerQ);
             if (visIdx !== -1) {
               const start = Math.max(0, visIdx - 16);
-              const end = Math.min(visualText.length, visIdx + query.length + 46);
+              const end = Math.min(visualText.length, visIdx + trimmedQuery.length + 46);
               const prefix = start > 0 ? '...' : '';
               const suffix = end < visualText.length ? '...' : '';
               snippet = `Photo context: ${prefix}${visualText.substring(start, end).trim()}${suffix}`;
@@ -563,7 +684,7 @@ export class LocalMemoryRepository {
             const trIdx = lowerTr.indexOf(lowerQ);
             if (trIdx !== -1) {
               const start = Math.max(0, trIdx - 16);
-              const end = Math.min(trText.length, trIdx + query.length + 46);
+              const end = Math.min(trText.length, trIdx + trimmedQuery.length + 46);
               const prefix = start > 0 ? '...' : '';
               const suffix = end < trText.length ? '...' : '';
               snippet = `Voice transcript: ${prefix}${trText.substring(start, end).trim()}${suffix}`;
@@ -589,6 +710,7 @@ export class LocalMemoryRepository {
         mood: row.mood ?? null,
         place_name: row.place_name ?? null,
         is_highlight: Boolean(row.is_highlight),
+        is_pinned: Boolean(row.is_pinned),
         snippet,
         has_photo: hasPhoto,
         has_video: hasVideo,

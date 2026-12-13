@@ -15,6 +15,7 @@ import {
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { localMediaManager } from '@/src/features/media/localMediaManager';
 import { ocrService } from '@/src/features/ocr/ocrService';
+import { backgroundJobQueue } from '@/src/features/background/backgroundJobQueue';
 import {
   IImageCompressor,
   imageCompressor,
@@ -233,8 +234,14 @@ export class PhotoUploadQueue {
         updated_at: now,
       });
 
-      // Non-blocking sequential background OCR (no-op if native bridge absent)
+      // Non-blocking sequential background OCR + persistent thumbnail & color extraction jobs
       ocrService.enqueuePhoto(itemId, descriptor.uri);
+      void backgroundJobQueue
+        .enqueue({ jobType: 'thumbnail', entityId: itemId, payload: { imageUri: descriptor.uri } })
+        .catch(() => {});
+      void backgroundJobQueue
+        .enqueue({ jobType: 'color_extraction', entityId: itemId })
+        .catch(() => {});
 
       this.notify();
       return {
@@ -467,8 +474,14 @@ export class PhotoUploadQueue {
         updated_at: now,
       });
 
-      // Non-blocking sequential background OCR (no-op if native bridge absent)
+      // Non-blocking sequential background OCR + persistent thumbnail & color extraction jobs
       ocrService.enqueuePhoto(itemId, descriptor.uri);
+      void backgroundJobQueue
+        .enqueue({ jobType: 'thumbnail', entityId: itemId, payload: { imageUri: descriptor.uri } })
+        .catch(() => {});
+      void backgroundJobQueue
+        .enqueue({ jobType: 'color_extraction', entityId: itemId })
+        .catch(() => {});
 
       this.notify();
       return {

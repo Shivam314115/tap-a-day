@@ -143,10 +143,10 @@ describe('Shared Components (T1.3)', () => {
     expect(getByLabelText('Grateful mood')).toBeTruthy();
   });
 
-  it('MapPreview renders place name, coordinates, and handles actions (T7.1)', async () => {
+  it('MapPreview renders place name, coordinates, and offline actions without external map links (T7.1)', async () => {
     const onEdit = jest.fn();
     const onRemove = jest.fn();
-    const { getByText, getByLabelText } = await renderWithTheme(
+    const { getByText, getByLabelText, queryByLabelText } = await renderWithTheme(
       <MapPreview
         placeName="Anjuna Beach, Goa"
         latitude={15.5828}
@@ -159,7 +159,7 @@ describe('Shared Components (T1.3)', () => {
     expect(getByText(/15.5828,\s*73.7431/)).toBeTruthy();
     expect(getByLabelText('Edit Place')).toBeTruthy();
     expect(getByLabelText('Remove Place')).toBeTruthy();
-    expect(getByLabelText('Open in Maps')).toBeTruthy();
+    expect(queryByLabelText('Open in Maps')).toBeNull();
   });
 
   it('MemoryCard renders place name and mood badge when provided', async () => {

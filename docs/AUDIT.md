@@ -79,3 +79,11 @@ The product brief requires no backend or implicit network traffic. Current code 
 - [x] Development seed utility: 2,000 entries across 3+ years with moods, tags, checklists, OCR text, and media references (`src/features/devSeed/seedDataset.ts`).
 - [x] Migration tests against the seeded dataset (`src/features/devSeed/__tests__/seedAndMigration.test.ts` + Android `expo-sqlite` check).
 - [x] Measured baseline recorded on Android (`Medium_Phone_API_37.0`).
+
+## Phase 6 Optimization & Verification Summary (2026-12-13)
+
+- **Physical device verified:** `RMX3780` (`SS5PXGUWHMPZCM8T`, Android 15, `arm64-v8a`) running Release APK (`app-release.apk`, `111 MB`, Hermes enabled).
+- **Cold start:** **501 ms** `TotalTime` (`512 ms` `WaitTime`), `<2 s` target met `[VERIFIED]`.
+- **SQLite & Search:** Added Migrations `014_search_indexes_and_task_fts` & `015_background_job_queue`, batched `getItemsByMemoryIds`, and bug-free `local_memory_fts` MATCH subquery + `FlatList` virtualization (`search.tsx`, `inbox.tsx`, `collections.tsx`, `home.tsx`).
+- **Canvas & Background Queue:** Upgraded `DraggablePolaroid` to `Animated.ValueXY` + `React.memo`, added viewport culling + `AppState` autosave flush in `app/write.tsx`, cached 512px JPEG thumbnails (`localMediaManager.ts`), and added persistent resumable `BackgroundJobQueue` (`src/features/background/`).
+- **1k/5k Search, 10-media Day, Drag FPS, 20-cycle Memory on `RMX3780`:** `[UNVERIFIED]` (in-app `/dev-benchmark` deep-link logs are stripped in Release builds).

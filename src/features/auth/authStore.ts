@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { Session, User } from '@supabase/supabase-js';
+import { isFeatureEnabled } from '@/src/config/features';
 import { authRepository } from './authRepository';
 import { syncWorker } from '../sync/syncWorker';
 
@@ -25,6 +26,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   error: null,
 
   initialize: async () => {
+    if (!isFeatureEnabled('cloudAccount')) {
+      set({
+        session: null,
+        user: null,
+        isLoading: false,
+        isInitialized: true,
+        error: null,
+      });
+      return;
+    }
+
     try {
       set({ isLoading: true, error: null });
       const { data: session, error } = await authRepository.getSession();
@@ -74,7 +86,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       user: session?.user ?? null,
       error: null,
     });
-    if (session?.user) {
+    if (session?.user && isFeatureEnabled('cloudAccount')) {
       void syncWorker.triggerSync();
     }
   },

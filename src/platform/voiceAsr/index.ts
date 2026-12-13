@@ -18,7 +18,6 @@ export interface VoiceAsrModelSpec {
   expectedMinBytes: number;
   expectedMaxBytes: number;
   filename: string;
-  downloadUrl: string;
   description: string;
 }
 
@@ -29,8 +28,6 @@ export const WHISPER_TINY_EN_SPEC: VoiceAsrModelSpec = {
   expectedMinBytes: 24 * 1024 * 1024,
   expectedMaxBytes: 45 * 1024 * 1024,
   filename: 'ggml-tiny.en-q5_1.bin',
-  downloadUrl:
-    'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en-q5_1.bin',
   description: 'Smallest quantized English speech-to-text model (~31 MB) for offline voice notes.',
 };
 
@@ -84,11 +81,15 @@ class VoiceAsrService {
     }
   }
 
-  async downloadModelWithConsent(
+  async importModelFile(
+    sourceUri: string,
     onProgress?: (progress01: number) => void,
   ): Promise<{ success: boolean; error?: string; cancelled?: boolean }> {
     if (!this.isSupported()) {
       return { success: false, error: 'On-device speech recognition is unavailable on this build.' };
+    }
+    if (!sourceUri) {
+      return { success: false, error: 'No Whisper model file was selected.' };
     }
     const dir = getModelsDirectory();
     if (dir) {
@@ -99,32 +100,11 @@ class VoiceAsrService {
     await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
 
     try {
-      if (typeof FileSystem.createDownloadResumable !== 'function') {
-        return { success: false, error: 'File download manager unavailable.' };
-      }
+      onProgress?.(0.25);
+      await FileSystem.copyAsync({ from: sourceUri, to: partUri });
+      onProgress?.(0.75);
 
-      const task = FileSystem.createDownloadResumable(
-        WHISPER_TINY_EN_SPEC.downloadUrl,
-        partUri,
-        {},
-        (dp) => {
-          if (dp.totalBytesExpectedToWrite > 0 && onProgress) {
-            onProgress(Math.min(1, dp.totalBytesWritten / dp.totalBytesExpectedToWrite));
-          }
-        },
-      );
-      this.activeCancel = async () => {
-        await task.cancelAsync().catch(() => {});
-      };
-
-      const res = await task.downloadAsync();
-      this.activeCancel = null;
-      if (!res?.uri) {
-        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
-        return { success: false, cancelled: true, error: 'Model download cancelled.' };
-      }
-
-      const info = await FileSystem.getInfoAsync(res.uri);
+      const info = await FileSystem.getInfoAsync(partUri);
       const size = Number((info as { size?: number }).size ?? 0);
       if (
         !info.exists ||
@@ -132,22 +112,22 @@ class VoiceAsrService {
         size > WHISPER_TINY_EN_SPEC.expectedMaxBytes
       ) {
         await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
-        return { success: false, error: 'Downloaded Whisper model failed size integrity check.' };
+        return { success: false, error: 'Selected Whisper model failed size integrity check.' };
       }
 
       await FileSystem.deleteAsync(targetUri, { idempotent: true }).catch(() => {});
       if (typeof FileSystem.moveAsync === 'function') {
-        await FileSystem.moveAsync({ from: res.uri, to: targetUri });
+        await FileSystem.moveAsync({ from: partUri, to: targetUri });
       } else {
-        await FileSystem.copyAsync({ from: res.uri, to: targetUri });
-        await FileSystem.deleteAsync(res.uri, { idempotent: true }).catch(() => {});
+        await FileSystem.copyAsync({ from: partUri, to: targetUri });
+        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
       }
 
+      onProgress?.(1);
       return { success: true };
     } catch (err: any) {
-      this.activeCancel = null;
       await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
-      return { success: false, error: err?.message || 'Failed to download Whisper model.' };
+      return { success: false, error: err?.message || 'Failed to import local Whisper model.' };
     }
   }
 

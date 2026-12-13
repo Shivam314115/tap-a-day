@@ -89,8 +89,8 @@ export default function SettingsScreen() {
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
-      if (!user?.id) return;
-      const { data } = await profileRepository.getProfile(user.id);
+      const effectiveUserId = user?.id || 'local-user';
+      const { data } = await profileRepository.getProfile(effectiveUserId);
       const configured = await secureStore.getItem(SECURE_KEY_LOCK_CONFIGURED);
       const isConfigured = configured === 'true' || useAppLockStore.getState().isConfigured;
       if (isMounted) {
@@ -101,7 +101,7 @@ export default function SettingsScreen() {
         }
         setAppLockEnabled(isConfigured || Boolean(data?.lock_enabled));
       }
-      await loadPreferences(user.id);
+      await loadPreferences(effectiveUserId);
       await loadSettings();
       const muted = await isPaperSoundMuted().catch(() => false);
       if (isMounted) setPaperMuted(muted);
@@ -114,9 +114,9 @@ export default function SettingsScreen() {
 
   const handleSelectTheme = async (newMode: ThemeMode) => {
     setThemeMode(newMode);
-    if (user?.id) {
-      await profileRepository.updateProfile(user.id, { theme_mode: newMode });
-    }
+    await profileRepository.updateProfile(user?.id || 'local-user', {
+      theme_mode: newMode,
+    });
   };
 
   const handlePickAvatar = async () => {
@@ -124,9 +124,9 @@ export default function SettingsScreen() {
       const result = await imagePicker.launchImageLibraryAsync();
       if (result?.uri) {
         setAvatarUrl(result.uri);
-        if (user?.id) {
-          await profileRepository.updateProfile(user.id, { avatar_url: result.uri });
-        }
+        await profileRepository.updateProfile(user?.id || 'local-user', {
+          avatar_url: result.uri,
+        });
       }
     } catch {
       // Ignored
@@ -134,11 +134,16 @@ export default function SettingsScreen() {
   };
 
   const handleSaveName = async () => {
-    if (!user?.id || !tempName.trim()) return;
     const trimmed = tempName.trim();
+    if (!trimmed) {
+      setIsEditingName(false);
+      return;
+    }
     setDisplayName(trimmed);
     setIsEditingName(false);
-    await profileRepository.updateProfile(user.id, { display_name: trimmed });
+    await profileRepository.updateProfile(user?.id || 'local-user', {
+      display_name: trimmed,
+    });
   };
 
   const handleToggleReminder = async (enabled: boolean) => {
@@ -155,12 +160,11 @@ export default function SettingsScreen() {
   };
 
   const handleToggleLock = async (enabled: boolean) => {
+    const effectiveUserId = user?.id || 'local-user';
     if (!enabled) {
       setAppLockEnabled(false);
       await useAppLockStore.getState().resetLock();
-      if (user?.id) {
-        await profileRepository.updateProfile(user.id, { lock_enabled: false });
-      }
+      await profileRepository.updateProfile(effectiveUserId, { lock_enabled: false });
     } else {
       const pinHash = await secureStore.getItem(SECURE_KEY_PIN_HASH);
       if (!pinHash) {
@@ -170,9 +174,7 @@ export default function SettingsScreen() {
       await secureStore.setItem(SECURE_KEY_LOCK_CONFIGURED, 'true');
       useAppLockStore.setState({ isConfigured: true, isLocked: false });
       setAppLockEnabled(true);
-      if (user?.id) {
-        await profileRepository.updateProfile(user.id, { lock_enabled: true });
-      }
+      await profileRepository.updateProfile(effectiveUserId, { lock_enabled: true });
     }
   };
 

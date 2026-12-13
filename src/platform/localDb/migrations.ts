@@ -453,6 +453,63 @@ export const MIGRATIONS: LocalMigration[] = [
       `);
     },
   },
+  {
+    id: 14,
+    name: '014_search_indexes_and_task_fts',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE INDEX IF NOT EXISTS idx_local_memories_mood ON local_memories(mood);
+        CREATE INDEX IF NOT EXISTS idx_local_memories_highlight_date ON local_memories(is_highlight, date DESC);
+        CREATE INDEX IF NOT EXISTS idx_local_memory_items_memory_order ON local_memory_items(memory_id, order_index ASC);
+        CREATE INDEX IF NOT EXISTS idx_local_tasks_updated ON local_tasks(updated_at);
+      `);
+
+      try {
+        await db.execAsync(`
+          DELETE FROM local_memory_fts;
+          INSERT INTO local_memory_fts (memory_id, date, title, body_text, ocr_text, place_name, mood, tags_text)
+          SELECT
+            m.id,
+            m.date,
+            COALESCE(m.title, ''),
+            TRIM(
+              COALESCE((SELECT GROUP_CONCAT(COALESCE(i.text_content, '') || ' ' || COALESCE(i.transcript_text, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.text_content IS NOT NULL OR i.transcript_text IS NOT NULL)), '')
+              || ' ' ||
+              COALESCE((SELECT GROUP_CONCAT(tk.title, ' ') FROM local_tasks tk WHERE tk.memory_date = m.date), '')
+            ),
+            COALESCE((SELECT GROUP_CONCAT(COALESCE(i.ocr_text, '') || ' ' || COALESCE(i.ai_context, ''), ' ') FROM local_memory_items i WHERE i.memory_id = m.id AND (i.ocr_text IS NOT NULL OR i.ai_context IS NOT NULL)), ''),
+            COALESCE(m.place_name, ''),
+            COALESCE(m.mood, ''),
+            COALESCE((SELECT GROUP_CONCAT(t.name, ' ') FROM local_memory_tags mt JOIN local_tags t ON t.id = mt.tag_id WHERE mt.memory_id = m.id), '')
+          FROM local_memories m;
+        `);
+      } catch {
+        // Non-FTS5 fallback (InMemoryDatabase in tests)
+      }
+    },
+  },
+  {
+    id: 15,
+    name: '015_background_job_queue',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_background_jobs (
+          id TEXT PRIMARY KEY,
+          job_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          payload_json TEXT,
+          status TEXT NOT NULL DEFAULT 'pending',
+          attempts INTEGER NOT NULL DEFAULT 0,
+          max_attempts INTEGER NOT NULL DEFAULT 3,
+          error_message TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_jobs_status_created ON local_background_jobs(status, created_at ASC);
+        CREATE INDEX IF NOT EXISTS idx_local_jobs_type_entity ON local_background_jobs(job_type, entity_id);
+      `);
+    },
+  },
 ];
 
 export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {

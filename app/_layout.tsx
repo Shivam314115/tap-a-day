@@ -3,7 +3,9 @@ import { AppState, AppStateStatus } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
-import { useAppFonts, ThemeProvider, motion } from '@/src/theme';
+import { StatusBar } from 'expo-status-bar';
+import { useAppFonts, ThemeProvider, motion, useTheme } from '@/src/theme';
+import { ErrorBoundary, StartupErrorFallback } from '@/src/components';
 import { useReducedMotion } from '@/src/animation';
 import { useAppLockStore, LockScreen, authRepository, useAuthStore } from '@/src/features/auth';
 import { photoUploadQueue } from '@/src/features/photos';
@@ -12,6 +14,16 @@ import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { runLocalMigrations } from '@/src/platform/localDb/migrations';
 import { initializeLocalSlmBridge } from '@/src/platform/localAi/llamaBridge';
 import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
+import { isFeatureEnabled } from '@/src/config/features';
+import {
+  backgroundJobQueue,
+  registerDefaultBackgroundJobs,
+} from '@/src/features/background';
+
+function ThemedStatusBar() {
+  const theme = useTheme();
+  return <StatusBar style={theme.isDark ? 'light' : 'dark'} />;
+}
 
 void SplashScreen.preventAutoHideAsync().catch(() => {
   // Ignore in environments where native splash is unavailable
@@ -20,27 +32,47 @@ void SplashScreen.preventAutoHideAsync().catch(() => {
 export default function RootLayout() {
   const { fontsLoaded, fontError } = useAppFonts();
   const [dbReady, setDbReady] = useState(false);
-  const { isConfigured, isLocked, initializeLock, lockApp } = useAppLockStore();
+  const [dbError, setDbError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const {
+    isConfigured,
+    isLocked,
+    isInitializing: isLockInitializing,
+    initializeLock,
+    lockApp,
+  } = useAppLockStore();
   const appState = useRef(AppState.currentState);
 
+  const appBootReady = (fontsLoaded || Boolean(fontError)) && dbReady && !isLockInitializing;
+
   useEffect(() => {
-    if ((fontsLoaded || fontError) && dbReady) {
+    if (appBootReady) {
       void SplashScreen.hideAsync().catch(() => {
         // Ignore in test/dev environments
       });
     }
-  }, [fontsLoaded, fontError, dbReady]);
+  }, [appBootReady]);
 
   useEffect(() => {
     let mounted = true;
+
     async function bootstrapApp() {
       try {
         await runLocalMigrations();
         await useAiSettingsStore.getState().loadSettings();
+        if (mounted) {
+          setDbError(null);
+          setDbReady(true);
+        }
+        registerDefaultBackgroundJobs();
       } catch (err) {
         console.warn('Local SQLite migration warning:', err);
-      } finally {
         if (mounted) {
+          setDbError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to open your local journal database.',
+          );
           setDbReady(true);
         }
       }
@@ -67,9 +99,11 @@ export default function RootLayout() {
       syncWorker.stop();
       photoUploadQueue.stop();
     };
-  }, [initializeLock]);
+  }, [initializeLock, retryNonce]);
 
   useEffect(() => {
+    if (!isFeatureEnabled('cloudAccount')) return;
+
     const handleUrl = (event: { url: string }) => {
       if (event.url && (event.url.includes('access_token') || event.url.includes('code='))) {
         void authRepository.handleAuthCallbackUrl(event.url);
@@ -106,52 +140,76 @@ export default function RootLayout() {
     };
   }, [lockApp]);
 
+  useEffect(() => {
+    if (dbReady && !isLockInitializing && (!isConfigured || !isLocked)) {
+      void backgroundJobQueue.recoverAndResume();
+    } else if (isLocked) {
+      backgroundJobQueue.pause();
+    }
+  }, [dbReady, isConfigured, isLocked, isLockInitializing]);
+
   const reducedMotion = useReducedMotion();
 
-  if ((!fontsLoaded && !fontError) || !dbReady) {
+  if (!appBootReady) {
     return null;
   }
 
   return (
     <ThemeProvider>
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          gestureEnabled: true,
-          animation: reducedMotion ? 'none' : 'slide_from_right',
-          animationDuration: reducedMotion ? 0 : motion.duration.pageTransition,
-        }}
-      >
-        <Stack.Screen
-          name="index"
-          options={{ animation: reducedMotion ? 'none' : 'fade' }}
-        />
-        <Stack.Screen
-          name="(tabs)"
-          options={{ animation: reducedMotion ? 'none' : 'fade' }}
-        />
-        <Stack.Screen
-          name="write"
-          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
-        />
-        <Stack.Screen
-          name="photos"
-          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
-        />
-        <Stack.Screen
-          name="video"
-          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
-        />
-        <Stack.Screen
-          name="voice"
-          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
-        />
-        <Stack.Screen
-          name="place"
-          options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
-        />
-      </Stack>
-      {isConfigured && isLocked && <LockScreen />}
+      <ThemedStatusBar />
+      <ErrorBoundary>
+        {dbError ? (
+          <StartupErrorFallback
+            title="Could not open journal storage"
+            message={dbError}
+            onRetry={() => {
+              setDbReady(false);
+              setDbError(null);
+              setRetryNonce((n) => n + 1);
+            }}
+            retryLabel="Retry Startup"
+          />
+        ) : (
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              gestureEnabled: true,
+              animation: reducedMotion ? 'none' : 'slide_from_right',
+              animationDuration: reducedMotion ? 0 : motion.duration.pageTransition,
+            }}
+          >
+            <Stack.Screen
+              name="index"
+              options={{ animation: reducedMotion ? 'none' : 'fade' }}
+            />
+            <Stack.Screen
+              name="(tabs)"
+              options={{ animation: reducedMotion ? 'none' : 'fade' }}
+            />
+            <Stack.Screen
+              name="write"
+              options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+            />
+            <Stack.Screen
+              name="photos"
+              options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+            />
+            <Stack.Screen
+              name="video"
+              options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+            />
+            <Stack.Screen
+              name="voice"
+              options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+            />
+            <Stack.Screen
+              name="place"
+              options={{ animation: reducedMotion ? 'none' : 'fade_from_bottom' }}
+            />
+          </Stack>
+        )}
+        {isConfigured && isLocked && <LockScreen />}
+      </ErrorBoundary>
     </ThemeProvider>
   );
 }

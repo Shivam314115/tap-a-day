@@ -1,6 +1,7 @@
 import { authRepository } from '../authRepository';
 import { useAuthStore } from '../authStore';
 import { supabase } from '@/src/lib/supabase';
+import * as features from '@/src/config/features';
 import { Session, User } from '@supabase/supabase-js';
 
 const mockUser: User = {
@@ -173,7 +174,21 @@ describe('Auth Repository & Store (T3.1)', () => {
   });
 
   describe('useAuthStore', () => {
-    it('initialize fetches current session and registers listener', async () => {
+    it('initialize stays offline and skips getSession when cloudAccount is disabled', async () => {
+      jest.spyOn(features, 'isFeatureEnabled').mockReturnValue(false);
+      const getSessionSpy = jest.spyOn(authRepository, 'getSession');
+
+      await useAuthStore.getState().initialize();
+
+      expect(getSessionSpy).not.toHaveBeenCalled();
+      expect(useAuthStore.getState().session).toBeNull();
+      expect(useAuthStore.getState().user).toBeNull();
+      expect(useAuthStore.getState().isInitialized).toBe(true);
+      expect(useAuthStore.getState().isLoading).toBe(false);
+    });
+
+    it('initialize fetches current session and registers listener when cloudAccount is enabled', async () => {
+      jest.spyOn(features, 'isFeatureEnabled').mockReturnValue(true);
       jest.spyOn(authRepository, 'getSession').mockResolvedValue({
         data: mockSession,
         error: null,

@@ -5,7 +5,14 @@
  */
 
 import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
-import * as Device from 'expo-device';
+
+let Device: { totalMemory?: number } | null = null;
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  Device = require('expo-device');
+} catch {
+  Device = null;
+}
 
 export type DeviceMemoryTier = 'low_end' | 'mid_tier' | 'high_tier';
 

@@ -25,3 +25,4 @@ export * from './DraggablePolaroid';
 export * from './NotebookChecklist';
 export * from './PaywallGate';
 export * from './DayCanvasView';
+export * from './ErrorBoundary';
