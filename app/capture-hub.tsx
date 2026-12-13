@@ -12,7 +12,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocumentSafe } from '@/src/platform/documentPicker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { useTheme } from '@/src/theme';
 import { NotebookBackground, PaperSurface, PaywallGate } from '@/src/components';
@@ -174,7 +174,7 @@ export default function CaptureStudioScreen() {
 
   const handleImportPackFile = async () => {
     try {
-      const res = await DocumentPicker.getDocumentAsync({
+      const res = await pickDocumentSafe({
         type: 'application/json',
         copyToCacheDirectory: true,
       });

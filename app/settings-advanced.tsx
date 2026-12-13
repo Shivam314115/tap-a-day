@@ -11,7 +11,7 @@ import {
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocumentSafe } from '@/src/platform/documentPicker';
 import { useTheme } from '@/src/theme';
 import {
   NotebookBackground,
@@ -94,7 +94,7 @@ export default function SettingsAdvancedScreen() {
     haptics.selection();
 
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
+      const picked = await pickDocumentSafe({
         type: '*/*',
         copyToCacheDirectory: true,
       });
@@ -149,7 +149,7 @@ export default function SettingsAdvancedScreen() {
   const handleDownloadVoiceModel = async () => {
     if (!voiceAsrSupported || downloadingVoiceModel) return;
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
+      const picked = await pickDocumentSafe({
         type: '*/*',
         copyToCacheDirectory: true,
       });

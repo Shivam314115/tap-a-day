@@ -11,7 +11,7 @@ import {
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import * as DocumentPicker from 'expo-document-picker';
+import { pickDocumentSafe } from '@/src/platform/documentPicker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { format } from 'date-fns';
 import { useTheme } from '@/src/theme';
@@ -91,12 +91,12 @@ export default function BackupScreen() {
   const handleRestore = async () => {
     let pickerCacheUri: string | null = null;
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
+      const picked = await pickDocumentSafe({
         type: 'application/json',
         copyToCacheDirectory: true,
         multiple: false,
       });
-      if (picked.canceled || !picked.assets[0]) return;
+      if (picked.canceled || !picked.assets?.[0]) return;
       const asset = picked.assets[0];
       pickerCacheUri = asset.uri;
       if ((asset.size ?? 0) > 25 * 1024 * 1024) {
@@ -175,12 +175,12 @@ export default function BackupScreen() {
   const handleRestoreZip = async () => {
     let pickerCacheUri: string | null = null;
     try {
-      const picked = await DocumentPicker.getDocumentAsync({
+      const picked = await pickDocumentSafe({
         type: ['application/zip', 'application/x-zip-compressed', '*/*'],
         copyToCacheDirectory: true,
         multiple: false,
       });
-      if (picked.canceled || !picked.assets[0]) return;
+      if (picked.canceled || !picked.assets?.[0]) return;
       const asset = picked.assets[0];
       pickerCacheUri = asset.uri;
 
