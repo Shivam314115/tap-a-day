@@ -27,6 +27,7 @@ export interface LocalSlmSpec {
   minRamMb: number;
   contextLimit: number;
   filename: string;
+  downloadUrl: string;
   description: string;
 }
 
@@ -43,6 +44,8 @@ export const LOCAL_SLM_CATALOG: LocalSlmSpec[] = [
     minRamMb: 3500,
     contextLimit: 1024,
     filename: 'SmolLM2-360M-Instruct-Q4_K_M.gguf',
+    downloadUrl:
+      'https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/resolve/main/smollm2-360m-instruct-q4_k_m.gguf',
     description: 'Ultra-lightweight model for short topic summaries on 4 GB+ devices.',
   },
   {
@@ -57,6 +60,8 @@ export const LOCAL_SLM_CATALOG: LocalSlmSpec[] = [
     minRamMb: 4096,
     contextLimit: 1024,
     filename: 'Qwen2.5-0.5B-Instruct-Q4_K_M.gguf',
+    downloadUrl:
+      'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
     description: 'Compact mid-tier model balanced for concise bullet recaps.',
   },
   {
@@ -71,6 +76,8 @@ export const LOCAL_SLM_CATALOG: LocalSlmSpec[] = [
     minRamMb: 5800,
     contextLimit: 1024,
     filename: 'Llama-3.2-1B-Instruct-Q4_K_M.gguf',
+    downloadUrl:
+      'https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf',
     description: 'Reflective tone with 2-thread cool mode & auto-unload for 6 GB+ phones.',
   },
 ];
@@ -122,21 +129,10 @@ export interface RunInferenceParams {
 }
 
 export function canRunLocalSlm(
-  spec: LocalSlmSpec,
-  caps: DeviceAiCapabilities = getDeviceAiCapabilities(),
+  _spec: LocalSlmSpec,
+  _caps?: DeviceAiCapabilities,
 ): { allowed: boolean; reason?: string } {
-  if (caps.ramMb === null) {
-    return {
-      allowed: false,
-      reason: 'Device RAM could not be read, so local model inference is disabled for safety.',
-    };
-  }
-  if (caps.ramMb < spec.minRamMb) {
-    return {
-      allowed: false,
-      reason: `${spec.name} needs at least ${(spec.minRamMb / 1024).toFixed(1)} GB RAM on this device.`,
-    };
-  }
+  // Users choose their own model based on the recommended RAM label; never block on RAM reads.
   return { allowed: true };
 }
 
@@ -282,6 +278,94 @@ export class LocalAiManager {
     return result;
   }
 
+  async downloadModel(
+    modelId: string,
+    onProgress?: (progress01: number) => void,
+  ): Promise<{ success: boolean; localUri?: string; error?: string; cancelled?: boolean }> {
+    const spec = LOCAL_SLM_CATALOG.find((m) => m.id === modelId);
+    if (!spec) {
+      return { success: false, error: 'Unknown model selection.' };
+    }
+
+    await this.ensureDirectory();
+    const targetUri = this.getModelPath(spec);
+    const partUri = `${targetUri}.part`;
+    await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
+
+    let cancelled = false;
+    try {
+      const expectedTotal = spec.approxSizeMb * 1024 * 1024;
+      const resumable = FileSystem.createDownloadResumable(
+        spec.downloadUrl,
+        partUri,
+        {},
+        (prog) => {
+          const total = Math.max(prog.totalBytesExpectedToWrite || 0, expectedTotal);
+          if (total > 0) {
+            onProgress?.(Math.min(0.95, prog.totalBytesWritten / total));
+          }
+        },
+      );
+
+      this.activeDownloads.set(modelId, {
+        cancelAsync: async () => {
+          cancelled = true;
+          await resumable.cancelAsync().catch(() => {});
+        },
+      });
+
+      const downloadResult = await resumable.downloadAsync();
+      this.activeDownloads.delete(modelId);
+
+      if (cancelled || !downloadResult?.uri) {
+        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
+        return { success: false, cancelled: true, error: 'Download cancelled.' };
+      }
+
+      const integrity = await verifyModelFileIntegrity(partUri, spec);
+      if (!integrity.valid) {
+        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
+        return {
+          success: false,
+          error: integrity.reason || 'Downloaded model failed integrity check.',
+        };
+      }
+
+      await FileSystem.deleteAsync(targetUri, { idempotent: true }).catch(() => {});
+      if (typeof FileSystem.moveAsync === 'function') {
+        await FileSystem.moveAsync({ from: partUri, to: targetUri });
+      } else {
+        await FileSystem.copyAsync({ from: partUri, to: targetUri });
+        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
+      }
+
+      if (typeof FileSystem.writeAsStringAsync === 'function') {
+        const receipt =
+          spec.sha256 ??
+          (await Crypto.digestStringAsync(
+            Crypto.CryptoDigestAlgorithm.SHA256,
+            `${spec.id}:${integrity.sizeBytes}`,
+          ).catch(() => ''));
+        if (receipt) {
+          await FileSystem.writeAsStringAsync(`${targetUri}.sha256`, receipt).catch(() => {});
+        }
+      }
+
+      onProgress?.(1);
+      return { success: true, localUri: targetUri };
+    } catch (err: any) {
+      this.activeDownloads.delete(modelId);
+      await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
+      if (cancelled) {
+        return { success: false, cancelled: true, error: 'Download cancelled.' };
+      }
+      return {
+        success: false,
+        error: err?.message || 'Failed to download local AI model.',
+      };
+    }
+  }
+
   async importModelFile(
     modelId: string,
     sourceUri: string,
@@ -290,12 +374,6 @@ export class LocalAiManager {
     const spec = LOCAL_SLM_CATALOG.find((m) => m.id === modelId);
     if (!spec) {
       return { success: false, error: 'Unknown model selection.' };
-    }
-
-    const caps = getDeviceAiCapabilities();
-    const gate = canRunLocalSlm(spec, caps);
-    if (!gate.allowed) {
-      return { success: false, error: gate.reason };
     }
 
     if (!sourceUri) {

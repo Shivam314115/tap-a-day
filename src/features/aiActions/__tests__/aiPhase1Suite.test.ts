@@ -182,13 +182,13 @@ describe('Phase 1: Deterministic AI, Token Budget, JSON Repair, Cancellation & I
     expect(unloadAsync).toHaveBeenCalled();
   });
 
-  it('rejects truncated or non-GGUF corrupt model files and enforces uniform RAM gating', async () => {
+  it('rejects truncated or non-GGUF corrupt model files and never blocks on RAM reads', async () => {
     const spec360 = LOCAL_SLM_CATALOG[0];
     const spec1b = LOCAL_SLM_CATALOG[2];
 
     expect(canRunLocalSlm(spec360, { ramMb: 4096 } as any).allowed).toBe(true);
-    expect(canRunLocalSlm(spec1b, { ramMb: 4096 } as any).allowed).toBe(false);
-    expect(canRunLocalSlm(spec360, { ramMb: null } as any).allowed).toBe(false);
+    expect(canRunLocalSlm(spec1b, { ramMb: 4096 } as any).allowed).toBe(true);
+    expect(canRunLocalSlm(spec360, { ramMb: null } as any).allowed).toBe(true);
 
     jest.spyOn(FileSystem, 'getInfoAsync').mockResolvedValue({
       exists: true,

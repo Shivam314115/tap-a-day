@@ -1,4 +1,3 @@
-import * as FileSystem from 'expo-file-system/legacy';
 import {
   LOCAL_SLM_CATALOG,
   localAiManager,
@@ -25,19 +24,15 @@ describe('Local SLM catalog and hardware gate', () => {
     expect(localAiManager.getCatalog()).toHaveLength(3);
   });
 
-  it('fails closed when device RAM cannot be read', async () => {
+  it('provides downloadUrl for every curated model and never blocks on unread RAM', () => {
+    for (const model of LOCAL_SLM_CATALOG) {
+      expect(model.downloadUrl).toMatch(/^https:\/\/huggingface\.co\/.+\.gguf$/);
+    }
     setDeviceCapabilitiesForTesting({ ramMb: null });
-
-    await expect(
-      localAiManager.importModelFile('smollm2-360m-q4', 'file:///tmp/model.gguf'),
-    ).resolves.toMatchObject({
-      success: false,
-      error: expect.stringContaining('RAM could not be read'),
-    });
-    expect(FileSystem.createDownloadResumable).toBeUndefined();
+    expect(LOCAL_SLM_CATALOG.every((m) => localAiManager.getCatalog().includes(m))).toBe(true);
   });
 
-  it('refuses inference when device RAM is unknown', async () => {
+  it('allows inference when device RAM is not read (user chooses model)', async () => {
     const bridge = {
       loadModelAsync: jest.fn(),
       generateAsync: jest.fn(),
@@ -46,6 +41,7 @@ describe('Local SLM catalog and hardware gate', () => {
     registerLocalSlmBridge(bridge);
     setDeviceCapabilitiesForTesting({ ramMb: null });
 
+    // No model file exists on disk yet -> returns null cleanly without throwing
     await expect(
       localAiManager.runInference({
         modelId: 'smollm2-360m-q4',
@@ -53,7 +49,5 @@ describe('Local SLM catalog and hardware gate', () => {
         userPrompt: 'prompt',
       }),
     ).resolves.toBeNull();
-    expect(bridge.loadModelAsync).not.toHaveBeenCalled();
-    expect(bridge.generateAsync).not.toHaveBeenCalled();
   });
 });

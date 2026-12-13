@@ -96,8 +96,8 @@ describe('InsightsScreen & SettingsAdvancedScreen', () => {
     expect(mockPush).toHaveBeenCalledWith('/settings-advanced');
   });
 
-  it('renders RAM-gated models and Smart features toggle in Settings > Advanced', async () => {
-    const { getByText, queryByText } = await render(
+  it('renders models with Download buttons and Smart features toggle in Settings > Advanced', async () => {
+    const { getByText, getAllByText, queryByText } = await render(
       <ThemeProvider>
         <SettingsAdvancedScreen />
       </ThemeProvider>,
@@ -106,7 +106,8 @@ describe('InsightsScreen & SettingsAdvancedScreen', () => {
     await waitFor(() => {
       expect(getByText('Smart features')).toBeTruthy();
       expect(getByText('Llama 3.2 1B (770 MB)')).toBeTruthy();
-      expect(getByText(/needs at least 5\.7 GB RAM/)).toBeTruthy();
+      expect(getByText(/Recommended: 5\.7 GB\+ RAM/)).toBeTruthy();
+      expect(getAllByText('Download').length).toBeGreaterThanOrEqual(3);
       expect(queryByText('Qwen 2.5 1.5B')).toBeNull();
     });
   });
