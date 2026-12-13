@@ -124,6 +124,14 @@ class VoiceAsrService {
         return { success: false, cancelled: true, error: 'Download cancelled.' };
       }
 
+      if (res.status && res.status >= 400) {
+        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
+        return {
+          success: false,
+          error: `Download failed (HTTP ${res.status}). Check your internet connection and try again.`,
+        };
+      }
+
       const info = await FileSystem.getInfoAsync(partUri);
       const size = Number((info as { size?: number }).size ?? 0);
       if (

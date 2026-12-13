@@ -201,7 +201,7 @@ describe('Phase 1: Deterministic AI, Token Budget, JSON Repair, Cancellation & I
 
     jest.spyOn(FileSystem, 'getInfoAsync').mockResolvedValue({
       exists: true,
-      size: 255 * 1024 * 1024,
+      size: 368 * 1024 * 1024,
       isDirectory: false,
     } as any);
     (FileSystem as any).readAsStringAsync = jest.fn().mockResolvedValue('PGh0bWw+'); // "<html"

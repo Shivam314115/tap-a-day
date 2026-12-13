@@ -37,15 +37,15 @@ export const LOCAL_SLM_CATALOG: LocalSlmSpec[] = [
     name: 'SmolLM2 360M',
     family: 'HuggingFace SmolLM2',
     quantization: 'Q4_K_M',
-    approxSizeMb: 255,
-    expectedMinBytes: 180 * 1024 * 1024,
-    expectedMaxBytes: 340 * 1024 * 1024,
+    approxSizeMb: 368,
+    expectedMinBytes: 300 * 1024 * 1024,
+    expectedMaxBytes: 450 * 1024 * 1024,
     sha256: null,
     minRamMb: 3500,
     contextLimit: 1024,
-    filename: 'SmolLM2-360M-Instruct-Q4_K_M.gguf',
+    filename: 'smollm2-360m-instruct-q8_0.gguf',
     downloadUrl:
-      'https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/resolve/main/smollm2-360m-instruct-q4_k_m.gguf',
+      'https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct-GGUF/resolve/main/smollm2-360m-instruct-q8_0.gguf',
     description: 'Ultra-lightweight model for short topic summaries on 4 GB+ devices.',
   },
   {
@@ -320,6 +320,14 @@ export class LocalAiManager {
       if (cancelled || !downloadResult?.uri) {
         await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
         return { success: false, cancelled: true, error: 'Download cancelled.' };
+      }
+
+      if (downloadResult.status && downloadResult.status >= 400) {
+        await FileSystem.deleteAsync(partUri, { idempotent: true }).catch(() => {});
+        return {
+          success: false,
+          error: `Download failed (HTTP ${downloadResult.status}). Check your internet connection and try again.`,
+        };
       }
 
       const integrity = await verifyModelFileIntegrity(partUri, spec);
