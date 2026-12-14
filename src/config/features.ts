@@ -170,6 +170,11 @@ export const FEATURES = {
     entitlement: 'plus',
     description: 'Local A5 Memory Book PDF with year-in-review recap',
   },
+  bespokeCollectionScrapbook: {
+    enabled: true,
+    entitlement: 'plus',
+    description: 'Opt-in cloud frontier-AI bespoke magazine PDF generated from a selected collection',
+  },
 } as const satisfies Record<string, FeatureFlagConfig>;
 
 export type FeatureKey = keyof typeof FEATURES;

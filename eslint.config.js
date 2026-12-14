@@ -27,6 +27,7 @@ module.exports = [
       'dist/**',
       'coverage/**',
       'docs/**',
+      'scrapbook-service/**',
       '.agents/**',
       'supabase/**',
     ],

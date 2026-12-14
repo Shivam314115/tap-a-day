@@ -647,6 +647,16 @@ export default function ExportStudioScreen() {
                     Generate &amp; Share A5 PDF
                   </Text>
                 </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Create bespoke AI magazine from a collection"
+                  onPress={() => router.push('/collections' as any)}
+                  style={[styles.outlineBtn, { borderColor: theme.colors.notebook.violet, borderRadius: theme.radii.sm }]}
+                >
+                  <Text style={{ color: theme.colors.notebook.violet, fontFamily: theme.fonts.uiSemiBold, fontSize: 13 }}>
+                    Or Create Bespoke AI Magazine from a Collection →
+                  </Text>
+                </Pressable>
               </PaperSurface>
             </PaywallGate>
           )}
