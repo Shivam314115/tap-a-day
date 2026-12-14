@@ -168,7 +168,7 @@ def generate_bespoke_magazine_html(req: GenerateScrapbookRequest) -> tuple[str, 
         "  },\n"
         '  "spreads": [\n'
         "    {\n"
-        '      "kind": "one of: editorial_collage | daily_pixel | vinyl_tracks | striped_letter",\n'
+        '      "kind": "one of: editorial_collage | daily_pixel | vinyl_tracks | striped_letter | milestone_timeline | postcard_menu | film_contact_sheet",\n'
         '      "kicker": "CHAPTER 01 · DATE",\n'
         '      "headline": "Expressive spread headline (3-6 words)",\n'
         '      "story": "Warm, specific 2-4 sentence editorial story quoting/synthesizing ONLY the real memories in this spread (no invented events)",\n'
@@ -180,7 +180,7 @@ def generate_bespoke_magazine_html(req: GenerateScrapbookRequest) -> tuple[str, 
         "  ]\n"
         "}\n\n"
         "ART DIRECTION RULES:\n"
-        "- Tailor colors and spread kinds (`daily_pixel`, `vinyl_tracks`, `striped_letter`, `editorial_collage`) to the collection mood & style hint, using a varied mix of 3 to 5 spreads so no two pages look the same.\n"
+        "- Tailor colors and spread kinds (`editorial_collage`, `daily_pixel`, `vinyl_tracks`, `striped_letter`, `milestone_timeline`, `postcard_menu`, `film_contact_sheet`) to the collection mood & style hint, using a varied mix of 3 to 5 spreads so no two pages look the same.\n"
         "- Quote and synthesize ONLY real facts, places, moods, captions, and notes from MEMORIES/PHOTOS.\n"
         "- Pick `hero_photo_id` from the most striking attached photo."
     )
@@ -193,23 +193,47 @@ def generate_bespoke_magazine_html(req: GenerateScrapbookRequest) -> tuple[str, 
         except Exception:
             continue
 
-    try:
-        response = client.models.generate_content(
-            model=model_name,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                temperature=0.85,
-                max_output_tokens=6144,
-                response_mime_type="application/json",
-            ),
-        )
-        art = _parse_json_response(response.text or "")
-        if not isinstance(art, dict) or not art.get("spreads"):
-            raise ValueError("Missing spreads array in Gemini JSON")
-    except Exception as exc:
-        logger.exception("Gemini Art Direction JSON failed for model=%s", model_name)
-        raise FrontierGenerationError(f"Gemini ({model_name}) failed: {exc}") from exc
+    candidate_models: List[str] = []
+    for m in [
+        model_name,
+        "gemini-3.5-flash-lite",
+        "gemini-3.5-flash",
+        "gemini-3.6-flash",
+        "gemini-3.7-flash",
+    ]:
+        if m and m not in candidate_models:
+            candidate_models.append(m)
+
+    art: Dict[str, Any] | None = None
+    used_model = model_name
+    last_exc: Exception | None = None
+    for cand in candidate_models:
+        try:
+            response = client.models.generate_content(
+                model=cand,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    temperature=0.85,
+                    max_output_tokens=6144,
+                    response_mime_type="application/json",
+                ),
+            )
+            parsed = _parse_json_response(response.text or "")
+            if not isinstance(parsed, dict) or not parsed.get("spreads"):
+                raise ValueError("Missing spreads array in Gemini JSON")
+            art = parsed
+            used_model = cand
+            break
+        except Exception as exc:
+            last_exc = exc
+            logger.warning("Gemini model=%s attempt failed: %s", cand, exc)
+            continue
+
+    if art is None:
+        raise FrontierGenerationError(
+            f"All Gemini models failed (last: {last_exc})"
+        ) from last_exc
 
     raw_html = compose_magazine_html(req, art)
     hydrated = sanitize_and_hydrate_html(raw_html, photos_by_id)
-    return hydrated, f"frontier:{model_name}"
+    return hydrated, f"frontier:{used_model}"

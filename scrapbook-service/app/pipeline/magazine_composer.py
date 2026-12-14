@@ -300,7 +300,7 @@ def compose_magazine_html(req: GenerateScrapbookRequest, art: Dict[str, Any]) ->
                 <section class="spread" style="background:{pop_yellow};">
                   <div class="half-page" style="background:{pop_yellow};padding:11mm;">
                     {_star_svg("#91B8F2", "28", "position:absolute;top:9mm;left:10mm;")}
-                    <div class="vinyl-title" style="color:{accent};">{headline}</div>
+                    <div class="vinyl-title" style="color:{bg_dark};">{headline}</div>
                     {_vinyl_disc_svg(sp_photos, accent)}
                     <div class="track-card" style="background:#F7A8C4;">
                       {rows_html}
@@ -309,7 +309,7 @@ def compose_magazine_html(req: GenerateScrapbookRequest, art: Dict[str, Any]) ->
                   <div class="spine"></div>
                   <div class="half-page" style="background:{pop_yellow};padding:11mm;">
                     {_star_svg(accent, "24", "position:absolute;top:10mm;right:12mm;")}
-                    <div class="vinyl-right-head" style="color:{accent};">{kicker}</div>
+                    <div class="vinyl-right-head" style="color:{bg_dark};">{kicker}</div>
                     <div class="vinyl-tag-pill" style="background:{accent};color:#FFFFFF;">{edition_stamp}</div>
                     <div class="vinyl-notes-panel" style="background:{accent};color:#FFFFFF;">
                       <p class="vinyl-story">{story}</p>
@@ -358,6 +358,122 @@ def compose_magazine_html(req: GenerateScrapbookRequest, art: Dict[str, Any]) ->
                       <div class="letter-hearts">{_heart_svg(accent, "18")} {_heart_svg(accent, "15")} {_heart_svg(accent, "18")}</div>
                     </div>
                     {_typewriter_svg(secondary, accent)}
+                  </div>
+                </section>
+                """
+            )
+        elif kind == "milestone_timeline":
+            milestone_cards = ""
+            for i, it in enumerate((items or [{"title": headline, "meta": kicker}])[:4]):
+                m_photo = sp_photos[i] if i < len(sp_photos) else (sp_photos[0] if sp_photos else None)
+                m_title = _esc(it.get("title") if isinstance(it, dict) else it)
+                m_meta = _esc(it.get("meta") if isinstance(it, dict) else kicker)
+                milestone_cards += f"""
+                <div class="tl-node">
+                  <div class="tl-badge" style="background:{accent};">0{i + 1}</div>
+                  <div class="tl-card">
+                    <div class="tl-photo">{_photo_tag(m_photo, "tl-img", m_title, secondary, f"YR 0{i+1}")}</div>
+                    <div class="tl-text">
+                      <div class="tl-meta" style="color:{accent};">{m_meta}</div>
+                      <div class="tl-title">{m_title}</div>
+                    </div>
+                  </div>
+                </div>
+                """
+            hero_tl = _photo_tag(
+                sp_photos[-1] if sp_photos else None,
+                "tl-hero-img",
+                headline,
+                secondary,
+                headline,
+            )
+            spreads_html.append(
+                f"""
+                <section class="spread" style="background:{paper};">
+                  <div class="half-page" style="background:{paper};padding:11mm;display:flex;flex-direction:column;justify-content:space-between;">
+                    <div>
+                      <div class="ed-kicker" style="color:{accent};">{kicker}</div>
+                      <h2 class="tl-headline" style="color:{bg_dark};">{headline}</h2>
+                      <div class="tl-rail">{milestone_cards}</div>
+                    </div>
+                    <div class="page-foot"><span>{_esc(req.collection_name.upper())}</span><span>TIMELINE</span></div>
+                  </div>
+                  <div class="spine"></div>
+                  <div class="half-page" style="background:{bg_dark};color:#FFFDF7;padding:12mm;display:flex;flex-direction:column;justify-content:space-between;">
+                    <div class="tl-right-frame" style="border:2px solid {accent};">{hero_tl}</div>
+                    <div>
+                      <blockquote class="tl-quote" style="border-left:3px solid {accent};">“{quote or headline}”</blockquote>
+                      <p class="tl-story">{story}</p>
+                    </div>
+                  </div>
+                </section>
+                """
+            )
+        elif kind == "postcard_menu":
+            menu_rows = "".join(
+                f'<div class="menu-row"><span class="menu-item">{_esc(it.get("title") if isinstance(it, dict) else it)}</span>'
+                f'<span class="menu-dots"></span>'
+                f'<span class="menu-meta">{_esc(it.get("meta") if isinstance(it, dict) else "")}</span></div>'
+                for it in (items[:6] or [{"title": headline, "meta": kicker}])
+            )
+            pc_top = sp_photos[0] if sp_photos else None
+            pc_bot = sp_photos[1] if len(sp_photos) > 1 else pc_top
+            spreads_html.append(
+                f"""
+                <section class="spread" style="background:{paper};">
+                  <div class="half-page" style="background:{paper};padding:11mm;">
+                    <div class="menu-card" style="border:2px solid {bg_dark};">
+                      <div class="menu-inner" style="border:1px solid {accent};">
+                        <div class="menu-kicker" style="color:{accent};">{kicker}</div>
+                        <h2 class="menu-title" style="color:{bg_dark};">{headline}</h2>
+                        <div class="menu-rule" style="background:{accent};"></div>
+                        <div class="menu-list">{menu_rows}</div>
+                        <div class="menu-note">“{quote or story}”</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="spine"></div>
+                  <div class="half-page" style="background:#EFE7DA;padding:10mm;display:flex;flex-direction:column;justify-content:space-between;">
+                    <div class="postcard" style="transform:rotate(-2deg);">
+                      <div class="pc-stamp" style="border:1.5px dashed {accent};color:{accent};">AIR MAIL<br/>{edition_stamp[:12]}</div>
+                      <div class="pc-img-box">{_photo_tag(pc_top, "pc-img", headline, secondary, "I")}</div>
+                      <div class="pc-foot">{_esc(pc_top.caption if pc_top and pc_top.caption else headline)}</div>
+                    </div>
+                    <div class="postcard" style="transform:rotate(2deg);">
+                      <div class="pc-stamp" style="border:1.5px dashed {secondary};color:{secondary};">KEEPSAKE<br/>ARCHIVE</div>
+                      <div class="pc-img-box">{_photo_tag(pc_bot, "pc-img", headline, accent, "II")}</div>
+                      <div class="pc-foot">{story[:92]}</div>
+                    </div>
+                  </div>
+                </section>
+                """
+            )
+        elif kind == "film_contact_sheet":
+            frames_html = "".join(
+                f'<div class="film-frame">'
+                f'<div class="film-num">{i + 1:02d}A</div>'
+                f'<div class="film-img-wrap">{_photo_tag(p, "film-img", p.caption or headline, bg_dark, f"0{i+1}")}</div>'
+                f'<div class="film-cap">{_esc((p.caption or kicker)[:26])}</div>'
+                f'</div>'
+                for i, p in enumerate((sp_photos[:4] or [None, None, None, None]))
+            )
+            spreads_html.append(
+                f"""
+                <section class="spread" style="background:#171619;color:#FAF5EC;">
+                  <div class="half-page" style="background:#171619;padding:11mm;display:flex;flex-direction:column;justify-content:space-between;">
+                    <div class="film-sprockets">▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢</div>
+                    <div class="film-grid">{frames_html}</div>
+                    <div class="film-sprockets">▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢ ▢</div>
+                  </div>
+                  <div class="spine" style="background:#2A282D;"></div>
+                  <div class="half-page" style="background:{paper};color:{ink};padding:14mm;display:flex;flex-direction:column;justify-content:space-between;">
+                    <div>
+                      <div class="ed-kicker" style="color:{accent};">{kicker}</div>
+                      <h2 class="ed-headline" style="color:{bg_dark};">{headline}</h2>
+                      <p class="ed-story" style="font-size:11pt;line-height:1.6;">{story}</p>
+                    </div>
+                    <blockquote class="ed-quote" style="border-left:3.5px solid {accent};color:{bg_dark};font-size:13pt;">“{quote or headline}”</blockquote>
+                    <div class="page-foot"><span>{_esc(req.collection_name.upper())}</span><span>CLOSING REEL</span></div>
                   </div>
                 </section>
                 """
@@ -511,6 +627,48 @@ def compose_magazine_html(req: GenerateScrapbookRequest, art: Dict[str, Any]) ->
   .ed-palette-strip {{ display: flex; align-items: center; gap: 2.5mm; padding-top: 3mm; border-top: 1px solid #D8CFC2; }}
   .ed-dot {{ width: 5mm; height: 5mm; border-radius: 50%; display: inline-block; }}
   .ed-foot-tag {{ margin-left: auto; font-family: "Courier New", monospace; font-size: 7.8pt; color: #6E6259; }}
+
+  /* Milestone Timeline */
+  .tl-headline {{ font-size: 20pt; line-height: 1.08; margin: 0 0 4mm 0; }}
+  .tl-rail {{ border-left: 2px dashed {accent}; padding-left: 5mm; margin-left: 3mm; display: flex; flex-direction: column; gap: 3.5mm; }}
+  .tl-node {{ position: relative; }}
+  .tl-badge {{ position: absolute; left: -8.5mm; top: 3mm; width: 6.5mm; height: 6.5mm; border-radius: 50%; color: #FFF; font-family: sans-serif; font-size: 7.5pt; font-weight: bold; display: flex; align-items: center; justify-content: center; }}
+  .tl-card {{ display: flex; gap: 3.5mm; align-items: center; background: #FFF; border: 1px solid #DFD5C7; padding: 2.5mm; }}
+  .tl-photo {{ width: 24mm; height: 24mm; overflow: hidden; flex-shrink: 0; }}
+  .tl-img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+  .tl-meta {{ font-family: sans-serif; font-size: 7.5pt; letter-spacing: 1.2px; font-weight: bold; margin-bottom: 1mm; }}
+  .tl-title {{ font-size: 10pt; font-weight: bold; line-height: 1.25; }}
+  .tl-right-frame {{ width: 100%; height: 105mm; padding: 3mm; overflow: hidden; }}
+  .tl-hero-img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+  .tl-quote {{ margin: 0 0 3mm 0; padding-left: 4mm; font-size: 12.5pt; font-style: italic; line-height: 1.35; color: #FFFDF7; }}
+  .tl-story {{ font-size: 9.8pt; line-height: 1.48; margin: 0; color: rgba(255,253,247,0.88); }}
+
+  /* Keepsake Menu & Postcards */
+  .menu-card {{ height: 100%; padding: 2.5mm; background: #FFFDF8; }}
+  .menu-inner {{ height: 100%; padding: 7mm; display: flex; flex-direction: column; justify-content: space-between; }}
+  .menu-kicker {{ font-family: sans-serif; font-size: 8.5pt; letter-spacing: 2px; font-weight: bold; text-align: center; }}
+  .menu-title {{ font-size: 21pt; text-align: center; margin: 2mm 0; }}
+  .menu-rule {{ width: 24mm; height: 2px; margin: 0 auto 4mm auto; }}
+  .menu-list {{ flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 3.5mm; }}
+  .menu-row {{ display: flex; align-items: baseline; font-size: 10pt; border-bottom: 1px dotted #C8BFB2; padding-bottom: 1.8mm; }}
+  .menu-item {{ font-weight: bold; }}
+  .menu-dots {{ flex: 1; }}
+  .menu-meta {{ font-family: "Courier New", monospace; font-size: 8.5pt; color: #6E6259; }}
+  .menu-note {{ font-style: italic; font-size: 9.5pt; text-align: center; padding-top: 3mm; border-top: 1px solid #DDD3C5; }}
+  .postcard {{ background: #FFFDF8; border: 1px solid #CFC5B6; padding: 3.5mm; position: relative; }}
+  .pc-stamp {{ position: absolute; right: 4mm; top: 4mm; font-family: "Courier New", monospace; font-size: 6.5pt; font-weight: bold; padding: 1.2mm 2mm; text-align: center; background: #FFFDF8; z-index: 2; }}
+  .pc-img-box {{ width: 100%; height: 64mm; overflow: hidden; }}
+  .pc-img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+  .pc-foot {{ font-family: "Courier New", monospace; font-size: 8pt; margin-top: 2.5mm; color: #4A4039; }}
+
+  /* Film Contact Sheet */
+  .film-sprockets {{ font-family: monospace; font-size: 10pt; letter-spacing: 5px; color: #8A8378; text-align: center; }}
+  .film-grid {{ display: flex; flex-wrap: wrap; gap: 4mm; justify-content: space-between; margin: 4mm 0; }}
+  .film-frame {{ width: 56mm; background: #232126; border: 1.5px solid #3C3842; padding: 2.5mm; }}
+  .film-num {{ font-family: "Courier New", monospace; font-size: 7.5pt; color: {accent}; margin-bottom: 1.5mm; }}
+  .film-img-wrap {{ width: 100%; height: 56mm; overflow: hidden; }}
+  .film-img {{ width: 100%; height: 100%; object-fit: cover; display: block; }}
+  .film-cap {{ font-family: "Courier New", monospace; font-size: 7.5pt; color: #D8CFC2; margin-top: 1.8mm; }}
 </style>
 </head>
 <body>
