@@ -72,8 +72,8 @@ export async function assembleCollectionScrapbookPayload(
   itemsByMemoryId: Map<string, LocalMemoryItem[]>;
   sealedIds: Set<string>;
 }> {
-  const maxMemories = options.maxMemories ?? 30;
-  const maxPhotos = options.maxPhotos ?? 24;
+  const maxMemories = options.maxMemories ?? 12;
+  const maxPhotos = options.maxPhotos ?? 12;
 
   const [collections, memberIds, allMemories, allItems, sealedIds] = await Promise.all([
     organizationRepository.listCollections(),

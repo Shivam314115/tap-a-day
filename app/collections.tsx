@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  collectionInfo: { gap: 2 },
+  collectionInfo: { flex: 1, paddingRight: 10, gap: 2 },
   collectionName: { fontSize: 15 },
   collectionCount: { fontSize: 12 },
   modalBackdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 18 },
