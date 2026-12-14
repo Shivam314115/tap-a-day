@@ -321,6 +321,24 @@ export default function CollectionsScreen() {
                 autoCapitalize="none"
                 style={[styles.modalInput, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background, fontFamily: theme.fonts.ui }]}
               />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Use local USB FastAPI server"
+                onPress={() => setServiceUrl('http://localhost:8080')}
+                style={{
+                  alignSelf: 'flex-start',
+                  paddingHorizontal: 10,
+                  paddingVertical: 5,
+                  borderRadius: theme.radii.full,
+                  borderWidth: 1,
+                  borderColor: theme.colors.outline,
+                  backgroundColor: theme.colors.background,
+                }}
+              >
+                <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 11 }}>
+                  Use USB Server (http://localhost:8080)
+                </Text>
+              </Pressable>
 
               {generationStage && (
                 <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
