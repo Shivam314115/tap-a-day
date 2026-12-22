@@ -2,6 +2,21 @@
 
 This log separates features already present in the inspected worktree from proposed work. It is not a release history; dates identify documentation snapshots, not store releases.
 
+## 2026-12-22 — Bespoke Collection Magazine v2 Pipeline & Mobile Studio (Phases 1–3)
+
+- **Backend Typography, Dedup, Contrast & Vision Upgrades (`scrapbook-service/`):**
+  - Bundled 9 offline TrueType fonts (`Playfair Display`, `Lora`, `Indie Flower`, `Space Mono`) into `scrapbook-service/assets/fonts/` (copied in `Dockerfile` and embedded via `data:font/ttf;base64,...` `@font-face` rules compatible with `LocalOnlyURLFetcher`).
+  - Added global `used_photo_ids` photo deduplication, exclusive cover `hero_photo_id` reservation (`>= 4` photos), Pillow orientation detection (`infer_photo_orientation`), slot-orientation matching, CSS `object-position` `focal_point` mapping, and `get_readable_ink` WCAG relative-luminance guards.
+  - Updated Gemini failover chain to `[GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-3.8-flash"]`, added 512px in-memory JPEG Vision downscaling (`downscale_image_for_vision`), swatch palette grounding (`dominant_swatches`), and grounded 1-line `photo_captions` generation.
+- **Boutique Print Layout & Paper/Ink SVGs (`magazine_composer.py`, `html_sanitizer.py`, `models.py`):**
+  - Added `quiet_feature` ("breather") spreads and `pace_spreads` alternation between dense and calm spreads.
+  - Added WeasyPrint `@page :first`, `@page :left`, and `@page :right` running `Space Mono` folios (`counter(page)`), optional `print_bleed` (`bleed: 3mm; marks: crop;`), and an auto-appended Back Cover Colophon (`"Made with Tap a Day"`).
+  - Hardened `sanitize_and_hydrate_html` (`foreignobject`, `javascript:`, `vbscript:`) while preserving inline SVG `feTurbulence` paper grain (`opacity: 0.04`), serrated inline SVG washi-tape corners, `1px` crisp Polaroid borders, and deterministic `-1.8deg..+1.8deg` rotation.
+- **Two-Step Mobile Studio (`main.py`, `collectionScrapbookService.ts`, `ScrapbookStudioModal.tsx`, `collections.tsx`):**
+  - Split backend routes into `POST /v1/scrapbook/plan` (editable Art Direction JSON) and `POST /v1/scrapbook/render` (instant compose/render without calling Gemini again), keeping `POST /v1/scrapbook/generate`.
+  - Updated client payload assembly to send `width`, `height`, `orientation`, and top 5 collection `dominant_swatches` from `local_photo_colors`.
+  - Added 5 1-tap **Vibe Preset Chips** (`Indie Vinyl`, `90s Pixel Zine`, `Minimal Editorial`, `Romantic Keepsake`, `Travel Field Notes`), a 3mm print-bleed toggle, and the **Quick Draft Review Modal** (edit cover headline/subtitle, spread headlines/pull quotes, photo captions, and reorder spreads) respecting Light/Dark mode, `PaperSurface`, `useReducedMotion`, and 44px touch targets.
+
 ## 2026-12-22 — Launch Phase 5: Zero-Knowledge AES-GCM ZIP Backups & BYOC Google Drive AppData Scaffolding
 
 - **Client-Side AES-256-GCM Archive Encryption (`src/features/backup/encryptedZipCrypto.ts`, `zipBackupService.ts`, `app/backup.tsx`):** Added optional passphrase-derived PBKDF2-HMAC-SHA256 + AES-256-GCM encryption (`TADENC01` `.zip.enc` envelope) with WebCrypto `crypto.subtle` primary support and a bit-exact pure-TS fallback, seamless encrypted/plain auto-detection on restore, tamper detection, and passphrase inputs on `/backup`.

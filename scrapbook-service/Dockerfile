@@ -42,6 +42,7 @@ RUN groupadd --system appgroup \
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY --chown=appuser:appgroup app ./app
+COPY --chown=appuser:appgroup assets ./assets
 
 USER appuser
 

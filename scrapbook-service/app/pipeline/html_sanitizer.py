@@ -3,12 +3,15 @@ from typing import Dict
 from app.models import CollectionPhotoPayload
 
 _SCRIPT_OR_FRAME_RE = re.compile(
-    r"<\s*(script|iframe|object|embed|link|meta)[^>]*>.*?</\s*\1\s*>|<\s*(script|iframe|object|embed|link|meta)[^>]*/?>",
+    r"<\s*(script|iframe|object|embed|link|meta|foreignobject)[^>]*>.*?</\s*\1\s*>|<\s*(script|iframe|object|embed|link|meta|foreignobject)[^>]*/?>",
     re.IGNORECASE | re.DOTALL,
 )
 _EVENT_HANDLER_RE = re.compile(r"\son[a-z]+\s*=\s*(['\"]).*?\1", re.IGNORECASE | re.DOTALL)
 _EXTERNAL_URL_RE = re.compile(r"url\(\s*['\"]?https?://[^)'\"]+['\"]?\s*\)", re.IGNORECASE)
-_EXTERNAL_SRC_RE = re.compile(r"(src|href)\s*=\s*(['\"])https?://[^'\"]+\2", re.IGNORECASE)
+_EXTERNAL_SRC_RE = re.compile(
+    r"(src|href|xlink:href)\s*=\s*(['\"])(?:https?://|javascript:|vbscript:)[^'\"]*\2",
+    re.IGNORECASE,
+)
 
 
 def sanitize_and_hydrate_html(
@@ -16,8 +19,9 @@ def sanitize_and_hydrate_html(
     photos_by_id: Dict[str, CollectionPhotoPayload],
 ) -> str:
     """
-    Strips any active scripts, event handlers, or external network URLs from
-    LLM-generated HTML, and replaces `photo://<id>` references with inline
+    Strips any active scripts, event handlers, dangerous URI schemes, or external network URLs
+    from LLM-generated HTML while permitting safe inline SVG primitives (`svg`, `rect`, `path`,
+    `filter`, `feTurbulence`, `g`), and replaces `photo://<id>` references with inline
     `data:<mime>;base64,...` URIs so WeasyPrint runs 100% self-contained.
     """
     cleaned = _SCRIPT_OR_FRAME_RE.sub("", raw_html)

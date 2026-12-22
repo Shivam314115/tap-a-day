@@ -1,9 +1,6 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
   FlatList,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -16,12 +13,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '@/src/theme';
 import { organizationRepository, LocalCollection } from '@/src/features/organization/organizationRepository';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
-import { isFeatureEnabled } from '@/src/config/features';
-import { PaywallGate } from '@/src/components';
-import {
-  generateAndShareCollectionScrapbook,
-  ScrapbookGenerationStage,
-} from '@/src/features/exports';
+import { FEATURES } from '@/src/config/features';
+import { ScrapbookStudioModal } from '@/src/features/exports';
 
 export default function CollectionsScreen() {
   const theme = useTheme();
@@ -32,12 +25,6 @@ export default function CollectionsScreen() {
   const [memoryId, setMemoryId] = useState<string | null>(null);
   const [selectedCollectionIds, setSelectedCollectionIds] = useState<Set<string>>(new Set());
   const [magazineCollection, setMagazineCollection] = useState<LocalCollection | null>(null);
-  const [editionSubtitle, setEditionSubtitle] = useState('');
-  const [styleHint, setStyleHint] = useState('');
-  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
-  const [generationStage, setGenerationStage] = useState<ScrapbookGenerationStage | null>(null);
-  const [generationError, setGenerationError] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
 
   const loadCollections = useCallback(async () => {
     const [allCollections, memory] = await Promise.all([
@@ -80,39 +67,6 @@ export default function CollectionsScreen() {
       await organizationRepository.addMemoryToCollection(collection.id, memoryId);
     }
     await loadCollections();
-  };
-
-  const handleGenerateMagazine = async () => {
-    if (!magazineCollection || isGeneratingPdf) return;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setIsGeneratingPdf(true);
-    setGenerationError(null);
-    setGenerationStage('preparing');
-    try {
-      const res = await generateAndShareCollectionScrapbook(magazineCollection.id, {
-        editionSubtitle: editionSubtitle.trim() || undefined,
-        styleHint: styleHint.trim() || undefined,
-        signal: controller.signal,
-        onStage: (stage) => setGenerationStage(stage),
-      });
-      setMagazineCollection(null);
-      Alert.alert(
-        'Magazine PDF Ready',
-        `Created bespoke magazine (${res.memoryCount} memories, ${res.photoCount} photos).`,
-      );
-    } catch (err: any) {
-      if (!controller.signal.aborted) {
-        setGenerationError(err?.message || 'Could not generate collection magazine. Please retry.');
-      }
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-      }
-      setIsGeneratingPdf(false);
-      setGenerationStage(null);
-    }
   };
 
   return (
@@ -231,20 +185,18 @@ export default function CollectionsScreen() {
                 />
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  {isFeatureEnabled('bespokeCollectionScrapbook') && (
+                  {FEATURES.bespokeCollectionScrapbook.enabled && (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`Create AI Magazine for ${collection.name}`}
                       onPress={(e) => {
                         e.stopPropagation?.();
-                        setEditionSubtitle('');
-                        setStyleHint('');
-                        setGenerationError(null);
                         setMagazineCollection(collection);
                       }}
                       style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
+                        minHeight: 44,
+                        justifyContent: 'center',
+                        paddingHorizontal: 12,
                         borderRadius: theme.radii.full,
                         borderWidth: 1,
                         borderColor: theme.colors.primary,
@@ -264,126 +216,10 @@ export default function CollectionsScreen() {
         }}
       />
 
-      <Modal
-        visible={Boolean(magazineCollection)}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
-          abortRef.current?.abort();
-          setMagazineCollection(null);
-        }}
-      >
-        <View style={[styles.modalBackdrop, { backgroundColor: theme.colors.backdrop }]}>
-          <PaywallGate feature="bespokeCollectionScrapbook">
-            <View
-              style={[
-                styles.modalCard,
-                {
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.md,
-                },
-              ]}
-            >
-              <Text style={[styles.modalTitle, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold }]}>
-                Bespoke AI Magazine (PDF)
-              </Text>
-              <Text style={[styles.modalSubtitle, { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui }]}>
-                {magazineCollection?.name} ({magazineCollection?.memory_count ?? 0} memories)
-              </Text>
-              <Text style={[styles.privacyNotice, { color: theme.colors.onSurface, backgroundColor: theme.colors.background, borderColor: theme.colors.outline, fontFamily: theme.fonts.ui }]}>
-                Privacy Notice: Only the unsealed photos and notes inside &ldquo;{magazineCollection?.name}&rdquo; are sent ephemerally when you tap Generate and are deleted immediately after your PDF is returned.
-              </Text>
-
-              <TextInput
-                accessibilityLabel="Magazine subtitle"
-                value={editionSubtitle}
-                onChangeText={setEditionSubtitle}
-                placeholder="Edition subtitle (optional, e.g. 21st Birthday Issue)"
-                placeholderTextColor={theme.colors.onSurfaceMuted}
-                style={[styles.modalInput, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background, fontFamily: theme.fonts.ui }]}
-              />
-              <TextInput
-                accessibilityLabel="Magazine style hint"
-                value={styleHint}
-                onChangeText={setStyleHint}
-                placeholder="Style hint (optional, e.g. retro pixel, warm vinyl, editorial)"
-                placeholderTextColor={theme.colors.onSurfaceMuted}
-                style={[styles.modalInput, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background, fontFamily: theme.fonts.ui }]}
-              />
-
-              {generationStage && (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color={theme.colors.primary} />
-                  <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 12, flex: 1 }}>
-                    {generationStage === 'preparing'
-                      ? 'Preparing & downscaling photos...'
-                      : generationStage === 'designing'
-                        ? 'Art Director designing bespoke spreads...'
-                        : generationStage === 'rendering'
-                          ? 'Rendering crisp A5 PDF...'
-                          : 'Done!'}
-                  </Text>
-                </View>
-              )}
-
-              {generationError && (
-                <View
-                  style={[
-                    styles.privacyNotice,
-                    {
-                      borderColor: theme.colors.danger,
-                      backgroundColor: theme.colors.background,
-                      gap: 8,
-                    },
-                  ]}
-                >
-                  <Text style={{ color: theme.colors.danger, fontFamily: theme.fonts.uiMedium, fontSize: 12, lineHeight: 17 }}>
-                    {generationError}
-                  </Text>
-                </View>
-              )}
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={generationError ? 'Retry bespoke magazine PDF' : 'Generate bespoke magazine PDF'}
-                disabled={isGeneratingPdf}
-                onPress={() => void handleGenerateMagazine()}
-                style={[
-                  styles.modalPrimaryBtn,
-                  {
-                    backgroundColor: theme.colors.primary,
-                    borderRadius: theme.radii.sm,
-                    opacity: isGeneratingPdf ? 0.6 : 1,
-                  },
-                ]}
-              >
-                <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 14 }}>
-                  {isGeneratingPdf
-                    ? 'Generating Magazine...'
-                    : generationError
-                      ? 'Retry Magazine PDF'
-                      : 'Generate & Share PDF'}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Cancel magazine export"
-                onPress={() => {
-                  abortRef.current?.abort();
-                  setMagazineCollection(null);
-                }}
-                style={styles.modalCancelBtn}
-              >
-                <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
-                  Cancel
-                </Text>
-              </Pressable>
-            </View>
-          </PaywallGate>
-        </View>
-      </Modal>
+      <ScrapbookStudioModal
+        collection={magazineCollection}
+        onClose={() => setMagazineCollection(null)}
+      />
     </SafeAreaView>
   );
 }
@@ -419,12 +255,4 @@ const styles = StyleSheet.create({
   collectionInfo: { flex: 1, paddingRight: 10, gap: 2 },
   collectionName: { fontSize: 15 },
   collectionCount: { fontSize: 12 },
-  modalBackdrop: { flex: 1, justifyContent: 'center', paddingHorizontal: 18 },
-  modalCard: { borderWidth: 1, padding: 16, gap: 10 },
-  modalTitle: { fontSize: 18 },
-  modalSubtitle: { fontSize: 13 },
-  privacyNotice: { borderWidth: 1, borderRadius: 6, padding: 10, fontSize: 12, lineHeight: 17 },
-  modalInput: { minHeight: 42, borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, fontSize: 13 },
-  modalPrimaryBtn: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  modalCancelBtn: { minHeight: 40, alignItems: 'center', justifyContent: 'center' },
 });

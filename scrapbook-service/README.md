@@ -1,8 +1,16 @@
 # Tap a Day — Bespoke Collection Scrapbook Service (FastAPI + Gemini + WeasyPrint)
 
-Stateless, zero-retention microservice that converts a single Tap a Day **Collection** (photos, notes, dates, moods, places, tags, dominant colors) into a **bespoke, print-ready A5 magazine PDF** strictly in memory.
+Stateless, zero-retention microservice that converts a single Tap a Day **Collection** (photos, dimensions/orientations, notes, dates, moods, places, tags, dominant color swatches) into a **boutique, print-ready A5 magazine PDF** strictly in memory.
 
-## Security & Resource Limits
+## API Endpoints
+- `GET /health` — Service version (`2.0.0`), Gemini/WeasyPrint dependency status, and payload/rate/timeout limits.
+- `POST /v1/scrapbook/plan` — Stage 1: runs Gemini Vision (`GEMINI_MODEL` -> `gemini-3.5-flash-lite` -> `gemini-3.8-flash` on 512px JPEG thumbnails, or deterministic fallback if `GEMINI_API_KEY` is unset) and returns editable Art Direction JSON (cover, focal points, generated captions, paced spreads).
+- `POST /v1/scrapbook/render` — Stages 2 & 3: composes & renders user-edited Art Direction JSON + full photos directly to a print-ready PDF without invoking Gemini again (`print_bleed` optional `3mm` + crop marks).
+- `POST /v1/scrapbook/generate` — One-step shortcut combining planning and PDF rendering.
+
+## Print Craft & Security
+- **Vendored Fonts (`assets/fonts/`):** `Playfair Display`, `Lora`, `Indie Flower`, and `Space Mono` embedded as inline `@font-face` data URIs (`LocalOnlyURLFetcher` blocks all `http://`, `https://`, and `file://` requests).
+- **Layout & Pacing:** Global photo deduplication, reserved cover hero, WCAG relative-luminance contrast guards (`get_readable_ink`), `quiet_feature` breather spread alternation, `@page :first`/`:left`/`:right` running folios, SVG paper grain & washi tape, and a Back Cover Colophon.
 - **Max Payload Size:** `MAX_PAYLOAD_BYTES` (default `25 MB`), enforced via ASGI middleware before Pydantic parsing (`413 Payload Too Large`).
 - **Rate Limiting:** Sliding-window in-memory limiter keyed by Bearer token or client IP (`RATE_LIMIT_MAX_REQUESTS=12` per `RATE_LIMIT_WINDOW_SEC=60` -> `429 Too Many Requests`).
 - **Timeout Guard:** `REQUEST_TIMEOUT_SEC` (default `90s` -> `504 Gateway Timeout`).

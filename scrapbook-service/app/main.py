@@ -12,17 +12,19 @@ from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.models import GenerateScrapbookRequest
+from app.models import GenerateScrapbookRequest, RenderScrapbookRequest
 from app.pipeline.art_director import (
     FrontierGenerationError,
     generate_bespoke_magazine_html,
+    plan_bespoke_art_direction,
+    render_bespoke_magazine_html,
 )
 from app.pipeline.pdf_renderer import render_html_to_pdf_bytes
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("scrapbook.main")
 
-SERVICE_VERSION = "1.2.0"
+SERVICE_VERSION = "2.0.0"
 DEFAULT_MAX_PAYLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
 
 
@@ -154,18 +156,11 @@ def health():
     }
 
 
-def _render_pipeline(payload: GenerateScrapbookRequest) -> tuple[bytes, str, int]:
-    hydrated_html, engine_used = generate_bespoke_magazine_html(payload)
-    pdf_bytes = render_html_to_pdf_bytes(hydrated_html)
-    return pdf_bytes, engine_used, len(hydrated_html)
-
-
-@app.post("/v1/scrapbook/generate")
-def generate_scrapbook(
+def _authorize_and_enforce_limits(
     request: Request,
-    payload: GenerateScrapbookRequest,
-    authorization: Optional[str] = Header(default=None),
-):
+    photo_count: int,
+    authorization: Optional[str],
+) -> None:
     provided_token = (authorization or "").replace("Bearer ", "").strip()
     expected_token = os.getenv("SCRAPBOOK_API_TOKEN", "").strip()
     if expected_token and provided_token != expected_token:
@@ -185,12 +180,118 @@ def generate_scrapbook(
         )
 
     max_photos = int(os.getenv("MAX_PHOTOS", "24"))
-    if len(payload.photos) > max_photos:
+    if photo_count > max_photos:
         raise HTTPException(
             status_code=413,
-            detail=f"Too many photos ({len(payload.photos)}). Max allowed is {max_photos}.",
+            detail=f"Too many photos ({photo_count}). Max allowed is {max_photos}.",
         )
 
+
+def _pdf_streaming_response(
+    pdf_bytes: bytes,
+    collection_name: str,
+    engine_used: str,
+) -> StreamingResponse:
+    safe_slug = (
+        "".join(c if c.isalnum() or c in "-_" else "_" for c in collection_name)[:40]
+        or "scrapbook"
+    )
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_slug}_magazine.pdf"',
+            "X-Scrapbook-Engine": engine_used,
+        },
+    )
+
+
+def _render_pipeline(payload: GenerateScrapbookRequest) -> tuple[bytes, str, int]:
+    hydrated_html, engine_used = generate_bespoke_magazine_html(payload)
+    pdf_bytes = render_html_to_pdf_bytes(hydrated_html)
+    return pdf_bytes, engine_used, len(hydrated_html)
+
+
+def _render_draft_pipeline(payload: RenderScrapbookRequest) -> tuple[bytes, int]:
+    hydrated_html = render_bespoke_magazine_html(payload, payload.art_direction)
+    pdf_bytes = render_html_to_pdf_bytes(hydrated_html)
+    return pdf_bytes, len(hydrated_html)
+
+
+@app.post("/v1/scrapbook/plan")
+def plan_scrapbook(
+    request: Request,
+    payload: GenerateScrapbookRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    _authorize_and_enforce_limits(request, len(payload.photos), authorization)
+    timeout_sec = float(os.getenv("REQUEST_TIMEOUT_SEC", "90"))
+    future = render_executor.submit(plan_bespoke_art_direction, payload)
+    try:
+        art, engine_used = future.result(timeout=timeout_sec)
+    except FuturesTimeoutError as exc:
+        future.cancel()
+        raise HTTPException(
+            status_code=504,
+            detail=f"Art direction planning timed out after {int(timeout_sec)}s. Please try again.",
+        ) from exc
+    except FrontierGenerationError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Art direction plan failed")
+        raise HTTPException(status_code=500, detail=f"Art direction plan failed: {exc}") from exc
+
+    logger.info(
+        "Planned magazine art direction for collection=%r memories=%d photos=%d engine=%s",
+        payload.collection_name,
+        len(payload.memories),
+        len(payload.photos),
+        engine_used,
+    )
+    return JSONResponse(
+        content={"engine": engine_used, "art_direction": art},
+        headers={"X-Scrapbook-Engine": engine_used},
+    )
+
+
+@app.post("/v1/scrapbook/render")
+def render_scrapbook(
+    request: Request,
+    payload: RenderScrapbookRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    _authorize_and_enforce_limits(request, len(payload.photos), authorization)
+    timeout_sec = float(os.getenv("REQUEST_TIMEOUT_SEC", "90"))
+    future = render_executor.submit(_render_draft_pipeline, payload)
+    try:
+        pdf_bytes, html_len = future.result(timeout=timeout_sec)
+    except FuturesTimeoutError as exc:
+        future.cancel()
+        raise HTTPException(
+            status_code=504,
+            detail=f"Magazine render timed out after {int(timeout_sec)}s. Please try again.",
+        ) from exc
+    except Exception as exc:
+        logger.exception("WeasyPrint PDF render from draft failed")
+        raise HTTPException(status_code=500, detail=f"PDF render failed: {exc}") from exc
+
+    logger.info(
+        "Rendered magazine PDF from draft for collection=%r photos=%d html_bytes=%d pdf_bytes=%d",
+        payload.collection_name,
+        len(payload.photos),
+        html_len,
+        len(pdf_bytes),
+    )
+    return _pdf_streaming_response(pdf_bytes, payload.collection_name, "edited-draft")
+
+
+@app.post("/v1/scrapbook/generate")
+def generate_scrapbook(
+    request: Request,
+    payload: GenerateScrapbookRequest,
+    authorization: Optional[str] = Header(default=None),
+):
+    _authorize_and_enforce_limits(request, len(payload.photos), authorization)
     timeout_sec = float(os.getenv("REQUEST_TIMEOUT_SEC", "90"))
     future = render_executor.submit(_render_pipeline, payload)
     try:
@@ -216,16 +317,4 @@ def generate_scrapbook(
         html_len,
         len(pdf_bytes),
     )
-
-    safe_slug = (
-        "".join(c if c.isalnum() or c in "-_" else "_" for c in payload.collection_name)[:40]
-        or "scrapbook"
-    )
-    return StreamingResponse(
-        io.BytesIO(pdf_bytes),
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": f'attachment; filename="{safe_slug}_magazine.pdf"',
-            "X-Scrapbook-Engine": engine_used,
-        },
-    )
+    return _pdf_streaming_response(pdf_bytes, payload.collection_name, engine_used)
