@@ -27,7 +27,7 @@ import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { PLANS } from '@/src/config/plans';
 import { useAuthStore } from '@/src/features/auth';
-import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { useSoftArchiveLock } from '@/src/utils/dateLimits';
 import { voiceAsr } from '@/src/platform/voiceAsr';
 import { voiceTranscriptionQueue } from '@/src/features/voice/transcriptionQueue';
 import { isFeatureEnabled } from '@/src/config/features';
@@ -46,7 +46,7 @@ export default function VoiceScreen() {
   const { user } = useAuthStore();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
-  const isLocked = isMemoryDateLocked(selectedDate);
+  const { isLocked } = useSoftArchiveLock(selectedDate);
   const [isRecording, setIsRecording] = useState(false);
   const [recordedUri, setRecordedUri] = useState<string | null>(null);
   const [durationSec, setDurationSec] = useState(0);

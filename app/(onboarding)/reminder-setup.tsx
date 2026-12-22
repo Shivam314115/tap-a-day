@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -93,9 +92,8 @@ export default function ReminderSetupScreen() {
     );
 
     if (success || !user) {
-      await AsyncStorage.setItem('tap_a_day_onboarding_done', 'true').catch(() => {});
-      await updateProfile(userId, { lock_enabled: true });
-      router.replace('/(tabs)/home' as any);
+      await updateProfile(userId, { lock_enabled: false });
+      router.push('/(onboarding)/lock-setup' as any);
     } else {
       setError('Failed to save reminder preference. Please try again.');
     }
@@ -111,7 +109,7 @@ export default function ReminderSetupScreen() {
               { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            Step 2 of 2
+            Step 2 of 3
           </Text>
 
           <Text
@@ -294,10 +292,10 @@ export default function ReminderSetupScreen() {
 
           <View style={styles.actions}>
             <PrimaryButton
-              title="Finish Setup"
+              title="Continue"
               loading={isLoading}
               onPress={handleFinish}
-              accessibilityLabel="Finish onboarding and start using Tap a Day"
+              accessibilityLabel="Continue to App Lock setup"
             />
           </View>
         </View>

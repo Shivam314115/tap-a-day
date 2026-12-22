@@ -8,6 +8,7 @@ import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import * as storageLib from '@/src/lib/storage';
 import { audio } from '@/src/platform/audio';
+import { useArchiveUnlockStore } from '@/src/utils/dateLimits';
 
 const mockUseEffect = useEffect;
 const mockBack = jest.fn();
@@ -31,6 +32,10 @@ describe('DayScreen Deletions and Item Edits (T8.1)', () => {
   let lastAlertButtons: any[] = [];
 
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick', 'queueMicrotask'],
+    });
+    jest.setSystemTime(new Date('2026-11-25T12:00:00Z'));
     jest.clearAllMocks();
     mockParams.date = '2026-11-22';
     lastAlertButtons = [];
@@ -56,8 +61,10 @@ describe('DayScreen Deletions and Item Edits (T8.1)', () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
+    jest.useRealTimers();
+    useArchiveUnlockStore.getState().reset();
   });
 
   const confirmAlert = async () => {
@@ -233,5 +240,65 @@ describe('DayScreen Deletions and Item Edits (T8.1)', () => {
 
     expect(localMemoryRepository.deleteMemory).toHaveBeenCalledWith('mem-day-del');
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)/home');
+  });
+
+  it('opens entries older than 30 days as Archived read-only and allows explicit Unlock to Edit', async () => {
+    mockParams.date = '2026-09-15';
+    const memory = {
+      id: 'mem-archived-1',
+      owner_id: 'user-1',
+      date: '2026-09-15',
+      title: 'Autumn Walk',
+      mood: 'calm' as const,
+      is_highlight: false,
+      sync_status: 'synced' as const,
+      created_at: '2026-09-15T10:00:00Z',
+      updated_at: '2026-09-15T10:00:00Z',
+    };
+    const textItem = {
+      id: 'item-arch-1',
+      memory_id: 'mem-archived-1',
+      item_type: 'text' as const,
+      text_content: 'Crisp September air in the park',
+      media_path: null,
+      latitude: null,
+      longitude: null,
+      place_name: null,
+      order_index: 0,
+      sync_status: 'synced' as const,
+      created_at: '2026-09-15T10:00:00Z',
+      updated_at: '2026-09-15T10:00:00Z',
+    };
+
+    jest.spyOn(localMemoryRepository, 'getMemoryByDate').mockResolvedValue(memory);
+    jest.spyOn(localMemoryRepository, 'getItemsByMemoryId').mockResolvedValue([textItem]);
+    jest.spyOn(localMemoryRepository, 'deleteItem').mockResolvedValue();
+
+    const { getByText, getByLabelText, queryByLabelText } = await render(<DayScreen />);
+
+    await waitFor(() => {
+      expect(getByText('Archived')).toBeTruthy();
+      expect(getByLabelText('Unlock archived memory to edit')).toBeTruthy();
+      expect(queryByLabelText('Edit note')).toBeNull();
+      expect(queryByLabelText('Delete note')).toBeNull();
+    });
+
+    await fireEvent.press(getByLabelText('Unlock archived memory to edit'));
+    await waitFor(() => {
+      expect(getByText('Unlock Archived Memory?')).toBeTruthy();
+      expect(getByText('This memory is over 30 days old. Unlock to make changes?')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByLabelText('Confirm unlock archived memory'));
+    await waitFor(() => {
+      expect(getByLabelText('Edit note')).toBeTruthy();
+      expect(getByLabelText('Delete note')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByLabelText('Delete note'));
+    await act(async () => {
+      await confirmAlert();
+    });
+    expect(localMemoryRepository.deleteItem).toHaveBeenCalledWith('item-arch-1');
   });
 });

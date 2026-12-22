@@ -1,5 +1,6 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImageManipulator from 'expo-image-manipulator';
+import { ILocalDb, localDb } from '@/src/platform/localDb';
 import { organizationRepository } from '@/src/features/organization/organizationRepository';
 import {
   localMemoryRepository,
@@ -53,10 +54,61 @@ export type ScrapbookGenerationStage =
   | 'ready';
 
 export const DEFAULT_SCRAPBOOK_SERVICE_URL =
-  process.env.EXPO_PUBLIC_SCRAPBOOK_SERVICE_URL?.trim() || '';
+  process.env.EXPO_PUBLIC_SCRAPBOOK_API_URL?.trim() ||
+  process.env.EXPO_PUBLIC_SCRAPBOOK_SERVICE_URL?.trim() ||
+  '';
 
 export const DEFAULT_SCRAPBOOK_SERVICE_TOKEN =
   process.env.EXPO_PUBLIC_SCRAPBOOK_API_TOKEN?.trim() || '';
+
+export const DEFAULT_SCRAPBOOK_TIMEOUT_MS = 90_000;
+const KEY_SCRAPBOOK_DEV_SERVER = 'scrapbook_dev_server_config_v1';
+
+export interface ScrapbookServerConfig {
+  useCustomServer: boolean;
+  customUrl: string;
+  customToken: string;
+}
+
+export async function getScrapbookServerConfig(
+  db: ILocalDb = localDb,
+): Promise<ScrapbookServerConfig> {
+  try {
+    const row = await db.getFirstAsync<{ value: string }>(
+      `SELECT value FROM local_app_settings WHERE key = ?`,
+      [KEY_SCRAPBOOK_DEV_SERVER],
+    );
+    if (row?.value) {
+      const parsed = JSON.parse(row.value) as Partial<ScrapbookServerConfig>;
+      return {
+        useCustomServer: Boolean(parsed.useCustomServer),
+        customUrl: typeof parsed.customUrl === 'string' ? parsed.customUrl : '',
+        customToken: typeof parsed.customToken === 'string' ? parsed.customToken : '',
+      };
+    }
+  } catch {
+    // Default config if settings table unavailable
+  }
+  return { useCustomServer: false, customUrl: '', customToken: '' };
+}
+
+export async function saveScrapbookServerConfig(
+  config: ScrapbookServerConfig,
+  db: ILocalDb = localDb,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT OR REPLACE INTO local_app_settings (key, value, updated_at) VALUES (?, ?, ?)`,
+    [
+      KEY_SCRAPBOOK_DEV_SERVER,
+      JSON.stringify({
+        useCustomServer: Boolean(config.useCustomServer),
+        customUrl: config.customUrl.trim(),
+        customToken: config.customToken.trim(),
+      }),
+      new Date().toISOString(),
+    ],
+  );
+}
 
 export async function assembleCollectionScrapbookPayload(
   collectionId: string,
@@ -177,6 +229,8 @@ export async function generateAndShareCollectionScrapbook(
     apiToken?: string;
     editionSubtitle?: string;
     styleHint?: string;
+    timeoutMs?: number;
+    allowLocalFallback?: boolean;
     signal?: AbortSignal;
     onStage?: (stage: ScrapbookGenerationStage) => void;
   } = {},
@@ -197,8 +251,19 @@ export async function generateAndShareCollectionScrapbook(
     throw new Error('This collection has no unsealed memories yet.');
   }
 
-  const serviceUrl = (options.serviceUrl ?? DEFAULT_SCRAPBOOK_SERVICE_URL).replace(/\/+$/, '');
-  const apiToken = options.apiToken ?? DEFAULT_SCRAPBOOK_SERVICE_TOKEN;
+  const devConfig = options.serviceUrl === undefined ? await getScrapbookServerConfig() : null;
+  const rawUrl =
+    options.serviceUrl !== undefined
+      ? options.serviceUrl
+      : devConfig?.useCustomServer && devConfig.customUrl.trim()
+        ? devConfig.customUrl
+        : DEFAULT_SCRAPBOOK_SERVICE_URL;
+  const serviceUrl = rawUrl.trim().replace(/\/+$/, '');
+  const apiToken =
+    options.apiToken ??
+    (devConfig?.useCustomServer && devConfig.customToken.trim()
+      ? devConfig.customToken.trim()
+      : DEFAULT_SCRAPBOOK_SERVICE_TOKEN);
   const slug =
     payload.collection_name
       .toLowerCase()
@@ -214,12 +279,46 @@ export async function generateAndShareCollectionScrapbook(
       headers.Authorization = `Bearer ${apiToken}`;
     }
 
-    const response = await fetch(`${serviceUrl}/v1/scrapbook/generate`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(payload),
-      signal: options.signal,
-    });
+    const timeoutMs = options.timeoutMs ?? DEFAULT_SCRAPBOOK_TIMEOUT_MS;
+    const timeoutController = new AbortController();
+    let timedOut = false;
+    const onExternalAbort = () => timeoutController.abort();
+    if (options.signal) {
+      if (options.signal.aborted) {
+        timeoutController.abort();
+      } else {
+        options.signal.addEventListener('abort', onExternalAbort, { once: true });
+      }
+    }
+    const timer = setTimeout(() => {
+      timedOut = true;
+      timeoutController.abort();
+    }, timeoutMs);
+
+    let response: Response;
+    try {
+      response = await fetch(`${serviceUrl}/v1/scrapbook/generate`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload),
+        signal: timeoutController.signal,
+      });
+    } catch (err: any) {
+      if (timedOut) {
+        throw new Error('Magazine generation timed out. Please check your connection and retry.');
+      }
+      if (options.signal?.aborted) {
+        throw err;
+      }
+      throw new Error(
+        err?.message
+          ? `Could not reach scrapbook service: ${err.message}`
+          : 'Could not reach scrapbook service. Please try again.',
+      );
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onExternalAbort);
+    }
 
     if (!response.ok) {
       const detail = await response.text().catch(() => '');
@@ -251,7 +350,13 @@ export async function generateAndShareCollectionScrapbook(
     };
   }
 
-  // Offline / unconfigured server fallback: generate collection-scoped local A5 PDF
+  if (!options.allowLocalFallback) {
+    throw new Error(
+      'Bespoke Magazine service is currently unavailable. Try again later, or use Export Studio for offline A5 Memory Book PDFs.',
+    );
+  }
+
+  // Explicit opt-in offline fallback: generate collection-scoped local A5 PDF
   options.onStage?.('rendering');
   const startDate = rawMemories[0].date;
   const endDate = rawMemories[rawMemories.length - 1].date;

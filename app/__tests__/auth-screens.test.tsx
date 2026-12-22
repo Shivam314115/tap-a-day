@@ -46,7 +46,7 @@ describe('Auth & Onboarding Screens (Phase 2.4 Local-First Gating)', () => {
       expect(queryByText('I already have an account')).toBeNull();
 
       fireEvent.press(getByText('Start Private Journal'));
-      expect(mockReplace).toHaveBeenCalledWith('/(onboarding)/lock-setup');
+      expect(mockReplace).toHaveBeenCalledWith('/(onboarding)/first-memory');
     });
 
     it('renders cloud sign-up buttons when cloudAccount flag is explicitly enabled', async () => {

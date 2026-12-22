@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
+import { act, render, fireEvent, waitFor, cleanup } from '@testing-library/react-native';
 import InsightsScreen from '../insights';
 import SettingsAdvancedScreen from '../settings-advanced';
 import { ThemeProvider } from '@/src/theme';
@@ -8,6 +8,7 @@ import { ocrService } from '@/src/features/ocr/ocrService';
 import { localAiManager } from '@/src/platform/localAi';
 import { setDeviceCapabilitiesForTesting } from '@/src/platform/deviceCapabilities';
 import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
+import * as featuresConfig from '@/src/config/features';
 
 const mockUseEffect = useEffect;
 const mockPush = jest.fn();
@@ -71,11 +72,12 @@ describe('InsightsScreen & SettingsAdvancedScreen', () => {
   });
 
   afterEach(() => {
+    jest.restoreAllMocks();
     setDeviceCapabilitiesForTesting(null);
     cleanup();
   });
 
-  it('renders deterministic stats, period recap, and links to Settings > Advanced for models', async () => {
+  it('renders deterministic stats, period recap, and links to Settings > Advanced', async () => {
     const { getByText, queryByText } = await render(
       <ThemeProvider>
         <InsightsScreen />
@@ -88,15 +90,29 @@ describe('InsightsScreen & SettingsAdvancedScreen', () => {
       expect(getByText('180')).toBeTruthy();
       expect(getByText('3d')).toBeTruthy();
       expect(getByText('Jaipur Cafe (2)')).toBeTruthy();
-      expect(getByText('Manage Models in Settings > Advanced')).toBeTruthy();
+      expect(getByText('Configure AI in Settings > Advanced')).toBeTruthy();
       expect(queryByText('Qwen 2.5 1.5B')).toBeNull();
     });
 
-    fireEvent.press(getByText('Manage Models in Settings > Advanced'));
+    fireEvent.press(getByText('Configure AI in Settings > Advanced'));
     expect(mockPush).toHaveBeenCalledWith('/settings-advanced');
   });
 
-  it('renders models with Download buttons and Smart features toggle in Settings > Advanced', async () => {
+  it('hides GGUF download catalog in Settings > Advanced when localSlm is disabled', async () => {
+    const { getByText, queryByText } = await render(
+      <ThemeProvider>
+        <SettingsAdvancedScreen />
+      </ThemeProvider>,
+    );
+
+    await waitFor(() => {
+      expect(getByText('Smart features')).toBeTruthy();
+      expect(queryByText('Optional Open-Source Models')).toBeNull();
+    });
+  });
+
+  it('renders models with Download buttons in Settings > Advanced when localSlm is enabled', async () => {
+    jest.spyOn(featuresConfig, 'isFeatureEnabled').mockReturnValue(true);
     const { getByText, getAllByText, queryByText } = await render(
       <ThemeProvider>
         <SettingsAdvancedScreen />
@@ -151,9 +167,14 @@ describe('InsightsScreen & SettingsAdvancedScreen', () => {
       </ThemeProvider>,
     );
 
-    await waitFor(() => expect(getByLabelText('Ask a question about your diary')).toBeTruthy());
+    await waitFor(() => {
+      expect(getByText('December 2026 Recap')).toBeTruthy();
+      expect(getByLabelText('Ask a question about your diary')).toBeTruthy();
+    });
 
-    fireEvent.changeText(getByLabelText('Ask a question about your diary'), 'coffee');
+    await act(async () => {
+      fireEvent.changeText(getByLabelText('Ask a question about your diary'), 'coffee');
+    });
     await waitFor(() =>
       expect(getByLabelText('Ask Offline Assistant').props.accessibilityState?.disabled).toBe(false),
     );

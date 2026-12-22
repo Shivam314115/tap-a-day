@@ -340,6 +340,7 @@ export async function shareBinaryExportFile(
   filename: string,
   bytes: Uint8Array,
   mimeType: string,
+  options?: { dialogTitle?: string },
 ): Promise<string> {
   const dir = FileSystem.cacheDirectory || FileSystem.documentDirectory || 'file:///';
   const uri = `${dir}${filename}`;
@@ -348,7 +349,10 @@ export async function shareBinaryExportFile(
   });
   const canShare = await Sharing.isAvailableAsync().catch(() => false);
   if (canShare) {
-    await Sharing.shareAsync(uri, { mimeType });
+    await Sharing.shareAsync(uri, {
+      mimeType,
+      dialogTitle: options?.dialogTitle ?? 'Share Tap a Day memory',
+    });
   }
   return uri;
 }

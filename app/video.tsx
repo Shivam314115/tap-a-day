@@ -22,7 +22,7 @@ import { photoUploadQueue } from '@/src/features/photos/photoUploadQueue';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { crypto } from '@/src/platform/crypto';
 import { useAuthStore } from '@/src/features/auth';
-import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { useSoftArchiveLock } from '@/src/utils/dateLimits';
 
 export default function VideoScreen() {
   const theme = useTheme();
@@ -31,7 +31,7 @@ export default function VideoScreen() {
   const { user } = useAuthStore();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
-  const isLocked = isMemoryDateLocked(selectedDate);
+  const { isLocked } = useSoftArchiveLock(selectedDate);
   const [pickedVideo, setPickedVideo] = useState<IPickedImage | null>(null);
   const [origin, setOrigin] = useState<'camera' | 'gallery'>('camera');
   const [caption, setCaption] = useState('');

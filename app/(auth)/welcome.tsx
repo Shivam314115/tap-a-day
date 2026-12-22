@@ -128,7 +128,7 @@ export default function WelcomeScreen() {
               title={cloudAccountEnabled ? 'Start Private Journal (Offline)' : 'Start Private Journal'}
               onPress={() =>
                 router.replace(
-                  (cloudAccountEnabled ? '/(tabs)/home' : '/(onboarding)/lock-setup') as any,
+                  (cloudAccountEnabled ? '/(tabs)/home' : '/(onboarding)/first-memory') as any,
                 )
               }
               accessibilityLabel="Start Private Journal Offline on this device"

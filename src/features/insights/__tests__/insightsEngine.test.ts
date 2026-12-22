@@ -8,6 +8,7 @@ import {
   setDeviceCapabilitiesForTesting,
 } from '@/src/platform/deviceCapabilities';
 import { localAiManager, registerLocalSlmBridge } from '@/src/platform/localAi';
+import * as featuresConfig from '@/src/config/features';
 import * as FileSystem from 'expo-file-system/legacy';
 
 describe('Deterministic Stats, Token-Budgeted RAG & Hybrid AI Summarizer', () => {
@@ -22,6 +23,7 @@ describe('Deterministic Stats, Token-Budgeted RAG & Hybrid AI Summarizer', () =>
     repo = new LocalMemoryRepository(db);
     statsSvc = new StatsService(repo);
     summarizer = new SummarizerEngine(db, statsSvc);
+    jest.restoreAllMocks();
     setDeviceCapabilitiesForTesting(null);
     registerLocalSlmBridge(null);
     jest.clearAllMocks();
@@ -152,6 +154,7 @@ describe('Deterministic Stats, Token-Budgeted RAG & Hybrid AI Summarizer', () =>
   });
 
   it('uses optional Local SLM bridge when downloaded on high-tier devices', async () => {
+    jest.spyOn(featuresConfig, 'isFeatureEnabled').mockReturnValue(true);
     await seedSampleMemories();
     setDeviceCapabilitiesForTesting({ tier: 'high_tier', ramMb: 8192, hasNativeSlm: true });
 

@@ -14,8 +14,10 @@ import {
   decodePngRgba,
   encodeRgbaToPng,
   extractDominantRgbFromRgba,
+  hasWatermarkFreeEntitlement,
   MAX_PHOTO_DUMP_SLIDES,
   renderPageCardPngBytes,
+  renderReceiptDayPngBytes,
   renderYearInColorsPosterPng,
 } from '../index';
 
@@ -96,14 +98,32 @@ describe('Phase 5 Shareable Exports Suite (5.1–5.5)', () => {
     expect(slides).toHaveLength(MAX_PHOTO_DUMP_SLIDES);
     expect(slides[9].slideNumber).toBe(10);
 
-    const receipt = buildReceiptDayDocument({
+    const receiptFree = buildReceiptDayDocument({
       memory: makeMemory('m2', '2026-12-08', 'happy'),
       items: [makeItem('t1', 'm2', 'text', 'Five bright words written here.')],
       tasks: [],
       tags: ['journal'],
+      hasPlusEntitlement: false,
     });
-    expect(receipt.header).toContain('RECEIPT');
-    expect(receipt.lines.find((l) => l.left === 'WORDS WRITTEN')?.right).toBe('5');
+    expect(receiptFree.header).toContain('RECEIPT');
+    expect(receiptFree.lines.find((l) => l.left === 'WORDS WRITTEN')?.right).toBe('5');
+    expect(receiptFree.showWatermark).toBe(true);
+    expect(receiptFree.watermarkText).toBe('Tap a Day');
+    const receiptPng = renderReceiptDayPngBytes(receiptFree);
+    expect(receiptPng[0]).toBe(137);
+
+    const receiptLifetime = buildReceiptDayDocument({
+      memory: makeMemory('m2', '2026-12-08', 'happy'),
+      items: [],
+      tasks: [],
+      tags: [],
+      hasPlusEntitlement: true,
+    });
+    expect(receiptLifetime.showWatermark).toBe(false);
+
+    expect(hasWatermarkFreeEntitlement('free')).toBe(false);
+    expect(hasWatermarkFreeEntitlement('plus')).toBe(true);
+    expect(hasWatermarkFreeEntitlement('lifetime_local')).toBe(true);
   });
 
   it('5.4 decodes PNG pixels, extracts dominant color, caches in local_photo_colors, and generates Year poster PNG', async () => {

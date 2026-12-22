@@ -115,7 +115,21 @@ export default function FocusTimerScreen() {
           <View style={styles.headerSpacer} />
         </View>
 
-        <PaywallGate feature="templatesAndFocus">
+        <PaywallGate
+          feature="templatesAndFocus"
+          fallback={
+            <View style={{ padding: 16 }}>
+              <PaperSurface style={styles.card}>
+                <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold, fontSize: 16 }}>
+                  Focus Timer Streamlined for v1
+                </Text>
+                <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui, fontSize: 13, lineHeight: 19 }}>
+                  Use Today&apos;s Write page or Shelf Desk &amp; Studio to capture daily reflections and memories.
+                </Text>
+              </PaperSurface>
+            </View>
+          }
+        >
           <ScrollView contentContainerStyle={styles.scrollContent}>
             <PaperSurface style={styles.card}>
               <View style={styles.presetRow}>

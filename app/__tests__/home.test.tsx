@@ -5,6 +5,7 @@ import { localMemoryRepository } from '@/src/features/memories/localMemoryReposi
 import { profileRepository } from '@/src/features/profile';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
+import { inboxRepository } from '@/src/features/capture';
 
 const mockPush = jest.fn();
 jest.mock('expo-router', () => {
@@ -33,6 +34,7 @@ describe('HomeScreen', () => {
     jest.spyOn(localMemoryRepository, 'saveMemory').mockResolvedValue();
     jest.spyOn(syncQueueRepository, 'enqueue').mockResolvedValue(1);
     jest.spyOn(syncWorker, 'triggerSync').mockResolvedValue();
+    jest.spyOn(inboxRepository, 'listPendingItems').mockResolvedValue([]);
     jest.spyOn(profileRepository, 'getProfile').mockResolvedValue({
       data: {
         id: 'user-1',
@@ -167,5 +169,29 @@ describe('HomeScreen', () => {
       );
       expect(syncQueueRepository.enqueue).toHaveBeenCalled();
     });
+  });
+
+  it('keeps Today calm without Quick Hub buttons and renders Inbox pill only when pending items exist', async () => {
+    const emptyView = await render(<HomeScreen />);
+    await waitFor(() => {
+      expect(emptyView.queryByText('Rituals & Vault')).toBeNull();
+      expect(emptyView.queryByText('Focus')).toBeNull();
+      expect(emptyView.queryByText('Notebook Insights & Recap')).toBeNull();
+      expect(emptyView.queryByText(/in Inbox/)).toBeNull();
+    });
+    emptyView.unmount();
+
+    jest.spyOn(inboxRepository, 'listPendingItems').mockResolvedValue([
+      { id: 'inb-1' } as any,
+      { id: 'inb-2' } as any,
+    ]);
+
+    const { getByLabelText, getByText } = await render(<HomeScreen />);
+    await waitFor(() => {
+      expect(getByText('2 items in Inbox')).toBeTruthy();
+    });
+
+    fireEvent.press(getByLabelText('2 pending items in Inbox'));
+    expect(mockPush).toHaveBeenCalledWith('/inbox');
   });
 });

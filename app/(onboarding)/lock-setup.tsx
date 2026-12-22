@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
@@ -6,6 +7,7 @@ import {
   ScrollView,
   TextInput,
   Switch,
+  Pressable,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/src/theme';
@@ -18,6 +20,7 @@ import {
 import { useAppLockStore } from '@/src/features/auth';
 import { appLock } from '@/src/platform';
 import { Ionicons } from '@expo/vector-icons';
+import { logFunnelEvent } from '@/src/features/diagnostics';
 
 export default function LockSetupScreen() {
   const router = useRouter();
@@ -70,10 +73,18 @@ export default function LockSetupScreen() {
     setSubmitting(false);
 
     if (success) {
-      router.push('/(onboarding)/reminder-setup' as any);
+      await AsyncStorage.setItem('tap_a_day_onboarding_done', 'true').catch(() => {});
+      logFunnelEvent('onboarding_completed');
+      router.replace('/(tabs)/home' as any);
     } else {
       setError('Failed to configure App Lock. Please try again.');
     }
+  };
+
+  const handleSkipLock = async () => {
+    await AsyncStorage.setItem('tap_a_day_onboarding_done', 'true').catch(() => {});
+    logFunnelEvent('onboarding_completed');
+    router.replace('/(tabs)/home' as any);
   };
 
   return (
@@ -89,7 +100,7 @@ export default function LockSetupScreen() {
               { color: theme.colors.primary, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            Step 1 of 2
+            Step 3 of 3
           </Text>
 
           <Text
@@ -98,7 +109,7 @@ export default function LockSetupScreen() {
               { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
             ]}
           >
-            Protect your journal
+            Protect your memories
           </Text>
           <Text
             style={[
@@ -106,8 +117,8 @@ export default function LockSetupScreen() {
               { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
             ]}
           >
-            Tap a Day is your safe, private sanctuary. Set a mandatory PIN so only you can access
-            your thoughts and memories.
+            Keep the notebook page you just started private. Add an optional 4-digit PIN (plus
+            biometrics) so only you can unlock Tap a Day.
           </Text>
           <PaperDivider />
 
@@ -253,11 +264,27 @@ export default function LockSetupScreen() {
 
           <View style={styles.actions}>
             <PrimaryButton
-              title="Set PIN & Continue"
+              title="Set PIN & Finish"
               loading={submitting}
               onPress={handleSave}
-              accessibilityLabel="Save App Lock PIN and proceed to reminder setup"
+              accessibilityLabel="Save App Lock PIN and open Tap a Day"
             />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Skip app lock setup"
+              onPress={() => void handleSkipLock()}
+              style={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', marginTop: 10 }}
+            >
+              <Text
+                style={{
+                  color: theme.colors.onSurfaceMuted,
+                  fontFamily: theme.fonts.uiSemiBold,
+                  fontSize: 14,
+                }}
+              >
+                Skip Lock for Now
+              </Text>
+            </Pressable>
           </View>
         </View>
       </ScrollView>

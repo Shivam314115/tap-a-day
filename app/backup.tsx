@@ -7,6 +7,7 @@ import {
   Pressable,
   Alert,
   Switch,
+  TextInput,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,7 +34,9 @@ import {
   exportFullZipBackup,
   restoreFullZipBackup,
   BackupSizeEstimate,
+  GoogleDriveAppDataProvider,
 } from '@/src/features/backup';
+import type { CloudBackupAuthStatus } from '@/src/providers/CloudBackupProvider';
 
 export default function BackupScreen() {
   const theme = useTheme();
@@ -47,20 +50,25 @@ export default function BackupScreen() {
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [sizeEstimate, setSizeEstimate] = useState<BackupSizeEstimate | null>(null);
   const [includeGalleryMedia, setIncludeGalleryMedia] = useState(false);
+  const [backupPassphrase, setBackupPassphrase] = useState('');
+  const [driveStatus, setDriveStatus] = useState<CloudBackupAuthStatus | null>(null);
   const [progress01, setProgress01] = useState(0);
   const [progressStage, setProgressStage] = useState<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
+    const driveProvider = new GoogleDriveAppDataProvider();
     async function fetchStatus() {
       try {
-        const [data, estimate] = await Promise.all([
+        const [data, estimate, byoc] = await Promise.all([
           getBackupStatus(),
           estimateBackupArchiveSize().catch(() => null),
+          driveProvider.getAuthStatus().catch(() => null),
         ]);
         if (isMounted) {
           setStatus(data);
           if (estimate) setSizeEstimate(estimate);
+          if (byoc) setDriveStatus(byoc);
         }
       } catch {
         // Ignore
@@ -152,6 +160,7 @@ export default function BackupScreen() {
     try {
       const result = await exportFullZipBackup({
         includeGalleryMedia,
+        passphrase: backupPassphrase.trim() || undefined,
         onProgress: (p, stage) => {
           setProgress01(p);
           setProgressStage(stage);
@@ -159,7 +168,7 @@ export default function BackupScreen() {
       });
       if (result.success) {
         setExportMessage(
-          `Full ZIP backup ready! ${result.memoryCount} memories & ${result.bundledMediaCount} media files (${formatBytes(result.totalBytes)}).`,
+          `${result.encrypted ? 'Encrypted (.zip.enc)' : 'Full ZIP'} backup ready! ${result.memoryCount} memories & ${result.bundledMediaCount} media files (${formatBytes(result.totalBytes)}).`,
         );
       } else {
         Alert.alert('Export Notice', result.error || 'Failed to export ZIP backup.');
@@ -189,6 +198,7 @@ export default function BackupScreen() {
       setProgress01(0);
       setProgressStage('Checking backup integrity...');
       const result = await restoreFullZipBackup(asset.uri, {
+        passphrase: backupPassphrase.trim() || undefined,
         onProgress: (p, stage) => {
           setProgress01(p);
           setProgressStage(stage);
@@ -673,9 +683,53 @@ export default function BackupScreen() {
                   </View>
                 ) : null}
 
+                <View style={styles.passphraseBox}>
+                  <Text
+                    style={[
+                      styles.detailValue,
+                      { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
+                    ]}
+                  >
+                    Optional Zero-Knowledge Passphrase (AES-256-GCM)
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Backup encryption passphrase"
+                    value={backupPassphrase}
+                    onChangeText={setBackupPassphrase}
+                    placeholder="Leave empty for plain .zip, or enter passphrase for .zip.enc"
+                    placeholderTextColor={theme.colors.onSurfaceMuted}
+                    secureTextEntry
+                    autoCapitalize="none"
+                    style={[
+                      styles.passphraseInput,
+                      {
+                        backgroundColor: theme.colors.background,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                        color: theme.colors.onSurface,
+                        fontFamily: theme.fonts.ui,
+                      },
+                    ]}
+                  />
+                  <Text
+                    style={[
+                      styles.cardSubtitle,
+                      { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                    ]}
+                  >
+                    Encrypted on this device before sharing or uploading. Same passphrase unlocks `.zip.enc` restores.
+                  </Text>
+                </View>
+
                 <View style={styles.buttonWrapper}>
                   <PrimaryButton
-                    title={isExporting ? 'Building Full Backup...' : 'Export Full Backup (.zip)'}
+                    title={
+                      isExporting
+                        ? 'Building Full Backup...'
+                        : backupPassphrase.trim()
+                          ? 'Export Encrypted Backup (.zip.enc)'
+                          : 'Export Full Backup (.zip)'
+                    }
                     onPress={() => void handleExportZip()}
                     disabled={isExporting || isRestoring}
                     loading={isExporting}
@@ -696,6 +750,54 @@ export default function BackupScreen() {
                     disabled={isRestoring || isExporting}
                   />
                 </View>
+              </PaperSurface>
+
+              {/* Zero-Knowledge Bring-Your-Own-Cloud (Google Drive AppData) Scaffolding */}
+              <PaperSurface style={styles.card}>
+                <View style={styles.cardHeader}>
+                  <View
+                    style={[
+                      styles.iconCircle,
+                      {
+                        backgroundColor: theme.colors.surfaceVariant,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.full,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="shield-outline"
+                      size={22}
+                      color={theme.colors.notebook.violet}
+                    />
+                  </View>
+                  <View style={styles.cardHeaderText}>
+                    <Text
+                      style={[
+                        styles.cardTitle,
+                        { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                      ]}
+                    >
+                      Bring-Your-Own-Cloud (Encrypted)
+                    </Text>
+                    <Text
+                      style={[
+                        styles.cardSubtitle,
+                        { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                      ]}
+                    >
+                      Google Drive Hidden AppData · {driveStatus?.isSignedIn ? 'Connected' : 'Scaffolding Ready'}
+                    </Text>
+                  </View>
+                </View>
+                <Text
+                  style={[
+                    styles.gentlePlanNotice,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  Automatic cloud backups only upload passphrase-encrypted `.zip.enc` archives into your private `appDataFolder` scope — zero Tap a Day servers store your memories.
+                </Text>
               </PaperSurface>
             </>
           )}
@@ -851,5 +953,16 @@ const styles = StyleSheet.create({
   progressFill: {
     height: '100%',
     borderRadius: 999,
+  },
+  passphraseBox: {
+    gap: 6,
+    marginBottom: 14,
+  },
+  passphraseInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
   },
 });

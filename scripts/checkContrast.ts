@@ -1,4 +1,5 @@
 import { moodPalette, MOOD_KEYS, MoodType } from '../src/theme/moodPalette';
+import { colors } from '../src/theme/colors';
 
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
@@ -67,6 +68,51 @@ export function evaluateMoodContrast() {
   }
 
   return results;
+}
+
+export function evaluateThemeSurfaceContrast() {
+  const checks: {
+    mode: 'light' | 'dark';
+    pair: string;
+    background: string;
+    foreground: string;
+    contrast: number;
+    passes: boolean;
+  }[] = [];
+
+  for (const mode of ['light', 'dark'] as const) {
+    const palette = colors[mode];
+    const surfaces: [string, string][] = [
+      ['background', palette.background],
+      ['surface', palette.surface],
+      ['surfaceVariant', palette.surfaceVariant],
+      ['notebook.paperRaised', palette.notebook.paperRaised],
+    ];
+    const foregrounds: [string, string][] = [
+      ['onSurface', palette.onSurface],
+      ['onSurfaceMuted', palette.onSurfaceMuted],
+      ['notebook.ink', palette.notebook.ink],
+      ['notebook.inkMuted', palette.notebook.inkMuted],
+      ['notebook.violet', palette.notebook.violet],
+      ['danger', palette.danger],
+    ];
+
+    for (const [surfaceName, bg] of surfaces) {
+      for (const [fgName, fg] of foregrounds) {
+        const ratio = calculateContrastRatio(bg, fg);
+        checks.push({
+          mode,
+          pair: `${fgName} on ${surfaceName}`,
+          background: bg,
+          foreground: fg,
+          contrast: parseFloat(ratio.toFixed(2)),
+          passes: ratio >= 4.5,
+        });
+      }
+    }
+  }
+
+  return checks;
 }
 
 if (require.main === module) {

@@ -2,6 +2,37 @@
 
 This log separates features already present in the inspected worktree from proposed work. It is not a release history; dates identify documentation snapshots, not store releases.
 
+## 2026-12-22 — Launch Phase 5: Zero-Knowledge AES-GCM ZIP Backups & BYOC Google Drive AppData Scaffolding
+
+- **Client-Side AES-256-GCM Archive Encryption (`src/features/backup/encryptedZipCrypto.ts`, `zipBackupService.ts`, `app/backup.tsx`):** Added optional passphrase-derived PBKDF2-HMAC-SHA256 + AES-256-GCM encryption (`TADENC01` `.zip.enc` envelope) with WebCrypto `crypto.subtle` primary support and a bit-exact pure-TS fallback, seamless encrypted/plain auto-detection on restore, tamper detection, and passphrase inputs on `/backup`.
+- **BYOC Provider Interface & Drive AppData Scaffolding (`src/providers/CloudBackupProvider.ts`, `src/features/backup/googleDriveBackupProvider.ts`):** Defined `CloudBackupProvider` and `GoogleDriveAppDataProvider` scoped strictly to Google Drive's hidden `appDataFolder`, enforcing encrypted-only uploads for $0-server-cost zero-knowledge cloud backups.
+
+## 2026-12-22 — Launch & UI/UX Phase 4: Viral Export Polish, Privacy-Safe Telemetry & Value-First Onboarding
+
+- **Export Watermark & Share Loop (`src/features/exports/cardsDumpReceipt.ts`, `yearColorsAndPdf.ts`, `app/export-studio.tsx`):** Free-tier `9:16 Page Card` and `Receipt Day` exports render a clean `"Tap a Day"` footer watermark that disappears automatically for `plus` and `lifetime_local` entitlements (`hasWatermarkFreeEntitlement()`). Added editable pre-filled share captions (`"Remembered in Tap a Day — <date>"`) passed to the OS Share Sheet.
+- **Privacy-Safe Diagnostics (`src/features/diagnostics/privacyTelemetry.ts`, `app/_layout.tsx`, `app/settings-detail.tsx`):** Integrated `@sentry/react-native` with `scrubSentryEvent` (`beforeSend`) stripping `user`, `request`, `breadcrumbs`, file URIs, emails, and journal keys, plus an opt-outable switch in Settings and a strict 3-event anonymous funnel logger (`onboarding_completed`, `first_memory_saved`, `export_shared`).
+- **Value-First Onboarding (`app/(onboarding)/first-memory.tsx`, `reminder-setup.tsx`, `lock-setup.tsx`, `app/index.tsx`, `app/(auth)/welcome.tsx`, `app/(auth)/sign-up.tsx`):** Reordered onboarding to **Step 1: Write Your First Page** (mood + 1 sentence/photo + `AnimatedSaveStamp` + `"Skip for now"`), **Step 2: Daily Reminder**, **Step 3: Optional PIN/Biometric Lock** (`"Skip Lock for Now"`).
+
+## 2026-12-22 — Launch & UI/UX Phase 3: RevenueCat Entitlements, Themed Paywall, Soft 30-Day Archive Lock & Contrast Polish
+
+- **RevenueCat Billing & Entitlements (`src/config/features.ts`, `src/features/billing/`, `app/_layout.tsx`):** Added `RevenueCatEntitlementProvider` mapping `plus` (all Plus tools + cloud `bespokeCollectionScrapbook`) and `lifetime_local` (all on-device Plus features forever, excluding cloud recurring magazine credits), keeping `PermissiveEntitlementProvider` strictly for `__DEV__` and `EXPO_PUBLIC_BYPASS_PAYWALL=true`.
+- **Themed Paywall UI (`src/components/PaywallGate.tsx`, `src/components/PaywallModal.tsx`):** Upgraded `PaywallGate` into a Paper & Ink feature gate and built `PaywallModal` (`Monthly`, `Annual` "Best Value", `Lifetime Local Pass`, `Restore Purchases`, and local-first Privacy Policy & Terms panels, respecting `useReducedMotion` and Light/Dark themes).
+- **Soft 30-Day Archive Lock (`src/utils/dateLimits.ts`, `src/components/ArchiveUnlockBanner.tsx`, `app/day/[date].tsx`, `app/write.tsx`, capture routes):** Entries > 30 days old open read-only with an `"Archived"` pill and an `"Unlock to Edit"` confirmation modal that unlocks editing across the current session.
+- **Typography & WCAG AA Contrast (`src/theme/journalFontStore.ts`, `src/theme/typography.ts`, `src/theme/colors.ts`, `scripts/checkContrast.ts`):** Set `lora_editorial` as the default body font for readable long-form prose while keeping handwritten defaults on titles, Polaroid captions, and sticky prompts; raised dark `onSurfaceMuted` / `inkMuted` (`#BCB6AA`), dark `notebook.violet` (`#B096E6`), and light `notebook.inkMuted` (`#605D56`) so all theme surfaces pass WCAG AA `>= 4.5:1`.
+
+## 2026-12-22 — Launch & UI/UX Phase 2: Managed Bespoke Scrapbook Service & Mode-Based Editor
+
+- **Managed Bespoke Scrapbook Client (`collectionScrapbookService.ts`, `collections.tsx`, `settings-advanced.tsx`):** Switched default endpoint to `EXPO_PUBLIC_SCRAPBOOK_API_URL`, added 90s timeout/retry UX + clean error notices, removed manual server URL inputs from `app/collections.tsx`, and moved self-hosted/USB overrides into Settings > Advanced (`Developer / Self-Hosted Server`).
+- **Backend Production Hardening (`scrapbook-service/`):** Upgraded `Dockerfile` to multi-stage non-root build (WeasyPrint deps, healthcheck), added pure-ASGI 25 MB payload limit (`413`), sliding-window per-IP/token rate limiter (`429`), request timeout (`504`), and expanded `GET /health` dependency checks (`weasyprint`, `google_genai`, `in_memory_only`).
+- **Mode-Based Editor & Modular Components (`app/write.tsx`, `src/features/write/components/`):** Extracted `EditorModeSegmentedControl`, `TagChipsInput`, `WriteCompactToolbar`, `ArrangeModeTray`, and `DrawModeTray`; separated `Write | Scrapbook | Draw` modes to lock accidental drags during typing/scrolling and prevent stacked Prompt + AI Spark banners.
+
+## 2026-12-22 — Launch Prep Phase 1: Deterministic Tests, v1 Surface Streamlining, Calm Today/Shelf UX & Android AAB Shrinking
+
+- **Deterministic Tests:** Pinned system clock in `app/__tests__/day-item-delete.test.tsx` (`2026-11-25T12:00:00Z`) with fake timers scoped cleanly so the 30-day lock test never drifts with calendar dates.
+- **v1 Feature Flag Streamlining (`src/config/features.ts`):** Disabled `localSlm`, `templatesAndFocus`, `timeMapPings`, `cringeOrProud`, and `memoryRoulette` while keeping SQLite tables/migrations intact and preserving deterministic AI, FTS5 Q&A, OCR, Echoes, Chapters, and Time Capsules. Hid GGUF download UI in `app/settings-advanced.tsx` & updated `app/insights.tsx` and `app/focus.tsx` fallbacks.
+- **UI/UX Phase 1 (`home.tsx`, `settings.tsx`, `settings-detail.tsx`):** Removed the 6-button Quick Hub row and standalone Insights banner from Today (`home.tsx`), adding a conditional taped Inbox pill only when pending items exist. Added a tactile 2-column `"Desk & Studio"` grid (`Chapters`, `Insights & Q&A`, `Export Studio`, `Time Capsules`) on Shelf (`settings.tsx`) and moved Backup/Inbox utilities cleanly behind Settings (`/settings-detail`).
+- **Android Binary Size Reduction:** Lazy-loaded `llama.rn` behind `localSlm` in `src/platform/localAi/llamaBridge.ts`, excluded `llama.rn` native autolinking in `react-native.config.js`, enabled `android.enableShrinkResourcesInReleaseBuilds=true`, narrowed `reactNativeArchitectures=armeabi-v7a,arm64-v8a`, and enabled `.aab` ABI/density/language splits in `android/app/build.gradle`.
+
 ## 2026-12-13 — Phase 6: Optimization, Strict Local-Only & UI/UX Fixes
 
 - **SQLite & Background Queue:** Added Migrations `014_search_indexes_and_task_fts` and `015_background_job_queue`, batched `getItemsByMemoryIds`, FTS5 `searchMemories` with `LIMIT`/`OFFSET`, and persistent resumable `BackgroundJobQueue` (`ocr`, `thumbnail`, `transcription`, `color_extraction`, `fts_reindex`).

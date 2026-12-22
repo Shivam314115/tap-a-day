@@ -42,6 +42,7 @@ import { imagePicker, secureStore } from '@/src/platform';
 import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
 import { isFeatureEnabled } from '@/src/config/features';
 import { isPaperSoundMuted, setPaperSoundMuted } from '@/src/features/capture';
+import { useTelemetryStore } from '@/src/features/diagnostics';
 
 interface ReminderPreset {
   id: string;
@@ -84,6 +85,7 @@ export default function SettingsScreen() {
   const [paperMuted, setPaperMuted] = useState(false);
   const [decoyPinInput, setDecoyPinInput] = useState('');
   const { hasDecoyPin, activeVault, setupDecoyPin, removeDecoyPin } = useAppLockStore();
+  const { telemetryEnabled, setTelemetryEnabled } = useTelemetryStore();
   const cloudAccountEnabled = isFeatureEnabled('cloudAccount');
 
   useEffect(() => {
@@ -500,10 +502,33 @@ export default function SettingsScreen() {
               ]}
             >
               <Text style={[styles.navLinkText, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }]}>
-                Aesthetic Packs (Dark Academia, Y2K, Coquette, Mono)
+                Aesthetic Packs &amp; Ambient Studio
               </Text>
               <Ionicons name="chevron-forward" size={18} color={theme.colors.primary} />
             </Pressable>
+
+            {isFeatureEnabled('shareSheetInbox') && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Open Share and Screenshot Inbox"
+                onPress={() => router.push('/inbox' as any)}
+                style={({ pressed }) => [
+                  styles.navLinkRow,
+                  {
+                    backgroundColor: theme.colors.background,
+                    borderColor: theme.colors.outline,
+                    borderRadius: theme.radii.sm,
+                    marginTop: 8,
+                    opacity: pressed ? 0.7 : 1,
+                  },
+                ]}
+              >
+                <Text style={[styles.navLinkText, { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }]}>
+                  Share &amp; Screenshot Inbox
+                </Text>
+                <Ionicons name="chevron-forward" size={18} color={theme.colors.primary} />
+              </Pressable>
+            )}
           </PaperSurface>
 
           {/* Section: Reminders */}
@@ -739,6 +764,49 @@ export default function SettingsScreen() {
                 </View>
               </>
             )}
+          </PaperSurface>
+
+          {/* Section: Privacy-Safe Diagnostics */}
+          <PaperSurface style={styles.sectionCard}>
+            <View style={styles.sectionHeaderRow}>
+              <View style={styles.sectionTitleRow}>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={18}
+                  color={theme.colors.primary}
+                  style={styles.sectionIcon}
+                />
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  Privacy-Safe Diagnostics
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Toggle anonymous crash and milestone diagnostics"
+                value={telemetryEnabled}
+                onValueChange={(next) => {
+                  haptics.selection();
+                  void setTelemetryEnabled(next);
+                }}
+                trackColor={{
+                  false: theme.colors.surfaceVariant,
+                  true: theme.colors.primary,
+                }}
+                thumbColor={theme.colors.surface}
+              />
+            </View>
+            <Text
+              style={[
+                styles.sectionDescription,
+                { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+              ]}
+            >
+              Optional stripped crash reports &amp; 3 anonymous milestones (never logs entry text, dates, file paths, or locations).
+            </Text>
           </PaperSurface>
 
           {/* Section: Backup and Export */}

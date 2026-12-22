@@ -368,3 +368,29 @@ jest.mock('expo-linking', () => ({
   getInitialURL: jest.fn(async () => null),
   addEventListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
+
+// Mock react-native-purchases (RevenueCat) cleanly for unit & screen tests
+jest.mock('react-native-purchases', () => ({
+  __esModule: true,
+  default: {
+    configure: jest.fn(),
+    getOfferings: jest.fn(async () => ({ current: null })),
+    purchasePackage: jest.fn(async () => ({
+      customerInfo: { entitlements: { active: {} } },
+    })),
+    restorePurchases: jest.fn(async () => ({
+      entitlements: { active: {} },
+    })),
+    getCustomerInfo: jest.fn(async () => ({
+      entitlements: { active: {} },
+    })),
+    addCustomerInfoUpdateListener: jest.fn(),
+  },
+}));
+
+// Mock @sentry/react-native cleanly for unit & screen tests
+jest.mock('@sentry/react-native', () => ({
+  init: jest.fn(),
+  captureMessage: jest.fn(),
+  captureException: jest.fn(),
+}));

@@ -19,6 +19,7 @@ import {
   PaperDivider,
   PaperSurface,
   PaywallGate,
+  PaywallModal,
 } from '@/src/components';
 import {
   localMemoryRepository,
@@ -28,7 +29,8 @@ import {
 import { taskRepository, LocalTask } from '@/src/features/tasks/taskRepository';
 import { organizationRepository } from '@/src/features/organization/organizationRepository';
 import { capsulesRepository } from '@/src/features/retention/capsulesRepository';
-import { canAccessEntitlement } from '@/src/config/features';
+import { useEntitlementStore } from '@/src/features/billing';
+import { logFunnelEvent } from '@/src/features/diagnostics';
 import {
   buildMemoryBookPdfBytes,
   buildPageCardSpec,
@@ -36,6 +38,7 @@ import {
   buildReceiptDayDocument,
   buildYearColorGrid,
   colorCacheRepository,
+  hasWatermarkFreeEntitlement,
   MAX_PHOTO_DUMP_SLIDES,
   PhotoDumpSlide,
   renderPageCardPngBytes,
@@ -128,10 +131,16 @@ export default function ExportStudioScreen() {
   const [tasks, setTasks] = useState<LocalTask[]>([]);
   const [tags, setTags] = useState<string[]>([]);
 
-  // 5.1 Page Card state
+  // Subscribe to billing tier updates for instant watermark removal
+  useEntitlementStore((s) => s.activeTier);
+  const canRemoveWatermark = hasWatermarkFreeEntitlement();
+
+  // 5.1 Page Card & 5.3 Receipt state (watermarks auto-hide on Plus / Lifetime Local)
   const [blurText, setBlurText] = useState(false);
-  const [hideWatermark, setHideWatermark] = useState(false);
-  const canRemoveWatermark = canAccessEntitlement('plus');
+  const [hideWatermarkOverride, setHideWatermarkOverride] = useState<boolean | null>(null);
+  const hideWatermark = canRemoveWatermark ? (hideWatermarkOverride ?? true) : false;
+  const [watermarkPaywallOpen, setWatermarkPaywallOpen] = useState(false);
+  const [shareCaption, setShareCaption] = useState(`Remembered in Tap a Day — ${initialDate}`);
 
   // 5.2 Photo Dump state
   const [slides, setSlides] = useState<PhotoDumpSlide[]>([]);
@@ -196,6 +205,8 @@ export default function ExportStudioScreen() {
     items,
     tasks,
     tags,
+    hideWatermark,
+    hasPlusEntitlement: canRemoveWatermark,
   });
 
   const handleExportPageCard = async (saveGallery: boolean) => {
@@ -206,7 +217,10 @@ export default function ExportStudioScreen() {
         const res = await savePngBytesToGallery(`tapaday_card_${targetDate}.png`, png);
         Alert.alert('Page Card', res.saved ? 'Saved 9:16 Page Card to Gallery.' : res.error || 'Failed.');
       } else {
-        await shareBinaryExportFile(`tapaday_card_${targetDate}.png`, png, 'image/png');
+        await shareBinaryExportFile(`tapaday_card_${targetDate}.png`, png, 'image/png', {
+          dialogTitle: shareCaption.trim() || `Tap a Day — ${targetDate}`,
+        });
+        logFunnelEvent('export_shared');
       }
       haptics.success();
     } finally {
@@ -229,7 +243,10 @@ export default function ExportStudioScreen() {
         Alert.alert('Photo Dump', `Saved ${slides.length} captioned slides to Gallery.`);
       } else {
         const firstBytes = renderPhotoDumpSlidePngBytes(slides[0], slides.length);
-        await shareBinaryExportFile('tapaday_photo_dump_1.png', firstBytes, 'image/png');
+        await shareBinaryExportFile('tapaday_photo_dump_1.png', firstBytes, 'image/png', {
+          dialogTitle: shareCaption.trim() || `Photo Dump — ${targetDate}`,
+        });
+        logFunnelEvent('export_shared');
       }
       haptics.success();
     } finally {
@@ -245,7 +262,10 @@ export default function ExportStudioScreen() {
         const res = await savePngBytesToGallery(`tapaday_receipt_${targetDate}.png`, png);
         Alert.alert('Receipt Day', res.saved ? 'Saved Receipt Day to Gallery.' : res.error || 'Failed.');
       } else {
-        await shareBinaryExportFile(`tapaday_receipt_${targetDate}.png`, png, 'image/png');
+        await shareBinaryExportFile(`tapaday_receipt_${targetDate}.png`, png, 'image/png', {
+          dialogTitle: shareCaption.trim() || `Receipt Day — ${targetDate}`,
+        });
+        logFunnelEvent('export_shared');
       }
       haptics.success();
     } finally {
@@ -472,17 +492,31 @@ export default function ExportStudioScreen() {
 
                 <View style={styles.rowBetween}>
                   <Text style={{ flex: 1, marginRight: 12, color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 14 }}>
-                    Remove watermark ({canRemoveWatermark ? 'Plus Unlocked' : 'Plus'})
+                    Remove watermark ({canRemoveWatermark ? 'Plus Unlocked' : 'Plus / Lifetime'})
                   </Text>
                   <Switch
                     accessibilityLabel="Hide watermark on exported Page Card"
                     value={hideWatermark}
-                    disabled={!canRemoveWatermark}
-                    onValueChange={setHideWatermark}
+                    onValueChange={(next) => {
+                      if (!canRemoveWatermark) {
+                        setWatermarkPaywallOpen(true);
+                        return;
+                      }
+                      setHideWatermarkOverride(next);
+                    }}
                     trackColor={{ false: theme.colors.surfaceVariant, true: theme.colors.primary }}
                     thumbColor={theme.colors.surface}
                   />
                 </View>
+
+                <TextInput
+                  accessibilityLabel="Share caption"
+                  value={shareCaption}
+                  onChangeText={setShareCaption}
+                  placeholder="Optional share caption..."
+                  placeholderTextColor={theme.colors.onSurfaceMuted}
+                  style={[styles.input, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background }]}
+                />
 
                 <View style={styles.rowGap}>
                   <Pressable onPress={() => void handleExportPageCard(false)} style={[styles.primaryBtn, { flex: 1, backgroundColor: theme.colors.primary, borderRadius: theme.radii.sm }]}>
@@ -560,7 +594,20 @@ export default function ExportStudioScreen() {
                   <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiBold, fontSize: 12, textAlign: 'center' }}>
                     {receiptDoc.footer}
                   </Text>
+                  {receiptDoc.showWatermark && (
+                    <Text style={{ color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.uiMedium, fontSize: 10, textAlign: 'center', marginTop: 6 }}>
+                      {receiptDoc.watermarkText}
+                    </Text>
+                  )}
                 </View>
+                <TextInput
+                  accessibilityLabel="Receipt share caption"
+                  value={shareCaption}
+                  onChangeText={setShareCaption}
+                  placeholder="Optional share caption..."
+                  placeholderTextColor={theme.colors.onSurfaceMuted}
+                  style={[styles.input, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background }]}
+                />
                 <View style={styles.rowGap}>
                   <Pressable onPress={() => void handleExportReceipt(false)} style={[styles.primaryBtn, { flex: 1, backgroundColor: theme.colors.primary, borderRadius: theme.radii.sm }]}>
                     <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 13 }}>Share Receipt PNG</Text>
@@ -667,6 +714,11 @@ export default function ExportStudioScreen() {
             </Text>
           ) : null}
         </ScrollView>
+        <PaywallModal
+          visible={watermarkPaywallOpen}
+          feature="pageCards"
+          onClose={() => setWatermarkPaywallOpen(false)}
+        />
       </SafeAreaView>
     </NotebookBackground>
   );

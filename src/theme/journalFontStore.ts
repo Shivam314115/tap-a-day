@@ -232,7 +232,7 @@ interface JournalFontState {
 }
 
 export const useJournalFontStore = create<JournalFontState>((set, get) => ({
-  journalFontId: 'indie_flower',
+  journalFontId: 'lora_editorial',
   penTipId: 'gel',
   inkColorId: 'black',
   isHydrated: false,

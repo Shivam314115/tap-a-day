@@ -17,20 +17,20 @@ describe('Font Bundling & Journal Font Preference', () => {
     expect(fontMap.Inter_700Bold).toBeDefined();
   });
 
-  it('defaults to Indie Flower and persists selected journal font', async () => {
+  it('defaults to Lora Editorial and persists selected journal font', async () => {
     expect(JOURNAL_FONT_OPTIONS).toHaveLength(6);
-    expect(useJournalFontStore.getState().journalFontId).toBe('indie_flower');
+    expect(useJournalFontStore.getState().journalFontId).toBe('lora_editorial');
 
     await useJournalFontStore.getState().setJournalFont('shadows_into_light');
     expect(useJournalFontStore.getState().journalFontId).toBe('shadows_into_light');
 
     // Reset state and re-hydrate from AsyncStorage
-    useJournalFontStore.setState({ journalFontId: 'indie_flower', isHydrated: false });
+    useJournalFontStore.setState({ journalFontId: 'lora_editorial', isHydrated: false });
     await useJournalFontStore.getState().initializeJournalFont();
     expect(useJournalFontStore.getState().journalFontId).toBe('shadows_into_light');
 
     // Reset back to default for downstream tests
-    await useJournalFontStore.getState().setJournalFont('indie_flower');
+    await useJournalFontStore.getState().setJournalFont('lora_editorial');
   });
 
   it('defaults to gel pen and black ink and persists pen tip & ink color', async () => {

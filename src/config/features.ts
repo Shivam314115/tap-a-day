@@ -1,4 +1,5 @@
 export type FeatureEntitlement = 'free' | 'plus';
+export type EntitlementTier = 'free' | 'plus' | 'lifetime_local';
 
 export interface FeatureFlagConfig {
   enabled: boolean;
@@ -6,6 +7,7 @@ export interface FeatureFlagConfig {
   description: string;
   freeLimit?: number;
   watermarkRemovableBy?: FeatureEntitlement;
+  cloudRecurring?: boolean;
 }
 
 export const FEATURES = {
@@ -16,7 +18,7 @@ export const FEATURES = {
     description: 'Master toggle for deterministic & optional on-device AI assistance',
   },
   localSlm: {
-    enabled: true,
+    enabled: false,
     entitlement: 'free',
     description: 'Optional RAM-gated on-device GGUF model inference',
   },
@@ -55,7 +57,7 @@ export const FEATURES = {
     description: 'On-this-day memories and FTS/TF-IDF related memories panel',
   },
   memoryRoulette: {
-    enabled: true,
+    enabled: false,
     entitlement: 'free',
     description: 'Random past day picker with photo and mood weighting',
   },
@@ -76,7 +78,7 @@ export const FEATURES = {
     description: 'Named date ranges with extractive summary and places',
   },
   templatesAndFocus: {
-    enabled: true,
+    enabled: false,
     entitlement: 'free',
     description: 'Day templates and focus-session timer creating entry stubs',
   },
@@ -86,7 +88,7 @@ export const FEATURES = {
     description: 'Monthly letters composed strictly of exact prior-year quotes',
   },
   cringeOrProud: {
-    enabled: true,
+    enabled: false,
     entitlement: 'free',
     description: 'Reflective tally on entries at least two years old',
   },
@@ -96,7 +98,7 @@ export const FEATURES = {
     description: 'Milestone seals without loss states or streak penalties',
   },
   timeMapPings: {
-    enabled: true,
+    enabled: false,
     entitlement: 'plus',
     description: 'Opt-in local geofence reminders around frequent journal places',
   },
@@ -173,20 +175,39 @@ export const FEATURES = {
   bespokeCollectionScrapbook: {
     enabled: true,
     entitlement: 'plus',
+    cloudRecurring: true,
     description: 'Opt-in cloud frontier-AI bespoke magazine PDF generated from a selected collection',
   },
 } as const satisfies Record<string, FeatureFlagConfig>;
 
 export type FeatureKey = keyof typeof FEATURES;
 
+export function isCloudRecurringFeature(key: FeatureKey): boolean {
+  const cfg = FEATURES[key] as FeatureFlagConfig;
+  return Boolean(cfg.cloudRecurring);
+}
+
+export function isPaywallBypassed(): boolean {
+  const devMode = typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
+  const envBypass =
+    typeof process !== 'undefined' &&
+    process.env?.EXPO_PUBLIC_BYPASS_PAYWALL === 'true';
+  return devMode || envBypass;
+}
+
 export interface EntitlementProvider {
   hasEntitlement(tier: FeatureEntitlement): boolean;
+  getActiveTier?(): EntitlementTier;
   isFeatureEnabled(key: FeatureKey): boolean;
 }
 
-class PermissiveEntitlementProvider implements EntitlementProvider {
+export class PermissiveEntitlementProvider implements EntitlementProvider {
   hasEntitlement(_tier: FeatureEntitlement): boolean {
     return true;
+  }
+
+  getActiveTier(): EntitlementTier {
+    return 'plus';
   }
 
   isFeatureEnabled(key: FeatureKey): boolean {
@@ -210,4 +231,11 @@ export function isFeatureEnabled(key: FeatureKey): boolean {
 
 export function canAccessEntitlement(tier: FeatureEntitlement): boolean {
   return activeEntitlementProvider.hasEntitlement(tier);
+}
+
+export function getActiveEntitlementTier(): EntitlementTier {
+  if (typeof activeEntitlementProvider.getActiveTier === 'function') {
+    return activeEntitlementProvider.getActiveTier();
+  }
+  return activeEntitlementProvider.hasEntitlement('plus') ? 'plus' : 'free';
 }

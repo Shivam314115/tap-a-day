@@ -112,6 +112,7 @@ export interface DraggablePolaroidProps {
   tiltDeg?: number;
   zoomScale?: number;
   editable?: boolean;
+  selected?: boolean;
   onDragStateChange?: (isDragging: boolean) => void;
   onMoveEnd?: (id: string, nextX: number, nextY: number) => void;
   onPress?: () => void;
@@ -127,6 +128,7 @@ export const DraggablePolaroid = React.memo(function DraggablePolaroid({
   tiltDeg = -1.5,
   zoomScale = 1,
   editable = true,
+  selected = false,
   onDragStateChange,
   onMoveEnd,
   onPress,
@@ -155,7 +157,8 @@ export const DraggablePolaroid = React.memo(function DraggablePolaroid({
           left: Math.max(0, x),
           top: Math.max(0, y),
           backgroundColor: theme.colors.notebook.polaroidFrame,
-          borderColor: drag.isDragging ? theme.colors.primary : theme.colors.outline,
+          borderColor: drag.isDragging || selected ? theme.colors.primary : editable ? theme.colors.notebook.violet : theme.colors.outline,
+          borderWidth: drag.isDragging || selected ? 1.8 : 1,
           borderRadius: theme.radii.sm,
           transform: [
             { translateX: drag.pan.x },
@@ -233,6 +236,7 @@ export interface DraggableVideoCardProps {
   y: number;
   zoomScale?: number;
   editable?: boolean;
+  selected?: boolean;
   onDragStateChange?: (isDragging: boolean) => void;
   onMoveEnd?: (id: string, nextX: number, nextY: number) => void;
   onPress?: () => void;
@@ -248,6 +252,7 @@ export const DraggableVideoCard = React.memo(function DraggableVideoCard({
   y,
   zoomScale = 1,
   editable = true,
+  selected = false,
   onDragStateChange,
   onMoveEnd,
   onPress,
@@ -276,7 +281,8 @@ export const DraggableVideoCard = React.memo(function DraggableVideoCard({
           left: Math.max(0, x),
           top: Math.max(0, y),
           backgroundColor: theme.colors.notebook.polaroidFrame,
-          borderColor: drag.isDragging ? theme.colors.primary : theme.colors.outline,
+          borderColor: drag.isDragging || selected ? theme.colors.primary : editable ? theme.colors.notebook.violet : theme.colors.outline,
+          borderWidth: drag.isDragging || selected ? 1.8 : 1,
           borderRadius: theme.radii.sm,
           transform: [
             { translateX: drag.pan.x },

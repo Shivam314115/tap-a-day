@@ -112,7 +112,7 @@ export default function SignUpScreen() {
             </Text>
             <PrimaryButton
               title="Continue to Private Journal"
-              onPress={() => router.replace('/(onboarding)/lock-setup' as any)}
+              onPress={() => router.replace('/(onboarding)/first-memory' as any)}
               accessibilityLabel="Continue to Private Journal"
             />
           </View>

@@ -4,9 +4,13 @@ import * as Sharing from 'expo-sharing';
 import { organizationRepository } from '@/src/features/organization/organizationRepository';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { capsulesRepository } from '@/src/features/retention/capsulesRepository';
+import { InMemoryDatabase } from '@/src/platform/localDb/inMemoryDb';
+import { runLocalMigrations } from '@/src/platform/localDb/migrations';
 import {
   assembleCollectionScrapbookPayload,
   generateAndShareCollectionScrapbook,
+  getScrapbookServerConfig,
+  saveScrapbookServerConfig,
 } from '../collectionScrapbookService';
 
 describe('collectionScrapbookService', () => {
@@ -146,5 +150,59 @@ describe('collectionScrapbookService', () => {
     } finally {
       global.fetch = originalFetch;
     }
+  });
+
+  it('throws a clean user-facing error when service endpoint is unconfigured', async () => {
+    jest.spyOn(organizationRepository, 'listCollections').mockResolvedValue([
+      {
+        id: 'col-1',
+        name: 'Goa Trip',
+        normalized_name: 'goa trip',
+        created_at: '2026-12-01T00:00:00Z',
+        updated_at: '2026-12-01T00:00:00Z',
+      },
+    ]);
+    jest.spyOn(organizationRepository, 'getMemoryIdsForCollection').mockResolvedValue(['m1']);
+    jest.spyOn(organizationRepository, 'getTagsForMemory').mockResolvedValue([]);
+    jest.spyOn(capsulesRepository, 'getSealedMemoryIds').mockResolvedValue(new Set());
+    jest.spyOn(localMemoryRepository, 'getAllMemories').mockResolvedValue([
+      {
+        id: 'm1',
+        owner_id: 'u1',
+        date: '2026-12-10',
+        title: 'Day 1',
+        mood: 'happy',
+        is_highlight: false,
+        sync_status: 'synced',
+        created_at: '2026-12-10T18:00:00Z',
+        updated_at: '2026-12-10T18:00:00Z',
+      },
+    ]);
+    jest.spyOn(localMemoryRepository, 'getAllItems').mockResolvedValue([]);
+
+    await expect(
+      generateAndShareCollectionScrapbook('col-1', { serviceUrl: '' }),
+    ).rejects.toThrow(/Bespoke Magazine service is currently unavailable/i);
+  });
+
+  it('persists Developer / Self-Hosted Server overrides locally in SQLite', async () => {
+    const db = new InMemoryDatabase();
+    await runLocalMigrations(db);
+
+    await saveScrapbookServerConfig(
+      {
+        useCustomServer: true,
+        customUrl: 'http://localhost:8080 ',
+        customToken: ' dev-secret ',
+      },
+      db,
+    );
+
+    const loaded = await getScrapbookServerConfig(db);
+    expect(loaded).toEqual({
+      useCustomServer: true,
+      customUrl: 'http://localhost:8080',
+      customToken: 'dev-secret',
+    });
   });
 });

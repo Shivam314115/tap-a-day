@@ -21,7 +21,18 @@ import {
 } from '@/src/features/organization/organizationRepository';
 import { localMemoryRepository } from '@/src/features/memories/localMemoryRepository';
 import { countDaysRememberedInYear } from '@/src/features/memories/streak';
+import { isFeatureEnabled } from '@/src/config/features';
 import { haptics } from '@/src/platform/haptics';
+
+interface DeskStudioTile {
+  id: string;
+  title: string;
+  subtitle: string;
+  icon: keyof typeof Ionicons.glyphMap;
+  accentColor: string;
+  route: string;
+  accessibilityLabel: string;
+}
 
 interface BookVolumeItem {
   id: string;
@@ -107,6 +118,55 @@ export default function ShelfScreen() {
   ];
 
   const shelfRows = chunkVolumes(volumes, 2);
+
+  const deskTiles: DeskStudioTile[] = [
+    ...(isFeatureEnabled('chapters')
+      ? [
+          {
+            id: 'chapters',
+            title: 'Chapters',
+            subtitle: 'Semesters & life arcs',
+            icon: 'book-outline' as const,
+            accentColor: theme.colors.notebook.violet,
+            route: '/chapters',
+            accessibilityLabel: 'Open Chapters',
+          },
+        ]
+      : []),
+    {
+      id: 'insights',
+      title: 'Insights & Q&A',
+      subtitle: 'Recaps & Ask My Diary',
+      icon: 'sparkles-outline',
+      accentColor: theme.colors.notebook.violet,
+      route: '/insights',
+      accessibilityLabel: 'Open Insights and Ask My Diary',
+    },
+    {
+      id: 'export-studio',
+      title: 'Export Studio',
+      subtitle: 'Cards, Colors & PDF',
+      icon: 'color-palette-outline',
+      accentColor: theme.colors.primary,
+      route: '/export-studio',
+      accessibilityLabel: 'Open Export Studio for Page Cards, Photo Dump, Colors, and PDF',
+    },
+    ...(isFeatureEnabled('timeCapsules')
+      ? [
+          {
+            id: 'time-capsules',
+            title: 'Time Capsules',
+            subtitle: 'Sealed letters & vault',
+            icon: 'hourglass-outline' as const,
+            accentColor: theme.colors.notebook.tapePeach,
+            route: '/retention',
+            accessibilityLabel: 'Open Time Capsules and Rituals',
+          },
+        ]
+      : []),
+  ];
+
+  const deskRows = chunkVolumes(deskTiles, 2);
 
   return (
     <NotebookBackground variant="plainPaper">
@@ -300,106 +360,74 @@ export default function ShelfScreen() {
             </PaperSurface>
           )}
 
-          {/* Quick Shelf Tools */}
-          <PaperSurface style={styles.linksCard}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Backup and Export"
-              onPress={() => router.push('/backup' as any)}
-              style={({ pressed }) => [
-                styles.linkRow,
-                { opacity: pressed ? 0.72 : 1 },
+          {/* Desk & Studio Stationery Grid */}
+          <View style={styles.sectionHeaderRow}>
+            <Text
+              style={[
+                styles.sectionHeading,
+                { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
               ]}
             >
-              <View style={styles.linkLeft}>
-                <Ionicons name="archive-outline" size={20} color={theme.colors.primary} />
-                <Text
-                  style={[
-                    styles.linkTitle,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
-                  ]}
-                >
-                  Backup & Export
-                </Text>
+              Desk &amp; Studio
+            </Text>
+          </View>
+
+          <View style={styles.deskGrid}>
+            {deskRows.map((row, rowIndex) => (
+              <View key={`desk-row-${rowIndex}`} style={styles.deskRow}>
+                {row.map((tile) => (
+                  <Pressable
+                    key={tile.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={tile.accessibilityLabel}
+                    onPress={() => {
+                      haptics.selection();
+                      router.push(tile.route as any);
+                    }}
+                    style={({ pressed }) => [
+                      styles.deskTile,
+                      theme.shadows.paper,
+                      {
+                        backgroundColor: theme.colors.surface,
+                        borderColor: theme.colors.outline,
+                        borderRadius: theme.radii.sm,
+                        opacity: pressed ? 0.8 : 1,
+                      },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.deskEdge,
+                        { backgroundColor: tile.accentColor },
+                      ]}
+                    />
+                    <View style={styles.deskTileBody}>
+                      <Ionicons name={tile.icon} size={20} color={tile.accentColor} />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.deskTileTitle,
+                          { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                        ]}
+                      >
+                        {tile.title}
+                      </Text>
+                      <Text
+                        numberOfLines={2}
+                        style={[
+                          styles.deskTileSubtitle,
+                          { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                        ]}
+                      >
+                        {tile.subtitle}
+                      </Text>
+                    </View>
+                  </Pressable>
+                ))}
+                {row.length === 1 && <View style={styles.deskSpacer} />}
               </View>
-              <Ionicons name="chevron-forward" size={18} color={theme.colors.onSurfaceMuted} />
-            </Pressable>
-
-            <PaperDivider />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Export Studio for Page Cards, Photo Dump, Colors, and PDF"
-              onPress={() => router.push('/export-studio' as any)}
-              style={({ pressed }) => [
-                styles.linkRow,
-                { opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <View style={styles.linkLeft}>
-                <Ionicons name="color-palette-outline" size={20} color={theme.colors.primary} />
-                <Text
-                  style={[
-                    styles.linkTitle,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
-                  ]}
-                >
-                  Export Studio · Cards, Colors & PDF
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={theme.colors.onSurfaceMuted} />
-            </Pressable>
-
-            <PaperDivider />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Insights and On-Device Search"
-              onPress={() => router.push('/insights' as any)}
-              style={({ pressed }) => [
-                styles.linkRow,
-                { opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <View style={styles.linkLeft}>
-                <Ionicons name="sparkles-outline" size={20} color={theme.colors.notebook.violet} />
-                <Text
-                  style={[
-                    styles.linkTitle,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
-                  ]}
-                >
-                  Insights & Ask My Diary
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={theme.colors.onSurfaceMuted} />
-            </Pressable>
-
-            <PaperDivider />
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Settings from quick list"
-              onPress={() => router.push('/settings-detail' as any)}
-              style={({ pressed }) => [
-                styles.linkRow,
-                { opacity: pressed ? 0.72 : 1 },
-              ]}
-            >
-              <View style={styles.linkLeft}>
-                <Ionicons name="options-outline" size={20} color={theme.colors.onSurfaceMuted} />
-                <Text
-                  style={[
-                    styles.linkTitle,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
-                  ]}
-                >
-                  App Settings & Privacy Lock
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={theme.colors.onSurfaceMuted} />
-            </Pressable>
-          </PaperSurface>
+            ))}
+          </View>
         </ScrollView>
       </SafeAreaView>
     </NotebookBackground>
@@ -515,27 +543,38 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
-  linksCard: {
-    padding: 14,
-    gap: 4,
+  deskGrid: {
+    gap: 12,
   },
-  linkRow: {
-    minHeight: 48,
+  deskRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 6,
+    gap: 12,
   },
-  linkLeft: {
+  deskTile: {
     flex: 1,
-    minWidth: 0,
+    minHeight: 108,
+    borderWidth: 1,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginRight: 10,
+    overflow: 'hidden',
   },
-  linkTitle: {
+  deskEdge: {
+    width: 6,
+    height: '100%',
+  },
+  deskTileBody: {
+    flex: 1,
+    padding: 12,
+    gap: 6,
+    justifyContent: 'center',
+  },
+  deskTileTitle: {
     fontSize: 15,
-    flexShrink: 1,
+  },
+  deskTileSubtitle: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  deskSpacer: {
+    flex: 1,
   },
 });

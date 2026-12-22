@@ -30,11 +30,12 @@ describe('Lock Screens UI (T3.3)', () => {
         </ThemeProvider>,
       );
 
-      expect(getByText('Protect your journal')).toBeTruthy();
-      expect(getByText('Step 1 of 2')).toBeTruthy();
+      expect(getByText('Protect your memories')).toBeTruthy();
+      expect(getByText('Step 3 of 3')).toBeTruthy();
       expect(getByPlaceholderText('Enter 4-digit PIN')).toBeTruthy();
       expect(getByPlaceholderText('Re-enter your 4-digit PIN')).toBeTruthy();
-      expect(getByText('Set PIN & Continue')).toBeTruthy();
+      expect(getByText('Set PIN & Finish')).toBeTruthy();
+      expect(getByText('Skip Lock for Now')).toBeTruthy();
     });
 
     it('shows error if PIN is less than 4 digits', async () => {
@@ -50,13 +51,13 @@ describe('Lock Screens UI (T3.3)', () => {
       });
 
       await act(async () => {
-        fireEvent.press(getByText('Set PIN & Continue'));
+        fireEvent.press(getByText('Set PIN & Finish'));
       });
 
       await waitFor(() => {
         expect(getByText('Please enter a 4-digit numeric PIN.')).toBeTruthy();
       });
-      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
     });
 
     it('shows error if PIN and confirm PIN do not match', async () => {
@@ -72,16 +73,16 @@ describe('Lock Screens UI (T3.3)', () => {
       });
 
       await act(async () => {
-        fireEvent.press(getByText('Set PIN & Continue'));
+        fireEvent.press(getByText('Set PIN & Finish'));
       });
 
       await waitFor(() => {
         expect(getByText('PINs do not match. Please verify your PIN.')).toBeTruthy();
       });
-      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
     });
 
-    it('successfully configures lock and navigates to reminder setup', async () => {
+    it('successfully configures lock and finishes onboarding into home', async () => {
       const { getByText, getByPlaceholderText } = await render(
         <ThemeProvider>
           <LockSetupScreen />
@@ -94,13 +95,29 @@ describe('Lock Screens UI (T3.3)', () => {
       });
 
       await act(async () => {
-        fireEvent.press(getByText('Set PIN & Continue'));
+        fireEvent.press(getByText('Set PIN & Finish'));
       });
 
       await waitFor(() => {
-        expect(mockPush).toHaveBeenCalledWith('/(onboarding)/reminder-setup');
+        expect(mockReplace).toHaveBeenCalledWith('/(tabs)/home');
       });
       expect(useAppLockStore.getState().isConfigured).toBe(true);
+    });
+
+    it('allows skipping lock setup to complete onboarding into home', async () => {
+      const { getByLabelText } = await render(
+        <ThemeProvider>
+          <LockSetupScreen />
+        </ThemeProvider>,
+      );
+
+      await act(async () => {
+        fireEvent.press(getByLabelText('Skip app lock setup'));
+      });
+
+      await waitFor(() => {
+        expect(mockReplace).toHaveBeenCalledWith('/(tabs)/home');
+      });
     });
   });
 

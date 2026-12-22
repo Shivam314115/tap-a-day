@@ -5,9 +5,18 @@ import {
   LocalMemoryItem,
 } from '@/src/features/memories/localMemoryRepository';
 import { LocalTask } from '@/src/features/tasks/taskRepository';
-import { canAccessEntitlement, FEATURES } from '@/src/config/features';
+import {
+  EntitlementTier,
+  getActiveEntitlementTier,
+} from '@/src/config/features';
 import { uint8ArrayToBase64 } from '@/src/features/backup/zipBackupService';
 import { PixelCanvas } from './pixelAndPdfCodecs';
+
+export function hasWatermarkFreeEntitlement(
+  tier: EntitlementTier = getActiveEntitlementTier(),
+): boolean {
+  return tier === 'plus' || tier === 'lifetime_local';
+}
 
 // --- 5.1 Page Cards (9:16 + optional text blur + Plus watermark control) ---
 
@@ -27,13 +36,13 @@ export function buildPageCardSpec(params: {
   memory: LocalMemory;
   items: LocalMemoryItem[];
   blurText: boolean;
-  hideWatermark: boolean;
+  hideWatermark?: boolean;
   hasPlusEntitlement?: boolean;
 }): PageCardSpec {
-  const watermarkTier = FEATURES.pageCards.watermarkRemovableBy ?? 'plus';
   const canRemoveWatermark =
-    params.hasPlusEntitlement ?? canAccessEntitlement(watermarkTier);
-  const showWatermark = !(params.hideWatermark && canRemoveWatermark);
+    params.hasPlusEntitlement ?? hasWatermarkFreeEntitlement();
+  const wantsHidden = params.hideWatermark ?? canRemoveWatermark;
+  const showWatermark = !(wantsHidden && canRemoveWatermark);
 
   const rawBody = params.items
     .filter((i) => i.item_type === 'text' || i.item_type === 'voice')
@@ -52,7 +61,7 @@ export function buildPageCardSpec(params: {
     bodyPreview,
     isTextBlurred: params.blurText,
     showWatermark,
-    watermarkText: 'TAP A DAY · PRIVATE JOURNAL',
+    watermarkText: 'Tap a Day',
     photoCount: params.items.filter((i) => i.item_type === 'photo').length,
     moodLabel: params.memory.mood ? params.memory.mood.toUpperCase() : 'QUIET',
   };
@@ -92,7 +101,7 @@ export function renderPageCardPngBytes(spec: PageCardSpec): Uint8Array {
   }
 
   if (spec.showWatermark) {
-    canvas.drawText(20, 602, spec.watermarkText, 2, [130, 124, 116, 255]);
+    canvas.drawText(20, 602, spec.watermarkText.toUpperCase(), 2, [130, 124, 116, 255]);
   }
   canvas.strokeRect(8, 8, 344, 624, 2, [25, 25, 25, 255]);
   return canvas.toPngBytes();
@@ -165,6 +174,8 @@ export interface ReceiptDayDocument {
   header: string;
   lines: { left: string; right: string }[];
   footer: string;
+  showWatermark: boolean;
+  watermarkText: string;
 }
 
 export function buildReceiptDayDocument(params: {
@@ -172,7 +183,14 @@ export function buildReceiptDayDocument(params: {
   items: LocalMemoryItem[];
   tasks: LocalTask[];
   tags: string[];
+  hideWatermark?: boolean;
+  hasPlusEntitlement?: boolean;
 }): ReceiptDayDocument {
+  const canRemoveWatermark =
+    params.hasPlusEntitlement ?? hasWatermarkFreeEntitlement();
+  const wantsHidden = params.hideWatermark ?? canRemoveWatermark;
+  const showWatermark = !(wantsHidden && canRemoveWatermark);
+
   const wordsCount = params.items
     .filter((i) => i.item_type === 'text' || i.item_type === 'voice')
     .map((i) => i.text_content || i.transcript_text || '')
@@ -206,6 +224,8 @@ export function buildReceiptDayDocument(params: {
     header: 'TAP A DAY · MEMORY RECEIPT',
     lines,
     footer: `TOTAL ITEMS SERVED: ${params.items.length + params.tasks.length}`,
+    showWatermark,
+    watermarkText: 'Tap a Day',
   };
 }
 
@@ -223,5 +243,8 @@ export function renderReceiptDayPngBytes(doc: ReceiptDayDocument): Uint8Array {
 
   canvas.fillRect(34, y + 12, 352, 2, [140, 136, 128, 255]);
   canvas.drawText(36, y + 36, doc.footer, 2, [200, 30, 100, 255]);
+  if (doc.showWatermark) {
+    canvas.drawText(36, 582, doc.watermarkText.toUpperCase(), 2, [130, 124, 116, 255]);
+  }
   return canvas.toPngBytes();
 }

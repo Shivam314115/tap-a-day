@@ -5,14 +5,50 @@
  */
 
 import { NativeModules, Platform, TurboModuleRegistry } from 'react-native';
-import { initLlama, type LlamaContext } from 'llama.rn';
+import { isFeatureEnabled } from '@/src/config/features';
 import {
   ILocalSlmBridge,
   registerLocalSlmBridge,
   SlmGenerateOptions,
 } from './index';
 
+interface LlamaContextLike {
+  completion(
+    params: {
+      messages: { role: 'system' | 'user' | 'assistant'; content: string }[];
+      n_predict?: number;
+      temperature?: number;
+      response_format?: { type: string };
+      stop?: string[];
+    },
+    onToken?: () => void,
+  ): Promise<{ text?: string } | null>;
+  stopCompletion(): Promise<void>;
+  release(): Promise<void>;
+}
+
+type InitLlamaFn = (options: {
+  model: string;
+  n_ctx: number;
+  n_batch: number;
+  n_threads: number;
+  use_mlock: boolean;
+}) => Promise<LlamaContextLike>;
+
+function loadInitLlama(): InitLlamaFn | null {
+  if (!isFeatureEnabled('localSlm')) return null;
+  try {
+    // Lazy require avoids bundling native llama.rn binaries when localSlm is disabled.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('llama.rn') as { initLlama?: InitLlamaFn } | null;
+    return typeof mod?.initLlama === 'function' ? mod.initLlama : null;
+  } catch {
+    return null;
+  }
+}
+
 export function isLlamaNativeLinked(): boolean {
+  if (!isFeatureEnabled('localSlm')) return false;
   if (Platform.OS === 'web') return false;
   if (typeof process !== 'undefined' && process.env?.NODE_ENV === 'test') {
     return false;
@@ -22,13 +58,17 @@ export function isLlamaNativeLinked(): boolean {
 }
 
 export function createLlamaSlmBridge(): ILocalSlmBridge {
-  let activeContext: LlamaContext | null = null;
+  let activeContext: LlamaContextLike | null = null;
 
   return {
     async loadModelAsync(modelPath, options) {
       if (activeContext) {
         await activeContext.release().catch(() => {});
         activeContext = null;
+      }
+      const initLlama = loadInitLlama();
+      if (!initLlama) {
+        throw new Error('On-device LLM runtime is disabled in this build.');
       }
       activeContext = await initLlama({
         model: modelPath,

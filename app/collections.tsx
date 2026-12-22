@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Modal,
@@ -18,7 +19,6 @@ import { localMemoryRepository } from '@/src/features/memories/localMemoryReposi
 import { isFeatureEnabled } from '@/src/config/features';
 import { PaywallGate } from '@/src/components';
 import {
-  DEFAULT_SCRAPBOOK_SERVICE_URL,
   generateAndShareCollectionScrapbook,
   ScrapbookGenerationStage,
 } from '@/src/features/exports';
@@ -34,9 +34,9 @@ export default function CollectionsScreen() {
   const [magazineCollection, setMagazineCollection] = useState<LocalCollection | null>(null);
   const [editionSubtitle, setEditionSubtitle] = useState('');
   const [styleHint, setStyleHint] = useState('');
-  const [serviceUrl, setServiceUrl] = useState(DEFAULT_SCRAPBOOK_SERVICE_URL);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [generationStage, setGenerationStage] = useState<ScrapbookGenerationStage | null>(null);
+  const [generationError, setGenerationError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const loadCollections = useCallback(async () => {
@@ -88,10 +88,10 @@ export default function CollectionsScreen() {
     const controller = new AbortController();
     abortRef.current = controller;
     setIsGeneratingPdf(true);
+    setGenerationError(null);
     setGenerationStage('preparing');
     try {
       const res = await generateAndShareCollectionScrapbook(magazineCollection.id, {
-        serviceUrl: serviceUrl.trim() || undefined,
         editionSubtitle: editionSubtitle.trim() || undefined,
         styleHint: styleHint.trim() || undefined,
         signal: controller.signal,
@@ -100,13 +100,11 @@ export default function CollectionsScreen() {
       setMagazineCollection(null);
       Alert.alert(
         'Magazine PDF Ready',
-        res.engine === 'cloud_frontier'
-          ? `Created bespoke magazine (${res.memoryCount} memories, ${res.photoCount} photos).`
-          : `Created local A5 collection PDF (${res.memoryCount} memories). Connect a FastAPI server URL for Frontier AI bespoke layouts.`,
+        `Created bespoke magazine (${res.memoryCount} memories, ${res.photoCount} photos).`,
       );
     } catch (err: any) {
       if (!controller.signal.aborted) {
-        Alert.alert('Magazine Export', err?.message || 'Could not generate collection magazine.');
+        setGenerationError(err?.message || 'Could not generate collection magazine. Please retry.');
       }
     } finally {
       if (abortRef.current === controller) {
@@ -241,6 +239,7 @@ export default function CollectionsScreen() {
                         e.stopPropagation?.();
                         setEditionSubtitle('');
                         setStyleHint('');
+                        setGenerationError(null);
                         setMagazineCollection(collection);
                       }}
                       style={{
@@ -312,49 +311,42 @@ export default function CollectionsScreen() {
                 placeholderTextColor={theme.colors.onSurfaceMuted}
                 style={[styles.modalInput, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background, fontFamily: theme.fonts.ui }]}
               />
-              <TextInput
-                accessibilityLabel="Scrapbook service URL"
-                value={serviceUrl}
-                onChangeText={setServiceUrl}
-                placeholder="FastAPI Server URL (optional — leave blank for local A5 PDF)"
-                placeholderTextColor={theme.colors.onSurfaceMuted}
-                autoCapitalize="none"
-                style={[styles.modalInput, { color: theme.colors.onSurface, borderColor: theme.colors.outline, backgroundColor: theme.colors.background, fontFamily: theme.fonts.ui }]}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Use local USB FastAPI server"
-                onPress={() => setServiceUrl('http://localhost:8080')}
-                style={{
-                  alignSelf: 'flex-start',
-                  paddingHorizontal: 10,
-                  paddingVertical: 5,
-                  borderRadius: theme.radii.full,
-                  borderWidth: 1,
-                  borderColor: theme.colors.outline,
-                  backgroundColor: theme.colors.background,
-                }}
-              >
-                <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 11 }}>
-                  Use USB Server (http://localhost:8080)
-                </Text>
-              </Pressable>
 
               {generationStage && (
-                <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
-                  {generationStage === 'preparing'
-                    ? 'Preparing & downscaling photos...'
-                    : generationStage === 'designing'
-                      ? 'Frontier AI Art Director designing bespoke spreads...'
-                      : generationStage === 'rendering'
-                        ? 'Rendering crisp A5 PDF...'
-                        : 'Done!'}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <ActivityIndicator size="small" color={theme.colors.primary} />
+                  <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 12, flex: 1 }}>
+                    {generationStage === 'preparing'
+                      ? 'Preparing & downscaling photos...'
+                      : generationStage === 'designing'
+                        ? 'Art Director designing bespoke spreads...'
+                        : generationStage === 'rendering'
+                          ? 'Rendering crisp A5 PDF...'
+                          : 'Done!'}
+                  </Text>
+                </View>
+              )}
+
+              {generationError && (
+                <View
+                  style={[
+                    styles.privacyNotice,
+                    {
+                      borderColor: theme.colors.danger,
+                      backgroundColor: theme.colors.background,
+                      gap: 8,
+                    },
+                  ]}
+                >
+                  <Text style={{ color: theme.colors.danger, fontFamily: theme.fonts.uiMedium, fontSize: 12, lineHeight: 17 }}>
+                    {generationError}
+                  </Text>
+                </View>
               )}
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Generate bespoke magazine PDF"
+                accessibilityLabel={generationError ? 'Retry bespoke magazine PDF' : 'Generate bespoke magazine PDF'}
                 disabled={isGeneratingPdf}
                 onPress={() => void handleGenerateMagazine()}
                 style={[
@@ -367,7 +359,11 @@ export default function CollectionsScreen() {
                 ]}
               >
                 <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 14 }}>
-                  {isGeneratingPdf ? 'Generating Magazine...' : 'Generate & Share PDF'}
+                  {isGeneratingPdf
+                    ? 'Generating Magazine...'
+                    : generationError
+                      ? 'Retry Magazine PDF'
+                      : 'Generate & Share PDF'}
                 </Text>
               </Pressable>
 

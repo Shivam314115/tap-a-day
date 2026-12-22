@@ -113,6 +113,7 @@ export default function HomeScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isAddSheetVisible, setIsAddSheetVisible] = useState(false);
   const [echoes, setEchoes] = useState<EchoMemoryMatch[]>([]);
+  const [pendingInboxCount, setPendingInboxCount] = useState(0);
 
   const fabPress = usePressAnimation({
     scaleTo: 0.94,
@@ -229,13 +230,23 @@ export default function HomeScreen() {
         void voiceTranscriptionQueue.processPendingQueue();
       }
       if (isFeatureEnabled('shareSheetInbox')) {
-        void consumePendingNativeShareIntent().then(async (shared) => {
+        try {
+          const shared = await consumePendingNativeShareIntent();
           if (shared?.text) {
             await inboxRepository.enqueueSharedTextOrUrl(shared.text, 'share_sheet');
           } else if (shared?.imageUri) {
             await inboxRepository.enqueueImageItem({ uri: shared.imageUri, sourceKind: 'share_sheet' });
           }
-        });
+          const pendingItems =
+            typeof inboxRepository.listPendingItems === 'function'
+              ? await inboxRepository.listPendingItems()
+              : [];
+          setPendingInboxCount(Array.isArray(pendingItems) ? pendingItems.length : 0);
+        } catch {
+          setPendingInboxCount(0);
+        }
+      } else {
+        setPendingInboxCount(0);
       }
     } catch {
       // Gracefully handle any read errors
@@ -356,7 +367,40 @@ export default function HomeScreen() {
                 {greetingText}
               </Text>
             </View>
-            <StreakPill daysThisYear={daysRememberedThisYear} streak={streak} />
+            <View style={styles.headerMetaRow}>
+              <StreakPill daysThisYear={daysRememberedThisYear} streak={streak} />
+              {isFeatureEnabled('shareSheetInbox') && pendingInboxCount > 0 && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${pendingInboxCount} pending ${pendingInboxCount === 1 ? 'item' : 'items'} in Inbox`}
+                  onPress={() => {
+                    haptics.selection();
+                    router.push('/inbox' as any);
+                  }}
+                  style={({ pressed }) => [
+                    styles.inboxTapedPill,
+                    theme.shadows.paper,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.notebook.tapePeach,
+                      borderRadius: theme.radii.full,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name="mail-unread-outline" size={14} color={theme.colors.primary} />
+                  <Text
+                    style={{
+                      color: theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiSemiBold,
+                      fontSize: 12,
+                    }}
+                  >
+                    {pendingInboxCount} {pendingInboxCount === 1 ? 'item' : 'items'} in Inbox
+                  </Text>
+                </Pressable>
+              )}
+            </View>
           </View>
 
           {/* Today's Mood Check-In Card */}
@@ -487,157 +531,6 @@ export default function HomeScreen() {
             </PaperNote>
           )}
 
-          {/* Retention, Chapters & Focus Strip (Phase 3 Hub) */}
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Rituals, Time Capsules, and Roulette"
-              onPress={() => router.push('/retention' as any)}
-              style={[
-                styles.insightsBanner,
-                {
-                  flex: 1,
-                  marginBottom: 0,
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
-              <Ionicons name="sparkles-outline" size={16} color={theme.colors.primary} />
-              <Text style={{ flex: 1, fontSize: 13, color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }}>
-                Rituals & Vault
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Chapters"
-              onPress={() => router.push('/chapters' as any)}
-              style={[
-                styles.insightsBanner,
-                {
-                  flex: 1,
-                  marginBottom: 0,
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
-              <Ionicons name="book-outline" size={16} color={theme.colors.notebook.violet} />
-              <Text style={{ flex: 1, fontSize: 13, color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }}>
-                Chapters
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Focus Timer"
-              onPress={() => router.push('/focus' as any)}
-              style={[
-                styles.insightsBanner,
-                {
-                  minWidth: 88,
-                  marginBottom: 0,
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
-              <Ionicons name="timer-outline" size={16} color={theme.colors.onSurface} />
-              <Text style={{ fontSize: 13, color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }}>
-                Focus
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Share and Screenshot Inbox"
-              onPress={() => router.push('/inbox' as any)}
-              style={[
-                styles.insightsBanner,
-                {
-                  flex: 1,
-                  marginBottom: 0,
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
-              <Ionicons name="mail-unread-outline" size={16} color={theme.colors.primary} />
-              <Text style={{ flex: 1, fontSize: 13, color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }}>
-                Share &amp; Shot Inbox
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open Sound of Day, Rant Mode, and Aesthetic Packs"
-              onPress={() => router.push('/capture-hub' as any)}
-              style={[
-                styles.insightsBanner,
-                {
-                  flex: 1,
-                  marginBottom: 0,
-                  backgroundColor: theme.colors.surface,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
-              <Ionicons name="color-wand-outline" size={16} color={theme.colors.notebook.violet} />
-              <Text style={{ flex: 1, fontSize: 13, color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold }}>
-                Studio &amp; Packs
-              </Text>
-            </Pressable>
-          </View>
-
-          {/* Compact Insights & Local AI Entry */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open Insights and Journal Summary"
-            onPress={() => router.push('/insights' as any)}
-            style={({ pressed }) => [
-              styles.insightsBanner,
-              theme.shadows.paper,
-              {
-                backgroundColor: theme.colors.surface,
-                borderColor: theme.colors.outline,
-                borderRadius: theme.radii.sm,
-                opacity: pressed ? 0.84 : 1,
-              },
-            ]}
-          >
-            <View style={styles.insightsBannerLeft}>
-              <Ionicons
-                name="sparkles-outline"
-                size={18}
-                color={theme.colors.notebook.violet}
-              />
-              <View style={styles.insightsTextCol}>
-                <Text
-                  style={[
-                    styles.insightsTitle,
-                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
-                  ]}
-                >
-                  Notebook Insights & Recap
-                </Text>
-                <Text
-                  style={[
-                    styles.insightsSubtitle,
-                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                  ]}
-                >
-                  Weekly/monthly summaries, OCR photo search & journal stats
-                </Text>
-              </View>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={theme.colors.primary} />
-          </Pressable>
-
           {/* Recent Memories Section */}
           <SectionHeader
             title="Recent Pages"
@@ -730,6 +623,21 @@ const styles = StyleSheet.create({
   headerTitles: {
     width: '100%',
   },
+  headerMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  inboxTapedPill: {
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   dateText: {
     fontSize: 13,
     letterSpacing: 0.4,
@@ -789,33 +697,6 @@ const styles = StyleSheet.create({
   },
   promptButtonText: {
     fontSize: 14,
-  },
-  insightsBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 16,
-    minHeight: 56,
-  },
-  insightsBannerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    flex: 1,
-    marginRight: 8,
-  },
-  insightsTextCol: {
-    flex: 1,
-  },
-  insightsTitle: {
-    fontSize: 14,
-  },
-  insightsSubtitle: {
-    fontSize: 12,
-    marginTop: 1,
   },
   memoryList: {
     gap: 4,

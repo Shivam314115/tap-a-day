@@ -39,6 +39,7 @@ import {
   PaperDivider,
   PhotoViewerModal,
   DayCanvasView,
+  ArchiveUnlockBanner,
 } from '@/src/components';
 import { voiceAsr } from '@/src/platform/voiceAsr';
 import { voiceTranscriptionQueue } from '@/src/features/voice/transcriptionQueue';
@@ -73,7 +74,7 @@ import { createMediaSignedUrl } from '@/src/lib/storage';
 import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
-import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { useSoftArchiveLock } from '@/src/utils/dateLimits';
 import { organizationRepository } from '@/src/features/organization/organizationRepository';
 
 export default function DayScreen() {
@@ -82,7 +83,13 @@ export default function DayScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ date: string }>();
   const dateStr = params.date || format(new Date(), 'yyyy-MM-dd');
-  const isLocked = isMemoryDateLocked(dateStr);
+  const {
+    isLocked,
+    confirmUnlockVisible,
+    requestUnlock,
+    cancelUnlock,
+    confirmUnlock,
+  } = useSoftArchiveLock(dateStr);
   const isFutureDate = isFuture(parseISO(dateStr));
 
   const [memory, setMemory] = useState<LocalMemory | null>(null);
@@ -500,9 +507,14 @@ export default function DayScreen() {
           <View style={styles.headerRightActions}>
             {memory && !sealedCapsule ? (
               isLocked ? (
-                <View style={styles.iconButton}>
-                  <Ionicons name="lock-closed" size={18} color={theme.colors.onSurfaceMuted} />
-                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Archived memory, tap to unlock"
+                  onPress={requestUnlock}
+                  style={styles.iconButton}
+                >
+                  <Ionicons name="archive-outline" size={18} color={theme.colors.onSurfaceMuted} />
+                </Pressable>
               ) : (
                 <Pressable
                   accessibilityRole="button"
@@ -808,28 +820,13 @@ export default function DayScreen() {
                   : null,
               ]}
             >
-          {isLocked && (
-            <View
-              style={[
-                styles.lockedBanner,
-                {
-                  backgroundColor: theme.colors.surfaceVariant,
-                  borderColor: theme.colors.outline,
-                  borderRadius: theme.radii.sm,
-                },
-              ]}
-            >
-              <Ionicons name="lock-closed" size={16} color={theme.colors.onSurfaceMuted} />
-              <Text
-                style={[
-                  styles.lockedText,
-                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
-                ]}
-              >
-                Memories older than 30 days are locked and read-only.
-              </Text>
-            </View>
-          )}
+          <ArchiveUnlockBanner
+            visible={isLocked}
+            confirmVisible={confirmUnlockVisible}
+            onRequestUnlock={requestUnlock}
+            onConfirmUnlock={confirmUnlock}
+            onCancelUnlock={cancelUnlock}
+          />
 
           {isLoading ? (
             <View style={styles.loadingContainer}>
@@ -916,7 +913,7 @@ export default function DayScreen() {
                     { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
                   ]}
                 >
-                  This date is older than 30 days and can no longer be edited.
+                  This date is archived (30+ days old). Tap &ldquo;Unlock to Edit&rdquo; above to add a memory.
                 </Text>
               ) : isFutureDate ? (
                 <Text

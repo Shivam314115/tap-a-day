@@ -87,3 +87,11 @@ The product brief requires no backend or implicit network traffic. Current code 
 - **SQLite & Search:** Added Migrations `014_search_indexes_and_task_fts` & `015_background_job_queue`, batched `getItemsByMemoryIds`, and bug-free `local_memory_fts` MATCH subquery + `FlatList` virtualization (`search.tsx`, `inbox.tsx`, `collections.tsx`, `home.tsx`).
 - **Canvas & Background Queue:** Upgraded `DraggablePolaroid` to `Animated.ValueXY` + `React.memo`, added viewport culling + `AppState` autosave flush in `app/write.tsx`, cached 512px JPEG thumbnails (`localMediaManager.ts`), and added persistent resumable `BackgroundJobQueue` (`src/features/background/`).
 - **1k/5k Search, 10-media Day, Drag FPS, 20-cycle Memory on `RMX3780`:** `[UNVERIFIED]` (in-app `/dev-benchmark` deep-link logs are stripped in Release builds).
+
+## Launch Phase 1 — Android Binary Size Audit & `.aab` Optimization (2026-12-22) `[VERIFIED]`
+
+| Configuration / Artifact | Size / Breakdown | Notes |
+|---|---:|---|
+| **Before:** Universal Release APK (`app-release.apk`) | **113.5 MB** (`119,026,276 B`) | Bundled 4 ABIs (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`, `lib=93.8 MB`), `android.enableShrinkResourcesInReleaseBuilds=false`, static `llama.rn` import in `llamaBridge.ts` |
+| **After:** Play Store Multi-ABI `.aab` (`app-release.aab`) | **48.9 MB** (`51,239,157 B`) | Built via `./gradlew bundleRelease` with R8 minification (`android.enableMinifyInReleaseBuilds=true`) + resource shrinking (`android.enableShrinkResourcesInReleaseBuilds=true`), `reactNativeArchitectures=armeabi-v7a,arm64-v8a`, `.aab` ABI/density/language splits (`bundle { abi/density/language enableSplit = true }` in `android/app/build.gradle`), lazy `llama.rn` require behind `localSlm=false`, and `react-native.config.js` excluding `llama.rn` autolinking |
+| **After (Per-Device Delivery Payload):** Single-ABI `arm64-v8a` slice inside `.aab` | **~21.5 MB** compressed (`< 45 MB` target met) | `arm64-v8a` native libs `8.4 MB` + `assets` `2.2 MB` + `dex` `4.2 MB` + `res` `6.7 MB` (excludes Play Console-only `BUNDLE-METADATA` ProGuard map `6.4 MB` & `.sym` files and `armeabi-v7a` `7.4 MB`) |

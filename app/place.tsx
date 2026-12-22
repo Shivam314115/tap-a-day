@@ -28,7 +28,7 @@ import { syncQueueRepository } from '@/src/features/sync/syncQueueRepository';
 import { syncWorker } from '@/src/features/sync/syncWorker';
 import { crypto } from '@/src/platform';
 import { useAuthStore } from '@/src/features/auth';
-import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { useSoftArchiveLock } from '@/src/utils/dateLimits';
 
 const QUICK_SUGGESTIONS = ['Home', 'Work', 'Favorite Spot', 'On the Road'];
 
@@ -39,7 +39,7 @@ export default function PlaceScreen() {
   const { user } = useAuthStore();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
-  const isLocked = isMemoryDateLocked(selectedDate);
+  const { isLocked } = useSoftArchiveLock(selectedDate);
   const [placeName, setPlaceName] = useState('');
   const [coords, setCoords] = useState<ILocationCoords | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);

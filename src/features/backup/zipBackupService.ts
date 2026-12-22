@@ -16,6 +16,11 @@ import {
 import { rebuildFtsIndex } from '@/src/features/insights/ftsIndex';
 import { isFeatureEnabled } from '@/src/config/features';
 import { restoreUserDataArchive, RestoreDependencies } from './restoreService';
+import {
+  decryptBackupEnvelope,
+  encryptBackupEnvelope,
+  isEncryptedBackupEnvelope,
+} from './encryptedZipCrypto';
 
 export interface ZipBackupManifestFile {
   archivePath: string; // relative path inside zip, e.g. media/photos/item-1.jpg
@@ -56,6 +61,7 @@ export interface ZipExportResult {
   totalBytes: number;
   exportedAt: string;
   tempFileDeleted: boolean;
+  encrypted?: boolean;
   error?: string;
 }
 
@@ -67,6 +73,7 @@ export interface ZipRestoreResult {
   importedTasks: number;
   restoredMediaFiles: number;
   verifiedIntegrity: boolean;
+  wasEncrypted?: boolean;
   error?: string;
 }
 
@@ -364,6 +371,7 @@ export async function buildZipBackupBytes(options: {
 
 export async function exportFullZipBackup(options: {
   includeGalleryMedia?: boolean;
+  passphrase?: string;
   onProgress?: (progress01: number, stage: string) => void;
 } = {}): Promise<ZipExportResult> {
   if (!isFeatureEnabled('fullZipBackup')) {
@@ -383,10 +391,19 @@ export async function exportFullZipBackup(options: {
 
   try {
     const { zipBytes, manifest, memoryCount } = await buildZipBackupBytes(options);
+    const trimmedPassphrase = options.passphrase?.trim() ?? '';
+    const encrypted = trimmedPassphrase.length > 0;
+    let payloadBytes = zipBytes;
+    if (encrypted) {
+      options.onProgress?.(0.94, 'Encrypting ZIP backup (AES-GCM)...');
+      payloadBytes = await encryptBackupEnvelope(zipBytes, trimmedPassphrase);
+    }
 
-    const fileName = `tap-a-day-full-backup-${Date.now()}.zip`;
+    const fileName = encrypted
+      ? `tap-a-day-encrypted-backup-${Date.now()}.zip.enc`
+      : `tap-a-day-full-backup-${Date.now()}.zip`;
     tempZipPath = `${FileSystem.cacheDirectory || ''}${fileName}`;
-    await FileSystem.writeAsStringAsync(tempZipPath, uint8ArrayToBase64(zipBytes), {
+    await FileSystem.writeAsStringAsync(tempZipPath, uint8ArrayToBase64(payloadBytes), {
       encoding: FileSystem.EncodingType.Base64,
     });
 
@@ -394,9 +411,11 @@ export async function exportFullZipBackup(options: {
     const canShare = await Sharing.isAvailableAsync();
     if (canShare) {
       await Sharing.shareAsync(tempZipPath, {
-        mimeType: 'application/zip',
-        dialogTitle: 'Export Tap a Day Full Backup (.zip)',
-        UTI: 'public.zip-archive',
+        mimeType: encrypted ? 'application/octet-stream' : 'application/zip',
+        dialogTitle: encrypted
+          ? 'Export Encrypted Tap a Day Backup (.zip.enc)'
+          : 'Export Tap a Day Full Backup (.zip)',
+        UTI: encrypted ? 'public.data' : 'public.zip-archive',
       });
     }
 
@@ -409,9 +428,10 @@ export async function exportFullZipBackup(options: {
       success: true,
       memoryCount,
       bundledMediaCount: manifest.fileCount,
-      totalBytes: zipBytes.length,
+      totalBytes: payloadBytes.length,
       exportedAt: manifest.createdAt,
       tempFileDeleted,
+      encrypted,
     };
   } catch (err: any) {
     if (tempZipPath) {
@@ -431,15 +451,27 @@ export async function exportFullZipBackup(options: {
 }
 
 export async function restoreFullZipBytes(
-  zipBytes: Uint8Array,
+  rawOrEncryptedBytes: Uint8Array,
   options: {
+    passphrase?: string;
     onProgress?: (progress01: number, stage: string) => void;
     dependencies?: RestoreDependencies;
   } = {},
 ): Promise<ZipRestoreResult> {
   const onProgress = options.onProgress;
+  let wasEncrypted = false;
 
   try {
+    let zipBytes = rawOrEncryptedBytes;
+    if (isEncryptedBackupEnvelope(rawOrEncryptedBytes)) {
+      wasEncrypted = true;
+      onProgress?.(0.06, 'Decrypting backup archive (AES-GCM)...');
+      zipBytes = await decryptBackupEnvelope(
+        rawOrEncryptedBytes,
+        options.passphrase ?? '',
+      );
+    }
+
     onProgress?.(0.1, 'Unpacking ZIP archive...');
     const entries = unzipSync(zipBytes);
     const manifestEntry = entries['manifest.json'];
@@ -597,6 +629,7 @@ export async function restoreFullZipBytes(
       importedTasks: restoreRes.importedTasks,
       restoredMediaFiles,
       verifiedIntegrity: true,
+      wasEncrypted,
     };
   } catch (err: any) {
     return {
@@ -607,6 +640,7 @@ export async function restoreFullZipBytes(
       importedTasks: 0,
       restoredMediaFiles: 0,
       verifiedIntegrity: false,
+      wasEncrypted,
       error: err?.message || 'Failed to restore ZIP backup.',
     };
   }
@@ -615,6 +649,7 @@ export async function restoreFullZipBytes(
 export async function restoreFullZipBackup(
   zipUri: string,
   options: {
+    passphrase?: string;
     onProgress?: (progress01: number, stage: string) => void;
     dependencies?: RestoreDependencies;
   } = {},

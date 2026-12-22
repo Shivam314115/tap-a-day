@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -25,6 +26,11 @@ import {
 } from '@/src/platform/localAi';
 import { voiceAsr } from '@/src/platform/voiceAsr';
 import { isFeatureEnabled } from '@/src/config/features';
+import {
+  DEFAULT_SCRAPBOOK_SERVICE_URL,
+  getScrapbookServerConfig,
+  saveScrapbookServerConfig,
+} from '@/src/features/exports/collectionScrapbookService';
 import { haptics } from '@/src/platform/haptics';
 
 export default function SettingsAdvancedScreen() {
@@ -45,27 +51,36 @@ export default function SettingsAdvancedScreen() {
   const [voiceModelDownloaded, setVoiceModelDownloaded] = useState(false);
   const [downloadingVoiceModel, setDownloadingVoiceModel] = useState(false);
   const [voiceDownloadProgress, setVoiceDownloadProgress] = useState(0);
+  const [devServerEnabled, setDevServerEnabled] = useState(false);
+  const [devServerUrl, setDevServerUrl] = useState('');
+  const [devServerToken, setDevServerToken] = useState('');
+  const [devServerNotice, setDevServerNotice] = useState<string | null>(null);
 
   const catalog = localAiManager.getCatalog();
+  const localSlmEnabled = isFeatureEnabled('localSlm');
   const voiceAsrSupported =
     isFeatureEnabled('voiceTranscription') && voiceAsr.isSupported();
   const voiceSpec = voiceAsr.getModelSpec();
 
   const refreshModels = useCallback(async () => {
     try {
-      const [list, hasVoiceModel] = await Promise.all([
-        localAiManager.getDownloadedModels(),
+      const [list, hasVoiceModel, serverCfg] = await Promise.all([
+        localSlmEnabled ? localAiManager.getDownloadedModels() : Promise.resolve([]),
         voiceAsrSupported ? voiceAsr.isModelDownloaded() : Promise.resolve(false),
+        getScrapbookServerConfig(),
       ]);
       setDownloadedModels(list);
       setVoiceModelDownloaded(hasVoiceModel);
-      if (list.length > 0 && !useAiSettingsStore.getState().selectedModelId) {
+      setDevServerEnabled(serverCfg.useCustomServer);
+      setDevServerUrl(serverCfg.customUrl);
+      setDevServerToken(serverCfg.customToken);
+      if (localSlmEnabled && list.length > 0 && !useAiSettingsStore.getState().selectedModelId) {
         await setSelectedModelId(list[0].spec.id);
       }
     } catch {
       // Graceful fallback
     }
-  }, [setSelectedModelId, voiceAsrSupported]);
+  }, [localSlmEnabled, setSelectedModelId, voiceAsrSupported]);
 
   useFocusEffect(
     useCallback(() => {
@@ -243,14 +258,15 @@ export default function SettingsAdvancedScreen() {
                 { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
               ]}
             >
-              {localAiManager.hasInferenceBridge()
+              {localSlmEnabled && localAiManager.hasInferenceBridge()
                 ? 'Native llama.rn bridge active (n_ctx: 1024, 2 threads, auto-unloads after each run).'
-                : 'Using fast offline deterministic engine (zero downloads needed).'}
+                : 'Using fast offline deterministic AI engine (FTS5 search, extractive summaries, and ML Kit OCR — zero model downloads needed).'}
             </Text>
           </PaperSurface>
 
-          {/* Optional SLM Catalog */}
-          <PaperSurface style={styles.sectionCard}>
+          {/* Optional SLM Catalog (only shown when localSlm feature flag is enabled) */}
+          {localSlmEnabled && (
+            <PaperSurface style={styles.sectionCard}>
             <Text
               style={[
                 styles.sectionTitle,
@@ -429,7 +445,8 @@ export default function SettingsAdvancedScreen() {
                 </View>
               );
             })}
-          </PaperSurface>
+            </PaperSurface>
+          )}
 
           {voiceAsrSupported && (
             <PaperSurface style={styles.sectionCard}>
@@ -547,6 +564,141 @@ export default function SettingsAdvancedScreen() {
               </View>
             </PaperSurface>
           )}
+
+          {/* Developer / Self-Hosted Bespoke Scrapbook Server Override */}
+          <PaperSurface style={styles.sectionCard}>
+            <View style={styles.rowBetween}>
+              <View style={styles.flexText}>
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  Developer / Self-Hosted Server
+                </Text>
+                <Text
+                  style={[
+                    styles.sectionSubline,
+                    { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                  ]}
+                >
+                  {DEFAULT_SCRAPBOOK_SERVICE_URL
+                    ? 'Override the managed Bespoke Magazine endpoint with a local or self-hosted FastAPI URL.'
+                    : 'Optionally point Bespoke Magazine PDF exports to a local or self-hosted FastAPI server.'}
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Toggle Developer Self-Hosted Server"
+                value={devServerEnabled}
+                onValueChange={(v) => {
+                  haptics.selection();
+                  setDevServerEnabled(v);
+                  setDevServerNotice(null);
+                  void saveScrapbookServerConfig({
+                    useCustomServer: v,
+                    customUrl: devServerUrl,
+                    customToken: devServerToken,
+                  });
+                }}
+                trackColor={{
+                  false: theme.colors.surfaceVariant,
+                  true: theme.colors.primary,
+                }}
+                thumbColor={theme.colors.surface}
+              />
+            </View>
+
+            {devServerEnabled && (
+              <View style={{ gap: 10 }}>
+                <TextInput
+                  accessibilityLabel="Self-hosted scrapbook server URL"
+                  value={devServerUrl}
+                  onChangeText={setDevServerUrl}
+                  placeholder="https://your-service.run.app or http://localhost:8080"
+                  placeholderTextColor={theme.colors.onSurfaceMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  style={[
+                    styles.serverInput,
+                    {
+                      color: theme.colors.onSurface,
+                      backgroundColor: theme.colors.background,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.sm,
+                      fontFamily: theme.fonts.ui,
+                    },
+                  ]}
+                />
+                <TextInput
+                  accessibilityLabel="Self-hosted scrapbook API token"
+                  value={devServerToken}
+                  onChangeText={setDevServerToken}
+                  placeholder="API token (optional)"
+                  placeholderTextColor={theme.colors.onSurfaceMuted}
+                  autoCapitalize="none"
+                  secureTextEntry
+                  style={[
+                    styles.serverInput,
+                    {
+                      color: theme.colors.onSurface,
+                      backgroundColor: theme.colors.background,
+                      borderColor: theme.colors.outline,
+                      borderRadius: theme.radii.sm,
+                      fontFamily: theme.fonts.ui,
+                    },
+                  ]}
+                />
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Use localhost USB preset"
+                    onPress={() => setDevServerUrl('http://localhost:8080')}
+                    style={[
+                      styles.pillBtn,
+                      {
+                        borderColor: theme.colors.outline,
+                        backgroundColor: theme.colors.background,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+                      USB (localhost:8080)
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Save self-hosted server settings"
+                    onPress={() =>
+                      void saveScrapbookServerConfig({
+                        useCustomServer: devServerEnabled,
+                        customUrl: devServerUrl,
+                        customToken: devServerToken,
+                      }).then(() => setDevServerNotice('Developer server settings saved locally.'))
+                    }
+                    style={[
+                      styles.pillBtn,
+                      {
+                        borderColor: theme.colors.primary,
+                        backgroundColor: theme.colors.primary,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: theme.colors.onPrimary, fontFamily: theme.fonts.uiBold, fontSize: 12 }}>
+                      Save Server
+                    </Text>
+                  </Pressable>
+                </View>
+                {devServerNotice && (
+                  <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+                    {devServerNotice}
+                  </Text>
+                )}
+              </View>
+            )}
+          </PaperSurface>
         </ScrollView>
       </SafeAreaView>
     </NotebookBackground>
@@ -603,5 +755,11 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  serverInput: {
+    minHeight: 44,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    fontSize: 13,
   },
 });

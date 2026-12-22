@@ -27,6 +27,10 @@ jest.mock('expo-router', () => ({
 
 describe('WriteScreen (T4.5)', () => {
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick', 'queueMicrotask'],
+    });
+    jest.setSystemTime(new Date('2026-11-25T12:00:00Z'));
     jest.clearAllMocks();
     mockParams.date = '2026-11-22';
     delete mockParams.prompt;
@@ -56,10 +60,18 @@ describe('WriteScreen (T4.5)', () => {
     }));
   });
 
-  it('places a writable note at a tapped canvas position', async () => {
-    const { getByLabelText, getByTestId, getByPlaceholderText } = await render(
+  it('switches to Scrapbook mode and places a writable note at a tapped canvas position', async () => {
+    const { getByLabelText, getByTestId, getByPlaceholderText, queryByLabelText } = await render(
       <WriteScreen />,
     );
+
+    // Locked in default Write mode — Write Anywhere lives in Scrapbook mode
+    expect(queryByLabelText('Add floating note anywhere')).toBeNull();
+
+    fireEvent.press(getByLabelText('Scrapbook mode'));
+    await waitFor(() => {
+      expect(getByLabelText('Add floating note anywhere')).toBeTruthy();
+    });
 
     fireEvent.press(getByLabelText('Add floating note anywhere'));
     await waitFor(() => {
@@ -74,8 +86,9 @@ describe('WriteScreen (T4.5)', () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
+    jest.useRealTimers();
     useJournalFontStore.setState({ penTipId: 'gel', inkColorId: 'black' });
   });
 
@@ -93,11 +106,12 @@ describe('WriteScreen (T4.5)', () => {
       expect(getByPlaceholderText('Title (optional)')).toBeTruthy();
       expect(getByPlaceholderText(/What happened today\?/i)).toBeTruthy();
       expect(getByText('Save')).toBeTruthy();
+      expect(getByLabelText('Write mode')).toBeTruthy();
+      expect(getByLabelText('Scrapbook mode')).toBeTruthy();
+      expect(getByLabelText('Draw mode')).toBeTruthy();
       expect(getByLabelText('Mark as highlight')).toBeTruthy();
       expect(getByLabelText('Toggle pen selection tool')).toBeTruthy();
-      expect(getByLabelText('Add Polaroid photo to sheet')).toBeTruthy();
-      expect(getByLabelText('Add video clip to sheet')).toBeTruthy();
-      expect(getByLabelText('Add voice memo to sheet')).toBeTruthy();
+      expect(getByLabelText('Open media and block picker')).toBeTruthy();
 
       const canvas = getByTestId('journal-pinch-canvas');
       const flatCanvasStyle = Array.isArray(canvas.props.style)
@@ -117,6 +131,14 @@ describe('WriteScreen (T4.5)', () => {
       expect(queryByLabelText('Format heading')).toBeNull();
       expect(queryByText('Prompt')).toBeNull();
     });
+
+    // Expanding + Media picker exposes Photo, Video, and Voice controls
+    fireEvent.press(getByLabelText('Open media and block picker'));
+    await waitFor(() => {
+      expect(getByLabelText('Add Polaroid photo to sheet')).toBeTruthy();
+      expect(getByLabelText('Add video clip to sheet')).toBeTruthy();
+      expect(getByLabelText('Add voice memo to sheet')).toBeTruthy();
+    });
   });
 
   it('toggles highlight state', async () => {
@@ -134,7 +156,7 @@ describe('WriteScreen (T4.5)', () => {
     });
   });
 
-  it('applies list formatting via toolbar button', async () => {
+  it('applies list formatting via + Media picker', async () => {
     const { getByPlaceholderText, getByLabelText } = await render(
       <WriteScreen />,
     );
@@ -143,6 +165,11 @@ describe('WriteScreen (T4.5)', () => {
     fireEvent.changeText(bodyInput, 'Morning coffee');
     await waitFor(() => {
       expect(bodyInput.props.value).toBe('Morning coffee');
+    });
+
+    fireEvent.press(getByLabelText('Open media and block picker'));
+    await waitFor(() => {
+      expect(getByLabelText('Format bullet list')).toBeTruthy();
     });
 
     // Tap Bullet List formatting button
@@ -291,44 +318,85 @@ describe('WriteScreen (T4.5)', () => {
       expect(getByLabelText('Movable voice note: Morning thought')).toBeTruthy();
     });
 
+    fireEvent.press(getByLabelText('Open media and block picker'));
+    await waitFor(() => {
+      expect(getByLabelText('Toggle notebook checklist')).toBeTruthy();
+    });
+
     fireEvent.press(getByLabelText('Toggle notebook checklist'));
     await waitFor(() => {
       expect(getByText('Notebook Checklist & Habits')).toBeTruthy();
     });
   });
 
-  it('allows selecting pen tip and ink color and applies them to the journal editor', async () => {
+  it('allows opening pen tray to select pen tip and ink color', async () => {
     const { getByLabelText, getByPlaceholderText, queryByLabelText } = await render(
       <WriteScreen />,
     );
+
+    // Compact tray starts collapsed in slim Write mode
+    expect(queryByLabelText('Select Fine pen')).toBeNull();
+    await fireEvent.press(getByLabelText('Toggle pen selection tool'));
 
     await waitFor(() => {
       expect(getByLabelText('Select Fine pen')).toBeTruthy();
       expect(getByLabelText('Select ink color Rose Pink')).toBeTruthy();
     });
 
-    // Can collapse and reopen pen tray via toggle pill
-    fireEvent.press(getByLabelText('Toggle pen selection tool'));
+    // Collapse and reopen pen tray via toggle pill
+    await fireEvent.press(getByLabelText('Toggle pen selection tool'));
     await waitFor(() => {
       expect(queryByLabelText('Select Fine pen')).toBeNull();
     });
-    fireEvent.press(getByLabelText('Toggle pen selection tool'));
+    await fireEvent.press(getByLabelText('Toggle pen selection tool'));
     await waitFor(() => {
       expect(getByLabelText('Select Fine pen')).toBeTruthy();
     });
 
-    fireEvent.press(getByLabelText('Select Fine pen'));
-    fireEvent.press(getByLabelText('Select ink color Rose Pink'));
+    await fireEvent.press(getByLabelText('Select Fine pen'));
+    await fireEvent.press(getByLabelText('Select ink color Rose Pink'));
 
     await waitFor(() => {
       const bodyInput = getByPlaceholderText(/What happened today\?/i);
       const flatStyle = Array.isArray(bodyInput.props.style)
         ? Object.assign({}, ...bodyInput.props.style)
         : bodyInput.props.style;
-      // Default font is Indie Flower (18) + Fine pen delta (-1) = 17
-      expect(flatStyle.fontSize).toBe(17);
+      // Default body font is Lora Editorial (17) + Fine pen delta (-1) = 16
+      expect(flatStyle.fontSize).toBe(16);
       // Light mode Rose Pink ink hex from theme
       expect(flatStyle.color).toBe(colors.light.notebook.inkColors.pink);
+    });
+  });
+
+  it('adds tactile tag chips and switches to Draw mode with scribble overlay', async () => {
+    const { getByLabelText, getByTestId, getByText, findByLabelText } = await render(<WriteScreen />);
+
+    const addTagBtn = await findByLabelText('Add memory tag', {}, { timeout: 3000 });
+    await fireEvent.press(addTagBtn);
+    await waitFor(() => {
+      expect(getByLabelText('Memory tag input')).toBeTruthy();
+    });
+    const tagInput = getByLabelText('Memory tag input');
+    await fireEvent.changeText(tagInput, 'kyoto');
+    await waitFor(() => {
+      expect(getByLabelText('Memory tag input').props.value).toBe('kyoto');
+    });
+    await fireEvent(tagInput, 'submitEditing', { nativeEvent: { text: 'kyoto' } });
+    await waitFor(() => {
+      expect(getByText('#kyoto')).toBeTruthy();
+    });
+
+    await fireEvent.press(getByLabelText('Remove tag kyoto'));
+    await waitFor(() => {
+      expect(() => getByText('#kyoto')).toThrow();
+    });
+
+    // Switching to Draw mode opens SVG scribble overlay and Draw tools
+    await fireEvent.press(getByLabelText('Draw mode'));
+    await waitFor(() => {
+      expect(getByTestId('in-place-scribble-overlay')).toBeTruthy();
+      expect(getByLabelText('Select Highlighter tool')).toBeTruthy();
+      expect(getByLabelText('Select Eraser tool')).toBeTruthy();
     });
   });
 });

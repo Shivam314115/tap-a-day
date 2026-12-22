@@ -48,7 +48,7 @@ describe('Settings, Shelf & Backup Screens (T12.1–T12.4 + Phase 2.4)', () => {
   });
 
   describe('ShelfScreen (Phase 2.4)', () => {
-    it('renders collections as book volumes and navigates to settings via gear icon', async () => {
+    it('renders collections as book volumes, Desk & Studio tiles, and navigates to settings via gear icon', async () => {
       jest.spyOn(organizationRepository, 'listCollections').mockResolvedValue([
         {
           id: 'col-1',
@@ -60,7 +60,7 @@ describe('Settings, Shelf & Backup Screens (T12.1–T12.4 + Phase 2.4)', () => {
         },
       ]);
 
-      const { getByText, getByLabelText } = await render(
+      const { getByText, getByLabelText, queryByText } = await render(
         <ThemeProvider>
           <ShelfScreen />
         </ThemeProvider>,
@@ -70,6 +70,12 @@ describe('Settings, Shelf & Backup Screens (T12.1–T12.4 + Phase 2.4)', () => {
         expect(getByText('Shelf')).toBeTruthy();
         expect(getByText('Kyoto Trip')).toBeTruthy();
         expect(getByText('4 entries')).toBeTruthy();
+        expect(getByText('Desk & Studio')).toBeTruthy();
+        expect(getByText('Chapters')).toBeTruthy();
+        expect(getByText('Insights & Q&A')).toBeTruthy();
+        expect(getByText('Export Studio')).toBeTruthy();
+        expect(getByText('Time Capsules')).toBeTruthy();
+        expect(queryByText('Backup & Export')).toBeNull();
         expect(getByLabelText('Open settings')).toBeTruthy();
       });
 
@@ -190,7 +196,7 @@ describe('Settings, Shelf & Backup Screens (T12.1–T12.4 + Phase 2.4)', () => {
       expect(useJournalFontStore.getState().journalFontId).toBe('shadows_into_light');
 
       await act(async () => {
-        await useJournalFontStore.getState().setJournalFont('indie_flower');
+        await useJournalFontStore.getState().setJournalFont('lora_editorial');
       });
     });
 

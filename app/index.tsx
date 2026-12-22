@@ -103,7 +103,7 @@ export default function IndexScreen() {
               title="Get Started"
               onPress={() =>
                 router.push(
-                  (cloudAccountEnabled ? '/(auth)/welcome' : '/(onboarding)/lock-setup') as any,
+                  (cloudAccountEnabled ? '/(auth)/welcome' : '/(onboarding)/first-memory') as any,
                 )
               }
               accessibilityLabel="Get Started with Tap a Day"

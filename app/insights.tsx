@@ -47,6 +47,7 @@ import { buildUserApiSnapshot } from '@/src/features/userApi/userApiFormatter';
 import { getDeviceAiCapabilities } from '@/src/platform/deviceCapabilities';
 import { localAiManager, DownloadedSlmInfo } from '@/src/platform/localAi';
 import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
+import { isFeatureEnabled } from '@/src/config/features';
 import { haptics } from '@/src/platform/haptics';
 
 const PERIOD_OPTIONS: { id: StatsPeriod; label: string }[] = [
@@ -1022,7 +1023,7 @@ export default function InsightsScreen() {
                     { color: theme.colors.onSurface, fontFamily: theme.fonts.uiSemiBold },
                   ]}
                 >
-                  On-Device AI Models
+                  {isFeatureEnabled('localSlm') ? 'On-Device AI Models' : 'On-Device Smart Features'}
                 </Text>
                 <Text
                   style={[
@@ -1032,13 +1033,19 @@ export default function InsightsScreen() {
                 >
                   {!smartFeaturesEnabled
                     ? 'Smart features are currently paused in Settings.'
-                    : downloadedModels.length > 0 && localAiManager.hasInferenceBridge()
+                    : isFeatureEnabled('localSlm') && downloadedModels.length > 0 && localAiManager.hasInferenceBridge()
                       ? `${downloadedModels.length} verified local model${downloadedModels.length === 1 ? '' : 's'} ready.`
-                      : 'Running fast zero-RAM offline fallback. Manage Smart features and optional models in Settings > Advanced.'}
+                      : isFeatureEnabled('localSlm')
+                        ? 'Running fast zero-RAM offline fallback. Manage Smart features and optional models in Settings > Advanced.'
+                        : 'Running fast, zero-RAM deterministic summaries, FTS5 search, and Ask My Diary locally on your device.'}
                 </Text>
 
                 <SecondaryButton
-                  title="Manage Models in Settings > Advanced"
+                  title={
+                    isFeatureEnabled('localSlm')
+                      ? 'Manage Models in Settings > Advanced'
+                      : 'Configure AI in Settings > Advanced'
+                  }
                   onPress={() => router.push('/settings-advanced' as any)}
                 />
               </PaperSurface>

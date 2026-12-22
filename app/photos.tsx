@@ -28,7 +28,7 @@ import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { canAddPhoto } from '@/src/config/plans';
 import { crypto } from '@/src/platform/crypto';
 import { useAuthStore } from '@/src/features/auth';
-import { isMemoryDateLocked } from '@/src/utils/dateLimits';
+import { useSoftArchiveLock } from '@/src/utils/dateLimits';
 
 export default function PhotosScreen() {
   const theme = useTheme();
@@ -38,7 +38,7 @@ export default function PhotosScreen() {
   const { user } = useAuthStore();
 
   const selectedDate = params.date || format(new Date(), 'yyyy-MM-dd');
-  const isLocked = isMemoryDateLocked(selectedDate);
+  const { isLocked } = useSoftArchiveLock(selectedDate);
   const [pickedImage, setPickedImage] = useState<IPickedImage | null>(null);
   const [origin, setOrigin] = useState<'camera' | 'gallery'>('camera');
   const [caption, setCaption] = useState('');

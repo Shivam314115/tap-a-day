@@ -65,7 +65,7 @@ export const typography = {
     lineHeight: 36,
   },
   storyBody: {
-    fontFamily: fonts.handwritten,
+    fontFamily: fonts.editorial,
     fontSize: 17,
     lineHeight: NOTEBOOK_LINE_HEIGHT,
   },

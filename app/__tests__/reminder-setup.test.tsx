@@ -4,11 +4,12 @@ import ReminderSetupScreen from '../(onboarding)/reminder-setup';
 import { ThemeProvider } from '@/src/theme';
 import { useNotificationStore } from '@/src/features/notifications';
 
-const mockReplace = jest.fn();
+const mockPush = jest.fn();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
-    replace: mockReplace,
+    push: mockPush,
+    replace: jest.fn(),
   }),
 }));
 
@@ -17,22 +18,22 @@ describe('ReminderSetupScreen (T3.4)', () => {
     jest.clearAllMocks();
   });
 
-  it('renders step indicator, presets, toggle, and finish button', async () => {
+  it('renders step indicator, presets, toggle, and continue button', async () => {
     const { getByText } = await render(
       <ThemeProvider>
         <ReminderSetupScreen />
       </ThemeProvider>,
     );
 
-    expect(getByText('Step 2 of 2')).toBeTruthy();
+    expect(getByText('Step 2 of 3')).toBeTruthy();
     expect(getByText('When should we nudge you?')).toBeTruthy();
     expect(getByText('Daily Reminder')).toBeTruthy();
     expect(getByText('Morning reflection')).toBeTruthy();
     expect(getByText('Evening wrap-up (Recommended)')).toBeTruthy();
-    expect(getByText('Finish Setup')).toBeTruthy();
+    expect(getByText('Continue')).toBeTruthy();
   });
 
-  it('selects preset and completes onboarding', async () => {
+  it('selects preset and advances to lock setup', async () => {
     const saveSpy = jest
       .spyOn(useNotificationStore.getState(), 'saveReminderPreference')
       .mockResolvedValue(true);
@@ -48,7 +49,7 @@ describe('ReminderSetupScreen (T3.4)', () => {
     });
 
     await act(async () => {
-      fireEvent.press(getByText('Finish Setup'));
+      fireEvent.press(getByText('Continue'));
     });
 
     await waitFor(() => {
@@ -58,7 +59,7 @@ describe('ReminderSetupScreen (T3.4)', () => {
         0,
         true,
       );
-      expect(mockReplace).toHaveBeenCalledWith('/(tabs)/home');
+      expect(mockPush).toHaveBeenCalledWith('/(onboarding)/lock-setup');
     });
   });
 });

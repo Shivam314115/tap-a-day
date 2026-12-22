@@ -15,6 +15,8 @@ import { runLocalMigrations } from '@/src/platform/localDb/migrations';
 import { initializeLocalSlmBridge } from '@/src/platform/localAi/llamaBridge';
 import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
 import { isFeatureEnabled } from '@/src/config/features';
+import { activateEntitlementSystem } from '@/src/features/billing';
+import { initializePrivacyDiagnostics } from '@/src/features/diagnostics';
 import {
   backgroundJobQueue,
   registerDefaultBackgroundJobs,
@@ -85,6 +87,8 @@ export default function RootLayout() {
 
       await initializeLock();
       await useAuthStore.getState().initialize();
+      await activateEntitlementSystem().catch(() => {});
+      await initializePrivacyDiagnostics().catch(() => {});
 
       if (isCloudSyncEnabled()) {
         syncWorker.start();

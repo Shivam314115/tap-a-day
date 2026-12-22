@@ -24,6 +24,7 @@ import {
 } from '@/src/platform/localAi';
 import { setDeviceCapabilitiesForTesting } from '@/src/platform/deviceCapabilities';
 import { FEATURES, isFeatureEnabled } from '@/src/config/features';
+import * as featuresConfig from '@/src/config/features';
 
 describe('Phase 1: Deterministic AI, Token Budget, JSON Repair, Cancellation & Integrity', () => {
   beforeEach(() => {
@@ -109,6 +110,7 @@ describe('Phase 1: Deterministic AI, Token Budget, JSON Repair, Cancellation & I
   });
 
   it('performs at most one JSON repair retry and falls back cleanly on second failure', async () => {
+    jest.spyOn(featuresConfig, 'isFeatureEnabled').mockReturnValue(true);
     const spec = LOCAL_SLM_CATALOG[0];
     setDeviceCapabilitiesForTesting({ ramMb: 4096, tier: 'low_end', hasNativeSlm: true });
     jest.spyOn(localAiManager, 'getDownloadedModels').mockResolvedValue([
@@ -152,6 +154,7 @@ describe('Phase 1: Deterministic AI, Token Budget, JSON Repair, Cancellation & I
   });
 
   it('supports AbortSignal cancellation and stops active native generation', async () => {
+    jest.spyOn(featuresConfig, 'isFeatureEnabled').mockReturnValue(true);
     const spec = LOCAL_SLM_CATALOG[0];
     setDeviceCapabilitiesForTesting({ ramMb: 4096, hasNativeSlm: true });
     jest.spyOn(localAiManager, 'getDownloadedModels').mockResolvedValue([
