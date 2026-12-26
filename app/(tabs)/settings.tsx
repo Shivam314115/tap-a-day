@@ -164,6 +164,32 @@ export default function ShelfScreen() {
           },
         ]
       : []),
+    ...(isFeatureEnabled('sharedTripCapsules')
+      ? [
+          {
+            id: 'shared-trips',
+            title: 'Shared Trips',
+            subtitle: 'E2EE trip capsules',
+            icon: 'people-outline' as const,
+            accentColor: theme.colors.notebook.notebookBlue,
+            route: '/shared-trips',
+            accessibilityLabel: 'Open Shared Trip Capsules',
+          },
+        ]
+      : []),
+    ...(isFeatureEnabled('onDeviceFaceMatch')
+      ? [
+          {
+            id: 'face-match',
+            title: 'Face Match',
+            subtitle: 'Local QR embeddings',
+            icon: 'scan-outline' as const,
+            accentColor: theme.colors.notebook.softGreen,
+            route: '/face-match',
+            accessibilityLabel: 'Open On-Device Face Matching',
+          },
+        ]
+      : []),
   ];
 
   const deskRows = chunkVolumes(deskTiles, 2);

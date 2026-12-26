@@ -28,3 +28,4 @@ export * from './PaywallModal';
 export * from './ArchiveUnlockBanner';
 export * from './DayCanvasView';
 export * from './ErrorBoundary';
+export * from './QrCodeSvg';

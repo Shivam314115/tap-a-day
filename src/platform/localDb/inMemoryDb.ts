@@ -112,7 +112,9 @@ export class InMemoryDatabase implements ILocalDb {
           ? 'id'
           : cols.includes('date')
             ? 'date'
-            : null;
+            : cols.includes('key')
+              ? 'key'
+              : null;
         if (pkCol && row[pkCol] !== undefined) {
           const existingIdx = rows.findIndex((r) => r[pkCol] === row[pkCol]);
           if (existingIdx !== -1) {

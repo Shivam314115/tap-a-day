@@ -7,6 +7,7 @@ import {
   FeatureEntitlement,
   FeatureKey,
   FEATURES,
+  isBaseFeatureEnabled,
   isCloudRecurringFeature,
   isPaywallBypassed,
   PermissiveEntitlementProvider,
@@ -443,7 +444,7 @@ export class RevenueCatEntitlementProvider implements EntitlementProvider {
 
   isFeatureEnabled(key: FeatureKey): boolean {
     const config = FEATURES[key];
-    if (!config.enabled) return false;
+    if (!isBaseFeatureEnabled(key)) return false;
     if (config.entitlement === 'free') return true;
 
     const active = this.getTierFn();

@@ -510,6 +510,54 @@ export const MIGRATIONS: LocalMigration[] = [
       `);
     },
   },
+  {
+    id: 16,
+    name: '016_shared_trips_and_face_contacts',
+    up: async (db: ILocalDb) => {
+      await db.execAsync(`
+        CREATE TABLE IF NOT EXISTS local_shared_groups (
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          symmetric_key_ref TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          expires_at TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'active'
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_shared_groups_status
+          ON local_shared_groups(status, expires_at);
+
+        CREATE TABLE IF NOT EXISTS local_shared_group_members (
+          group_id TEXT NOT NULL,
+          member_id TEXT NOT NULL,
+          display_name TEXT NOT NULL,
+          joined_at TEXT NOT NULL,
+          PRIMARY KEY (group_id, member_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_shared_members_group
+          ON local_shared_group_members(group_id);
+
+        CREATE TABLE IF NOT EXISTS local_shared_transfers (
+          transfer_id TEXT PRIMARY KEY,
+          group_id TEXT NOT NULL,
+          sender_member_id TEXT NOT NULL,
+          local_media_uri TEXT,
+          direction TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_local_shared_transfers_group
+          ON local_shared_transfers(group_id, status, created_at);
+
+        CREATE TABLE IF NOT EXISTS local_face_contacts (
+          contact_id TEXT PRIMARY KEY,
+          display_name TEXT NOT NULL,
+          embedding_json TEXT NOT NULL,
+          consent_granted_at TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 export async function runLocalMigrations(db: ILocalDb = localDb): Promise<void> {

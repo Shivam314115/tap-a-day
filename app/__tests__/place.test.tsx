@@ -36,11 +36,19 @@ function renderPlaceScreen() {
 
 describe('PlaceScreen (T7.1)', () => {
   beforeEach(async () => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick', 'queueMicrotask'],
+    });
+    jest.setSystemTime(new Date('2026-11-25T12:00:00Z'));
     jest.clearAllMocks();
     const existing = await localMemoryRepository.getMemoryByDate('2026-11-22');
     if (existing) {
       await localMemoryRepository.deleteMemory(existing.id);
     }
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('renders header, auto-detect button, and manual input', async () => {

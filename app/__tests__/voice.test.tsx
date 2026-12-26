@@ -21,6 +21,10 @@ jest.mock('expo-router', () => ({
 
 describe('VoiceScreen (T6.1, T6.2 & T6.3)', () => {
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick', 'queueMicrotask'],
+    });
+    jest.setSystemTime(new Date('2026-11-25T12:00:00Z'));
     jest.clearAllMocks();
     mockParams.date = '2026-11-22';
 
@@ -44,8 +48,9 @@ describe('VoiceScreen (T6.1, T6.2 & T6.3)', () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
+    jest.useRealTimers();
   });
 
   it('renders initial record interface with tap to record button', async () => {

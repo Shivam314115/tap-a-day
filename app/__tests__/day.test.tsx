@@ -27,6 +27,10 @@ jest.mock('expo-router', () => ({
 
 describe('DayScreen (T5.2)', () => {
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick', 'queueMicrotask'],
+    });
+    jest.setSystemTime(new Date('2026-11-25T12:00:00Z'));
     jest.clearAllMocks();
     mockParams.date = '2026-11-22';
 
@@ -46,8 +50,9 @@ describe('DayScreen (T5.2)', () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
+    jest.useRealTimers();
   });
 
   it('renders empty day state when no memory is found for date', async () => {

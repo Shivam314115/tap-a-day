@@ -1,3 +1,5 @@
+import { ILocalDb, localDb } from '@/src/platform/localDb';
+
 export type FeatureEntitlement = 'free' | 'plus';
 export type EntitlementTier = 'free' | 'plus' | 'lifetime_local';
 
@@ -178,9 +180,94 @@ export const FEATURES = {
     cloudRecurring: true,
     description: 'Opt-in cloud frontier-AI bespoke magazine PDF generated from a selected collection',
   },
+
+  // v2 Multiplayer & Biometric Matching
+  sharedTripCapsules: {
+    enabled: true,
+    entitlement: 'free',
+    description:
+      'QR-joined temporary shared trip groups with E2EE ephemeral relay and shared magazine export',
+  },
+  onDeviceFaceMatch: {
+    enabled: false,
+    entitlement: 'plus',
+    description:
+      'Opt-in 100% on-device face matching via QR-exchanged embeddings with zero cloud face storage',
+  },
 } as const satisfies Record<string, FeatureFlagConfig>;
 
 export type FeatureKey = keyof typeof FEATURES;
+
+const KEY_DEV_V2_OVERRIDES = 'dev_v2_feature_overrides_v1';
+let devFeatureOverrides: Partial<Record<FeatureKey, boolean>> = {};
+
+export function isDevOverrideEnvironment(): boolean {
+  return typeof __DEV__ !== 'undefined' && Boolean(__DEV__);
+}
+
+export function isBaseFeatureEnabled(key: FeatureKey): boolean {
+  if (isDevOverrideEnvironment() && devFeatureOverrides[key] !== undefined) {
+    return Boolean(devFeatureOverrides[key]);
+  }
+  return FEATURES[key].enabled;
+}
+
+export function getDevFeatureOverride(key: FeatureKey): boolean | undefined {
+  if (!isDevOverrideEnvironment()) return undefined;
+  return devFeatureOverrides[key];
+}
+
+export function setDevFeatureOverride(key: FeatureKey, enabled: boolean | undefined): void {
+  if (!isDevOverrideEnvironment()) return;
+  if (enabled === undefined) {
+    delete devFeatureOverrides[key];
+  } else {
+    devFeatureOverrides[key] = enabled;
+  }
+}
+
+export function clearDevFeatureOverrides(): void {
+  devFeatureOverrides = {};
+}
+
+export async function loadDevFeatureOverrides(db: ILocalDb = localDb): Promise<void> {
+  if (!isDevOverrideEnvironment()) return;
+  try {
+    const row = await db.getFirstAsync<{ value: string }>(
+      `SELECT value FROM local_app_settings WHERE key = ?`,
+      [KEY_DEV_V2_OVERRIDES],
+    );
+    if (row?.value) {
+      const parsed = JSON.parse(row.value) as Record<string, unknown>;
+      const next: Partial<Record<FeatureKey, boolean>> = {};
+      for (const key of Object.keys(FEATURES) as FeatureKey[]) {
+        if (typeof parsed[key] === 'boolean') {
+          next[key] = parsed[key];
+        }
+      }
+      devFeatureOverrides = next;
+    }
+  } catch {
+    // Graceful fallback if local_app_settings is not ready
+  }
+}
+
+export async function saveDevFeatureOverride(
+  key: FeatureKey,
+  enabled: boolean,
+  db: ILocalDb = localDb,
+): Promise<void> {
+  if (!isDevOverrideEnvironment()) return;
+  setDevFeatureOverride(key, enabled);
+  try {
+    await db.runAsync(
+      `INSERT OR REPLACE INTO local_app_settings (key, value, updated_at) VALUES (?, ?, ?)`,
+      [KEY_DEV_V2_OVERRIDES, JSON.stringify(devFeatureOverrides), new Date().toISOString()],
+    );
+  } catch {
+    // Keep in-memory override even if DB write fails in tests
+  }
+}
 
 export function isCloudRecurringFeature(key: FeatureKey): boolean {
   const cfg = FEATURES[key] as FeatureFlagConfig;
@@ -211,7 +298,7 @@ export class PermissiveEntitlementProvider implements EntitlementProvider {
   }
 
   isFeatureEnabled(key: FeatureKey): boolean {
-    return FEATURES[key].enabled && this.hasEntitlement(FEATURES[key].entitlement);
+    return isBaseFeatureEnabled(key) && this.hasEntitlement(FEATURES[key].entitlement);
   }
 }
 

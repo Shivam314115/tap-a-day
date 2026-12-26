@@ -417,6 +417,110 @@ async function aesGcmDecryptWithPassphrase(
   return aes256GcmPure('decrypt', key, iv, ciphertextWithTag, AAD_BYTES);
 }
 
+export async function generateRandomAes256KeyBytes(): Promise<Uint8Array> {
+  return await getRandomBytes(32);
+}
+
+/**
+ * Encrypts arbitrary binary bytes with a raw 256-bit AES-GCM key using WebCrypto
+ * primary or pure-TS FIPS-197/SP-800-38D fallback.
+ */
+export async function encryptBytesWithAes256Key(
+  plaintext: Uint8Array,
+  keyBytes: Uint8Array,
+  options: {
+    iv?: Uint8Array;
+    aad?: Uint8Array;
+    forcePureFallback?: boolean;
+  } = {},
+): Promise<{ ciphertext: Uint8Array; iv: Uint8Array; authTag: Uint8Array }> {
+  if (keyBytes.length !== 32) {
+    throw new Error('AES-256-GCM requires a 32-byte encryption key.');
+  }
+  const iv = options.iv ?? (await getRandomBytes(IV_LEN));
+  const aad = options.aad ?? AAD_BYTES;
+  const subtle = options.forcePureFallback ? null : getSubtleCrypto();
+
+  let combined: Uint8Array;
+  if (subtle) {
+    const aesKey = await subtle.importKey(
+      'raw',
+      toArrayBuffer(keyBytes),
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt'],
+    );
+    const encrypted = await subtle.encrypt(
+      {
+        name: 'AES-GCM',
+        iv: toArrayBuffer(iv),
+        additionalData: toArrayBuffer(aad),
+        tagLength: 128,
+      },
+      aesKey,
+      toArrayBuffer(plaintext),
+    );
+    combined = new Uint8Array(encrypted);
+  } else {
+    combined = aes256GcmPure('encrypt', keyBytes, iv, plaintext, aad);
+  }
+
+  return {
+    ciphertext: combined.slice(0, combined.length - TAG_LEN),
+    iv,
+    authTag: combined.slice(combined.length - TAG_LEN),
+  };
+}
+
+/**
+ * Decrypts AES-256-GCM ciphertext + 16-byte authentication tag with a raw 256-bit key.
+ */
+export async function decryptBytesWithAes256Key(
+  ciphertext: Uint8Array,
+  iv: Uint8Array,
+  authTag: Uint8Array,
+  keyBytes: Uint8Array,
+  options: {
+    aad?: Uint8Array;
+    forcePureFallback?: boolean;
+  } = {},
+): Promise<Uint8Array> {
+  if (keyBytes.length !== 32) {
+    throw new Error('AES-256-GCM requires a 32-byte decryption key.');
+  }
+  if (authTag.length !== TAG_LEN) {
+    throw new Error('Invalid AES-GCM authentication tag length.');
+  }
+  const aad = options.aad ?? AAD_BYTES;
+  const combined = new Uint8Array(ciphertext.length + TAG_LEN);
+  combined.set(ciphertext, 0);
+  combined.set(authTag, ciphertext.length);
+
+  const subtle = options.forcePureFallback ? null : getSubtleCrypto();
+  if (subtle) {
+    const aesKey = await subtle.importKey(
+      'raw',
+      toArrayBuffer(keyBytes),
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['decrypt'],
+    );
+    const decrypted = await subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: toArrayBuffer(iv),
+        additionalData: toArrayBuffer(aad),
+        tagLength: 128,
+      },
+      aesKey,
+      toArrayBuffer(combined),
+    );
+    return new Uint8Array(decrypted);
+  }
+
+  return aes256GcmPure('decrypt', keyBytes, iv, combined, aad);
+}
+
 export function isEncryptedBackupEnvelope(bytes: Uint8Array): boolean {
   if (bytes.length < HEADER_LEN + TAG_LEN) return false;
   for (let i = 0; i < ENCRYPTED_ENVELOPE_MAGIC.length; i++) {

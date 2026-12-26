@@ -43,6 +43,10 @@ import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
 import { isFeatureEnabled } from '@/src/config/features';
 import { isPaperSoundMuted, setPaperSoundMuted } from '@/src/features/capture';
 import { useTelemetryStore } from '@/src/features/diagnostics';
+import {
+  deleteAllFaceMatchData,
+  listFaceContacts,
+} from '@/src/features/faceMatch/faceMatchService';
 
 interface ReminderPreset {
   id: string;
@@ -87,6 +91,8 @@ export default function SettingsScreen() {
   const { hasDecoyPin, activeVault, setupDecoyPin, removeDecoyPin } = useAppLockStore();
   const { telemetryEnabled, setTelemetryEnabled } = useTelemetryStore();
   const cloudAccountEnabled = isFeatureEnabled('cloudAccount');
+  const faceMatchEnabled = isFeatureEnabled('onDeviceFaceMatch');
+  const [faceContactsCount, setFaceContactsCount] = useState(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -106,7 +112,11 @@ export default function SettingsScreen() {
       await loadPreferences(effectiveUserId);
       await loadSettings();
       const muted = await isPaperSoundMuted().catch(() => false);
-      if (isMounted) setPaperMuted(muted);
+      const faceList = await listFaceContacts().catch(() => []);
+      if (isMounted) {
+        setPaperMuted(muted);
+        setFaceContactsCount(faceList.length);
+      }
     }
     void loadData();
     return () => {
@@ -1085,6 +1095,40 @@ export default function SettingsScreen() {
 
           {/* Sign Out and Danger Zone */}
           <View style={styles.actionButtonsContainer}>
+            {(faceMatchEnabled || faceContactsCount > 0) && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Delete All Face-Match Data"
+                onPress={() => {
+                  void deleteAllFaceMatchData().then(({ deletedContacts }) => {
+                    setFaceContactsCount(0);
+                    Alert.alert(
+                      'Face-Match Data Deleted',
+                      `Removed ${deletedContacts} saved local face contact(s) and scan results.`,
+                    );
+                  });
+                }}
+                style={({ pressed }) => [
+                  styles.deleteButton,
+                  {
+                    backgroundColor: theme.colors.surface,
+                    borderColor: theme.colors.danger,
+                    borderRadius: theme.radii.sm,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.deleteButtonText,
+                    { color: theme.colors.danger, fontFamily: theme.fonts.uiBold },
+                  ]}
+                >
+                  Delete All Face-Match Data
+                </Text>
+              </Pressable>
+            )}
+
             {cloudAccountEnabled && (
               <SecondaryButton title="Sign Out" onPress={handleSignOut} />
             )}

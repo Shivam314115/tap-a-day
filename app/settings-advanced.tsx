@@ -25,7 +25,13 @@ import {
   LocalSlmSpec,
 } from '@/src/platform/localAi';
 import { voiceAsr } from '@/src/platform/voiceAsr';
-import { isFeatureEnabled } from '@/src/config/features';
+import {
+  getDevFeatureOverride,
+  isDevOverrideEnvironment,
+  isFeatureEnabled,
+  loadDevFeatureOverrides,
+  saveDevFeatureOverride,
+} from '@/src/config/features';
 import {
   DEFAULT_SCRAPBOOK_SERVICE_URL,
   getScrapbookServerConfig,
@@ -55,6 +61,9 @@ export default function SettingsAdvancedScreen() {
   const [devServerUrl, setDevServerUrl] = useState('');
   const [devServerToken, setDevServerToken] = useState('');
   const [devServerNotice, setDevServerNotice] = useState<string | null>(null);
+  const isDevMode = isDevOverrideEnvironment();
+  const [devSharedTrips, setDevSharedTrips] = useState(false);
+  const [devFaceMatch, setDevFaceMatch] = useState(false);
 
   const catalog = localAiManager.getCatalog();
   const localSlmEnabled = isFeatureEnabled('localSlm');
@@ -69,6 +78,11 @@ export default function SettingsAdvancedScreen() {
         voiceAsrSupported ? voiceAsr.isModelDownloaded() : Promise.resolve(false),
         getScrapbookServerConfig(),
       ]);
+      if (isDevMode) {
+        await loadDevFeatureOverrides();
+        setDevSharedTrips(Boolean(getDevFeatureOverride('sharedTripCapsules')));
+        setDevFaceMatch(Boolean(getDevFeatureOverride('onDeviceFaceMatch')));
+      }
       setDownloadedModels(list);
       setVoiceModelDownloaded(hasVoiceModel);
       setDevServerEnabled(serverCfg.useCustomServer);
@@ -80,7 +94,7 @@ export default function SettingsAdvancedScreen() {
     } catch {
       // Graceful fallback
     }
-  }, [localSlmEnabled, setSelectedModelId, voiceAsrSupported]);
+  }, [isDevMode, localSlmEnabled, setSelectedModelId, voiceAsrSupported]);
 
   useFocusEffect(
     useCallback(() => {
@@ -575,7 +589,7 @@ export default function SettingsAdvancedScreen() {
                     { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
                   ]}
                 >
-                  Developer / Self-Hosted Server
+                  Cloud Server (AI Magazine & Trip Relay)
                 </Text>
                 <Text
                   style={[
@@ -584,8 +598,8 @@ export default function SettingsAdvancedScreen() {
                   ]}
                 >
                   {DEFAULT_SCRAPBOOK_SERVICE_URL
-                    ? 'Override the managed Bespoke Magazine endpoint with a local or self-hosted FastAPI URL.'
-                    : 'Optionally point Bespoke Magazine PDF exports to a local or self-hosted FastAPI server.'}
+                    ? 'Override the default FastAPI backend URL for Bespoke Magazines and E2EE Shared Trips.'
+                    : 'Point Bespoke Magazine PDF exports and Shared Trips to your deployed FastAPI server.'}
                 </Text>
               </View>
               <Switch
@@ -675,7 +689,7 @@ export default function SettingsAdvancedScreen() {
                         useCustomServer: devServerEnabled,
                         customUrl: devServerUrl,
                         customToken: devServerToken,
-                      }).then(() => setDevServerNotice('Developer server settings saved locally.'))
+                      }).then(() => setDevServerNotice('Server settings saved locally.'))
                     }
                     style={[
                       styles.pillBtn,
@@ -690,6 +704,47 @@ export default function SettingsAdvancedScreen() {
                       Save Server
                     </Text>
                   </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Test server health endpoint"
+                    onPress={() => {
+                      const target = (devServerUrl || DEFAULT_SCRAPBOOK_SERVICE_URL || '').trim().replace(/\/+$/, '');
+                      if (!target) {
+                        setDevServerNotice('Enter a server URL first.');
+                        return;
+                      }
+                      setDevServerNotice(`Checking ${target}/health...`);
+                      void fetch(`${target}/health`)
+                        .then(async (res) => {
+                          if (!res.ok) {
+                            setDevServerNotice(`Server returned HTTP ${res.status}.`);
+                            return;
+                          }
+                          const data = (await res.json()) as {
+                            version?: string;
+                            dependencies?: { relay_ephemeral?: boolean; frontier_configured?: boolean };
+                            frontier_configured?: boolean;
+                          };
+                          const relayOk = data.dependencies?.relay_ephemeral ? 'Relay ready' : 'Relay missing';
+                          setDevServerNotice(`Connected (v${data.version || '1'}) · ${relayOk}`);
+                        })
+                        .catch((err: any) => {
+                          setDevServerNotice(`Offline: ${err?.message || 'Could not reach server'}`);
+                        });
+                    }}
+                    style={[
+                      styles.pillBtn,
+                      {
+                        borderColor: theme.colors.outline,
+                        backgroundColor: theme.colors.background,
+                        borderRadius: theme.radii.sm,
+                      },
+                    ]}
+                  >
+                    <Text style={{ color: theme.colors.onSurface, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
+                      Test Connection
+                    </Text>
+                  </Pressable>
                 </View>
                 {devServerNotice && (
                   <Text style={{ color: theme.colors.primary, fontFamily: theme.fonts.uiMedium, fontSize: 12 }}>
@@ -699,6 +754,103 @@ export default function SettingsAdvancedScreen() {
               </View>
             )}
           </PaperSurface>
+
+          {isDevMode && (
+            <PaperSurface style={styles.sectionCard}>
+              <Text
+                style={[
+                  styles.sectionTitle,
+                  { color: theme.colors.onSurface, fontFamily: theme.fonts.uiBold },
+                ]}
+              >
+                Developer · v2 Multiplayer Overrides (__DEV__ Only)
+              </Text>
+              <Text
+                style={[
+                  styles.sectionSubline,
+                  { color: theme.colors.onSurfaceMuted, fontFamily: theme.fonts.ui },
+                ]}
+              >
+                Temporarily unlock gated v2 features in local development builds. Hidden and disabled in tester and release APKs/AABs.
+              </Text>
+
+              <View style={styles.rowBetween}>
+                <View style={styles.flexText}>
+                  <Text
+                    style={{
+                      color: theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiSemiBold,
+                      fontSize: 14,
+                    }}
+                  >
+                    Shared Trip Capsules (v2)
+                  </Text>
+                  <Text
+                    style={{
+                      color: theme.colors.onSurfaceMuted,
+                      fontFamily: theme.fonts.ui,
+                      fontSize: 12,
+                    }}
+                  >
+                    QR-joined E2EE groups and shared trip magazine export
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="Developer toggle Shared Trip Capsules"
+                  value={devSharedTrips}
+                  onValueChange={(v) => {
+                    haptics.selection();
+                    setDevSharedTrips(v);
+                    void saveDevFeatureOverride('sharedTripCapsules', v);
+                  }}
+                  trackColor={{
+                    false: theme.colors.surfaceVariant,
+                    true: theme.colors.primary,
+                  }}
+                  thumbColor={theme.colors.surface}
+                />
+              </View>
+
+              <PaperDivider />
+
+              <View style={styles.rowBetween}>
+                <View style={styles.flexText}>
+                  <Text
+                    style={{
+                      color: theme.colors.onSurface,
+                      fontFamily: theme.fonts.uiSemiBold,
+                      fontSize: 14,
+                    }}
+                  >
+                    On-Device Face Matching (v2)
+                  </Text>
+                  <Text
+                    style={{
+                      color: theme.colors.onSurfaceMuted,
+                      fontFamily: theme.fonts.ui,
+                      fontSize: 12,
+                    }}
+                  >
+                    QR face-embedding contact exchange and local-only photo matching
+                  </Text>
+                </View>
+                <Switch
+                  accessibilityLabel="Developer toggle On-Device Face Matching"
+                  value={devFaceMatch}
+                  onValueChange={(v) => {
+                    haptics.selection();
+                    setDevFaceMatch(v);
+                    void saveDevFeatureOverride('onDeviceFaceMatch', v);
+                  }}
+                  trackColor={{
+                    false: theme.colors.surfaceVariant,
+                    true: theme.colors.primary,
+                  }}
+                  thumbColor={theme.colors.surface}
+                />
+              </View>
+            </PaperSurface>
+          )}
         </ScrollView>
       </SafeAreaView>
     </NotebookBackground>

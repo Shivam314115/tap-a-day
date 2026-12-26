@@ -22,7 +22,8 @@ describe('Local SQLite Migrations & Video/Media Schema (M001–M008)', () => {
     expect(applied.some((m) => m.name === '012_capture_and_packs')).toBe(true);
     expect(applied.some((m) => m.name === '013_color_cache')).toBe(true);
     expect(applied.some((m) => m.name === '014_search_indexes_and_task_fts')).toBe(true);
-    expect(applied[applied.length - 1].name).toBe('015_background_job_queue');
+    expect(applied.some((m) => m.name === '015_background_job_queue')).toBe(true);
+    expect(applied[applied.length - 1].name).toBe('016_shared_trips_and_face_contacts');
 
     const repo = new LocalMemoryRepository(db);
     const now = new Date().toISOString();

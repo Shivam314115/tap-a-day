@@ -1,12 +1,11 @@
-from collections import defaultdict, deque
+import asyncio
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+from contextlib import asynccontextmanager, suppress
 import importlib.util
 import io
 import logging
 import os
-import threading
-import time
-from typing import Deque, Dict, Optional
+from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -20,38 +19,14 @@ from app.pipeline.art_director import (
     render_bespoke_magazine_html,
 )
 from app.pipeline.pdf_renderer import render_html_to_pdf_bytes
+from app.rate_limit import SlidingWindowRateLimiter
+from app.relay import relay_store, router as relay_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("scrapbook.main")
 
 SERVICE_VERSION = "2.0.0"
 DEFAULT_MAX_PAYLOAD_BYTES = 25 * 1024 * 1024  # 25 MB
-
-
-class SlidingWindowRateLimiter:
-    """Thread-safe in-memory per-IP / per-token sliding-window rate limiter."""
-
-    def __init__(self) -> None:
-        self._lock = threading.Lock()
-        self._buckets: Dict[str, Deque[float]] = defaultdict(deque)
-
-    def clear(self) -> None:
-        with self._lock:
-            self._buckets.clear()
-
-    def check(self, key: str, max_requests: int, window_sec: float) -> tuple[bool, int]:
-        now = time.monotonic()
-        cutoff = now - window_sec
-        with self._lock:
-            bucket = self._buckets[key]
-            while bucket and bucket[0] <= cutoff:
-                bucket.popleft()
-            if len(bucket) >= max_requests:
-                retry_after = max(1, int(window_sec - (now - bucket[0])) + 1)
-                return False, retry_after
-            bucket.append(now)
-            return True, 0
-
 
 rate_limiter = SlidingWindowRateLimiter()
 render_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="scrapbook-render")
@@ -121,12 +96,34 @@ class MaxPayloadSizeMiddleware:
         await self.app(scope, replay_receive, send)
 
 
+async def _relay_sweeper_loop() -> None:
+    interval = max(0.5, float(os.getenv("RELAY_SWEEPER_INTERVAL_SEC", "30")))
+    while True:
+        await asyncio.sleep(interval)
+        purged = relay_store.purge_expired()
+        if purged > 0:
+            logger.info("Relay background sweeper purged %d expired items/groups", purged)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    sweeper_task = asyncio.create_task(_relay_sweeper_loop())
+    try:
+        yield
+    finally:
+        sweeper_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await sweeper_task
+
+
 app = FastAPI(
     title="Tap a Day — Bespoke Scrapbook Service",
     version=SERVICE_VERSION,
-    description="Stateless FastAPI + Gemini + WeasyPrint pipeline for collection magazines.",
+    description="Stateless FastAPI + Gemini + WeasyPrint pipeline & zero-knowledge ephemeral relay.",
+    lifespan=lifespan,
 )
 app.add_middleware(MaxPayloadSizeMiddleware)
+app.include_router(relay_router)
 
 
 def _check_dependency(module_name: str) -> bool:
@@ -146,6 +143,7 @@ def health():
             "weasyprint": weasy_ready,
             "google_genai": genai_ready,
             "in_memory_only": True,
+            "relay_ephemeral": True,
         },
         "limits": {
             "max_payload_bytes": int(os.getenv("MAX_PAYLOAD_BYTES", str(DEFAULT_MAX_PAYLOAD_BYTES))),

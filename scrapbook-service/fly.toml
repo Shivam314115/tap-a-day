@@ -1,0 +1,41 @@
+# fly.toml app configuration file generated for tapaday-scrapbook on 2026-12-26T15:32:49+05:30
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'tapaday-scrapbook'
+primary_region = 'sin'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  MAX_PAYLOAD_BYTES = '26214400'
+  MAX_RELAY_BLOB_BYTES = '10485760'
+  PORT = '8080'
+  RATE_LIMIT_MAX_REQUESTS = '12'
+  RELAY_DB_PATH = '/data/tapaday_relay.db'
+  RELAY_RATE_LIMIT_MAX_REQUESTS = '60'
+
+[[mounts]]
+  source = 'tapaday_relay_data'
+  destination = '/data'
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+  [[http_service.checks]]
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '10s'
+    method = 'GET'
+    path = '/health'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '1gb'

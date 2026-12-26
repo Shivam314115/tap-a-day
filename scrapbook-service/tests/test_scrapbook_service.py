@@ -69,6 +69,7 @@ def test_health_endpoint():
     assert body["version"] == SERVICE_VERSION
     assert body["dependencies"]["weasyprint"] is True
     assert body["dependencies"]["in_memory_only"] is True
+    assert body["dependencies"]["relay_ephemeral"] is True
     assert body["limits"]["max_payload_bytes"] >= 1024
 
 

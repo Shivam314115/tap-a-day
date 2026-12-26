@@ -1,12 +1,14 @@
 import { ILocalDb, localDb } from '@/src/platform/localDb';
 import { crypto } from '@/src/platform/crypto';
+import { isFeatureEnabled } from '@/src/config/features';
 
 export type BackgroundJobType =
   | 'ocr'
   | 'transcription'
   | 'color_extraction'
   | 'thumbnail'
-  | 'fts_reindex';
+  | 'fts_reindex'
+  | 'face_match';
 
 export type BackgroundJobStatus = 'pending' | 'processing' | 'done' | 'failed';
 
@@ -82,6 +84,22 @@ export class BackgroundJobQueue {
     payload?: Record<string, unknown>;
     maxAttempts?: number;
   }): Promise<BackgroundJobRecord> {
+    if (input.jobType === 'face_match' && !isFeatureEnabled('onDeviceFaceMatch')) {
+      const now = new Date().toISOString();
+      return {
+        id: 'skipped_face_match',
+        job_type: 'face_match',
+        entity_id: input.entityId,
+        payload_json: null,
+        status: 'done',
+        attempts: 0,
+        max_attempts: 0,
+        error_message: 'Skipped: onDeviceFaceMatch disabled',
+        created_at: now,
+        updated_at: now,
+      };
+    }
+
     const existing = await this.db.getAllAsync<BackgroundJobRecord>(
       `SELECT * FROM local_background_jobs WHERE job_type = ? AND entity_id = ?`,
       [input.jobType, input.entityId],
@@ -206,6 +224,14 @@ export class BackgroundJobQueue {
         );
         const job = pending[0];
         if (!job) break;
+
+        if (job.job_type === 'face_match' && !isFeatureEnabled('onDeviceFaceMatch')) {
+          await this.db.runAsync(
+            `UPDATE local_background_jobs SET status = ?, error_message = ?, updated_at = ? WHERE id = ?`,
+            ['done', 'Skipped: onDeviceFaceMatch disabled', new Date().toISOString(), job.id],
+          );
+          continue;
+        }
 
         const handler = this.handlers.get(job.job_type);
         if (!handler) {

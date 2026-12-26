@@ -5,6 +5,8 @@ import { generatePhotoThumbnail } from '@/src/features/media/localMediaManager';
 import { voiceAsr } from '@/src/platform/voiceAsr';
 import { colorCacheRepository } from '@/src/features/exports/yearColorsAndPdf';
 import { rebuildFtsIndex, syncMemoryFts } from '@/src/features/insights/ftsIndex';
+import { isFeatureEnabled } from '@/src/config/features';
+import { scanPhotosForFaceContacts } from '@/src/features/faceMatch/faceMatchService';
 
 let registered = false;
 
@@ -64,5 +66,14 @@ export function registerDefaultBackgroundJobs(): void {
     } else {
       await syncMemoryFts(localMemoryRepository.getDatabase(), job.entity_id);
     }
+  });
+
+  backgroundJobQueue.registerHandler('face_match', async (_job, payload) => {
+    if (!isFeatureEnabled('onDeviceFaceMatch')) return;
+    await scanPhotosForFaceContacts({
+      contactId: typeof payload?.contactId === 'string' ? payload.contactId : undefined,
+      startDate: typeof payload?.startDate === 'string' ? payload.startDate : undefined,
+      endDate: typeof payload?.endDate === 'string' ? payload.endDate : undefined,
+    });
   });
 }

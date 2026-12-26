@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: tap-a-day-service
+    runtime: docker
+    dockerfilePath: ./scrapbook-service/Dockerfile
+    dockerContext: ./scrapbook-service
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SCRAPBOOK_API_TOKEN
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: RELAY_DB_PATH
+        value: /tmp/tapaday_relay.db

@@ -11,3 +11,4 @@ export * from './network';
 export * from './deviceCapabilities';
 export * from './ocr';
 export * from './localAi';
+export * from './faceMatch';

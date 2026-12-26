@@ -23,6 +23,10 @@ jest.mock('expo-router', () => ({
 
 describe('PhotosScreen (T5.1 & T5.3)', () => {
   beforeEach(() => {
+    jest.useFakeTimers({
+      doNotFake: ['setTimeout', 'setInterval', 'setImmediate', 'nextTick', 'queueMicrotask'],
+    });
+    jest.setSystemTime(new Date('2026-11-25T12:00:00Z'));
     jest.clearAllMocks();
     mockParams.date = '2026-11-22';
 
@@ -37,8 +41,9 @@ describe('PhotosScreen (T5.1 & T5.3)', () => {
     });
   });
 
-  afterEach(() => {
-    cleanup();
+  afterEach(async () => {
+    await cleanup();
+    jest.useRealTimers();
   });
 
   it('renders photo capture options (Camera & Library)', async () => {

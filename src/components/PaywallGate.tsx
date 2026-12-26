@@ -6,6 +6,7 @@ import {
   FeatureEntitlement,
   FeatureKey,
   FEATURES,
+  isBaseFeatureEnabled,
   isFeatureEnabled,
 } from '@/src/config/features';
 import { useEntitlementStore } from '@/src/features/billing';
@@ -37,7 +38,7 @@ export function PaywallGate({
   // Subscribe to tier changes so gates unlock immediately after purchase/restore
   useEntitlementStore((s) => s.activeTier);
 
-  const featureDisabledByFlag = Boolean(feature && !FEATURES[feature].enabled);
+  const featureDisabledByFlag = Boolean(feature && !isBaseFeatureEnabled(feature));
   if (featureDisabledByFlag) {
     return <>{fallback ?? null}</>;
   }

@@ -2,6 +2,35 @@
 
 This log separates features already present in the inspected worktree from proposed work. It is not a release history; dates identify documentation snapshots, not store releases.
 
+## 2026-12-26 — Shared Trips Production Relay, UI Polish & Standalone Release
+- **SQLite-Backed Ephemeral Relay (`scrapbook-service/app/relay.py`, `fly.toml`, `render.yaml`):** Upgraded `EphemeralRelayStore` to WAL-mode SQLite persistence (`RELAY_DB_PATH`), added live member roster endpoint `GET /v1/relay/groups/{group_id}`, added optional `SCRAPBOOK_API_TOKEN` Bearer verification, and added `scrapbook-service/fly.toml` + root `render.yaml` deployment manifests (`21/21` pytest passing).
+- **Mobile Shared Trips Enablement & UI Polish (`src/config/features.ts`, `sharedTripsService.ts`, `app/shared-trips.tsx`, `app/settings-advanced.tsx`):** Enabled `sharedTripCapsules: true` while keeping `onDeviceFaceMatch: false`; added Bearer auth headers, live remote member badges, expiry label, `Leave Trip` action, server settings gear shortcut, and **Test Connection** (`/health`) verification button in Settings > Advanced.
+
+## 2026-12-26 — v2 Multiplayer Phase 5: Tester-Build Isolation Audit
+- **Default Release Flags Verified (`src/config/features.ts`):** Confirmed `FEATURES.sharedTripCapsules.enabled === false` (`entitlement: 'free'`) and `FEATURES.onDeviceFaceMatch.enabled === false` (`entitlement: 'plus'`).
+- **Isolation Audit Suite (`src/config/__tests__/v2IsolationAudit.test.tsx`):** Added Jest tests verifying zero Shared Trip or Face Match UI elements render on `app/(tabs)/home.tsx`, `app/(tabs)/settings.tsx` (Shelf), or `app/collections.tsx` when disabled, and confirming `BackgroundJobQueue` skips both newly enqueued and pre-existing `'face_match'` jobs without invoking face scanning handlers.
+
+## 2026-12-26 — v2 Multiplayer Phase 4: Opt-In On-Device Face Matching
+- **Service & QR Face-ID Exchange (`src/features/faceMatch/faceMatchService.ts`):** Added `tapaday://face?n=<name>&v=<quantized_embedding>` QR generation/parsing (`quantizeEmbedding`, `buildFaceIdQrUri`, `parseFaceIdQrUri`), explicit opt-in consent gating (`hasFaceMatchConsent`, `grantFaceMatchConsent`), on-device photo matching with sealed-capsule exclusion (`scanPhotosForFaceContacts`, default threshold `0.65`), explicit relay send confirmation (`sendMatchedPhotosToTrip`), and 1-tap full wipe (`deleteAllFaceMatchData`).
+- **Background Queue & Registration (`src/features/background/backgroundJobQueue.ts`, `src/features/background/registerDefaultJobs.ts`):** Added `'face_match'` background job type strictly gated by `isFeatureEnabled('onDeviceFaceMatch')` at both enqueue and worker execution time so tester builds never run background face scans.
+- **Screen & Settings Controls (`app/face-match.tsx`, `app/(tabs)/settings.tsx`, `app/settings-detail.tsx`):** Added Paper & Ink `FaceMatchScreen` (consent card, QR exchange, reviewable photo hit tray with explicit `"Send via Ephemeral Relay"`, and `"Delete All Face-Match Data"`) behind `FEATURES.onDeviceFaceMatch` (`enabled: false` by default), plus Settings `"Delete All Face-Match Data"` button.
+- **Tests:** Added unit and screen tests in `src/features/faceMatch/__tests__/faceMatchService.test.tsx`.
+
+## 2026-12-26 — v2 Multiplayer Phase 3: Shared Trip Capsules (QR E2EE Sync & Shared Magazine)
+
+- **On-Device E2EE Crypto (`src/features/sharedTrips/tripCrypto.ts`, `src/features/backup/encryptedZipCrypto.ts`):** Extracted shared 256-bit AES-GCM raw-key encryption/decryption helpers (`encryptBytesWithAes256Key`, `decryptBytesWithAes256Key`) and stored per-group keys strictly in `expo-secure-store` (`tapaday_trip_key_<groupId>`), never writing raw keys to SQLite or relay requests.
+- **QR Invite, E2EE Relay Sync & Shared Trip Magazine (`sharedTripsService.ts`, `QrCodeSvg.tsx`, `app/shared-trips.tsx`, `collectionScrapbookService.ts`):** Built pure-JS vector QR rendering (`toqr` + `react-native-svg`), `tapaday://trip?g=...&s=...#k=...` deep-link invite parsing, encrypted upload/download/ACK relay sync saving decrypted photos into `tapaday_media/shared/`, and **Create Shared Trip Magazine** feeding collaborative trip photos into the bespoke magazine pipeline. Gated all UI/deep-link entry points strictly behind `isFeatureEnabled('sharedTripCapsules')`.
+
+## 2026-12-26 — v2 Multiplayer Phase 2: Ephemeral E2EE Relay Backend
+
+- **Zero-Knowledge Relay (`scrapbook-service/app/relay.py`, `rate_limit.py`, `main.py`):** Mounted `/v1/relay` router in FastAPI supporting ephemeral group creation (`/groups`, 7-day hard TTL cap), QR peer join (`/groups/{id}/join`, capped at 20 members), opaque ciphertext uploads (`/groups/{id}/upload`, 10 MB blob cap with IV + auth-tag metadata and zero encryption keys stored), pending queue polling (`/groups/{id}/pending`), octet-stream downloads (`/items/{transfer_id}`), and per-member acknowledgements (`/items/{transfer_id}/ack`) that immediately purge blobs from memory once all recipients ACK. Added an `asyncio` background sweeper loop purging expired groups/items cleanly alongside per-IP rate limiting and expanded `test_relay.py` coverage.
+
+## 2026-12-26 — v2 Multiplayer Phase 1: Feature Flags, Migration 016 & FaceMatch Capability Stub
+
+- **Feature Flags & `__DEV__` Overrides (`src/config/features.ts`, `src/features/billing/revenueCatEntitlements.ts`, `app/settings-advanced.tsx`, `app/_layout.tsx`):** Added `sharedTripCapsules` (`enabled: false`, `entitlement: 'free'`) and `onDeviceFaceMatch` (`enabled: false`, `entitlement: 'plus'`) keeping tester/release builds strictly isolated. Added `__DEV__`-only developer switches persisted in `local_app_settings` (`dev_v2_feature_overrides_v1`) and honored in both `PermissiveEntitlementProvider` and `RevenueCatEntitlementProvider` without mutating static `FEATURES` defaults.
+- **SQLite Migration `016_shared_trips_and_face_contacts` (`src/platform/localDb/migrations.ts`):** Added non-destructive tables `local_shared_groups` (`symmetric_key_ref`), `local_shared_group_members`, `local_shared_transfers`, and `local_face_contacts` plus supporting indexes while leaving `001`–`015` untouched.
+- **Zero-Bloat Capability Stub (`src/platform/faceMatch/index.ts`, `src/platform/index.ts`, `docs/NATIVE_REQUIREMENTS.md`):** Added `FaceMatchProvider`, pure-TS L2 normalization + cosine similarity helpers, and `NoopFaceMatchProvider` fallback so builds compile cleanly with zero extra native dependencies.
+
 ## 2026-12-22 — Bespoke Collection Magazine v2 Pipeline & Mobile Studio (Phases 1–3)
 
 - **Backend Typography, Dedup, Contrast & Vision Upgrades (`scrapbook-service/`):**

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AppState, AppStateStatus } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
@@ -14,7 +14,10 @@ import { isCloudSyncEnabled } from '@/src/features/sync/cloudSyncConfig';
 import { runLocalMigrations } from '@/src/platform/localDb/migrations';
 import { initializeLocalSlmBridge } from '@/src/platform/localAi/llamaBridge';
 import { useAiSettingsStore } from '@/src/features/aiActions/aiSettingsStore';
-import { isFeatureEnabled } from '@/src/config/features';
+import {
+  isFeatureEnabled,
+  loadDevFeatureOverrides,
+} from '@/src/config/features';
 import { activateEntitlementSystem } from '@/src/features/billing';
 import { initializePrivacyDiagnostics } from '@/src/features/diagnostics';
 import {
@@ -33,6 +36,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {
 
 export default function RootLayout() {
   const { fontsLoaded, fontError } = useAppFonts();
+  const router = useRouter();
   const [dbReady, setDbReady] = useState(false);
   const [dbError, setDbError] = useState<string | null>(null);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -62,6 +66,9 @@ export default function RootLayout() {
       try {
         await runLocalMigrations();
         await useAiSettingsStore.getState().loadSettings();
+        if (typeof __DEV__ !== 'undefined' && __DEV__) {
+          await loadDevFeatureOverrides();
+        }
         if (mounted) {
           setDbError(null);
           setDbReady(true);
@@ -125,6 +132,22 @@ export default function RootLayout() {
       linkSub.remove();
     };
   }, []);
+
+  useEffect(() => {
+    if (!dbReady || !isFeatureEnabled('sharedTripCapsules')) return;
+
+    const handleTripDeepLink = (url: string | null | undefined) => {
+      if (url && url.toLowerCase().startsWith('tapaday://trip')) {
+        router.push({ pathname: '/shared-trips' as any, params: { invite: url } });
+      }
+    };
+
+    const sub = Linking.addEventListener('url', (event) => handleTripDeepLink(event.url));
+    void Linking.getInitialURL().then(handleTripDeepLink);
+    return () => {
+      sub.remove();
+    };
+  }, [dbReady, router]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {

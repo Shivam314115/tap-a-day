@@ -360,10 +360,10 @@ export async function assembleCollectionScrapbookPayload(
   };
 }
 
-async function resolveScrapbookEndpoint(options: {
+export async function resolveScrapbookEndpoint(options: {
   serviceUrl?: string;
   apiToken?: string;
-}): Promise<{ serviceUrl: string; apiToken: string }> {
+} = {}): Promise<{ serviceUrl: string; apiToken: string }> {
   const devConfig = options.serviceUrl === undefined ? await getScrapbookServerConfig() : null;
   const rawUrl =
     options.serviceUrl !== undefined
@@ -568,6 +568,58 @@ export async function renderCollectionScrapbook(
   };
 }
 
+export async function generateAndShareScrapbookFromPayload(
+  payload: BespokeScrapbookPayload,
+  options: {
+    serviceUrl?: string;
+    apiToken?: string;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+    onStage?: (stage: ScrapbookGenerationStage) => void;
+  } = {},
+): Promise<{
+  uri: string;
+  engine: 'cloud_frontier';
+  memoryCount: number;
+  photoCount: number;
+}> {
+  const { serviceUrl, apiToken } = await resolveScrapbookEndpoint(options);
+  if (!serviceUrl) {
+    throw new Error(
+      'Bespoke Magazine service is currently unavailable. Try again later, or use Export Studio for offline A5 Memory Book PDFs.',
+    );
+  }
+  const slug = buildCollectionSlug(payload.collection_name);
+
+  options.onStage?.('designing');
+  const response = await postToScrapbookService(
+    `${serviceUrl}/v1/scrapbook/generate`,
+    payload,
+    apiToken,
+    { timeoutMs: options.timeoutMs, signal: options.signal },
+  );
+
+  options.onStage?.('rendering');
+  const buffer = await response.arrayBuffer();
+  const pdfBytes = new Uint8Array(buffer);
+  if (pdfBytes.length === 0) {
+    throw new Error('Scrapbook service returned an empty PDF.');
+  }
+
+  const uri = await shareBinaryExportFile(
+    `${slug}_bespoke_magazine.pdf`,
+    pdfBytes,
+    'application/pdf',
+  );
+  options.onStage?.('ready');
+  return {
+    uri,
+    engine: 'cloud_frontier',
+    memoryCount: payload.memories.length,
+    photoCount: payload.photos.length,
+  };
+}
+
 export async function generateAndShareCollectionScrapbook(
   collectionId: string,
   options: {
@@ -599,37 +651,11 @@ export async function generateAndShareCollectionScrapbook(
     throw new Error('This collection has no unsealed memories yet.');
   }
 
-  const { serviceUrl, apiToken } = await resolveScrapbookEndpoint(options);
+  const { serviceUrl } = await resolveScrapbookEndpoint(options);
   const slug = buildCollectionSlug(payload.collection_name);
 
   if (serviceUrl) {
-    options.onStage?.('designing');
-    const response = await postToScrapbookService(
-      `${serviceUrl}/v1/scrapbook/generate`,
-      payload,
-      apiToken,
-      { timeoutMs: options.timeoutMs, signal: options.signal },
-    );
-
-    options.onStage?.('rendering');
-    const buffer = await response.arrayBuffer();
-    const pdfBytes = new Uint8Array(buffer);
-    if (pdfBytes.length === 0) {
-      throw new Error('Scrapbook service returned an empty PDF.');
-    }
-
-    const uri = await shareBinaryExportFile(
-      `${slug}_bespoke_magazine.pdf`,
-      pdfBytes,
-      'application/pdf',
-    );
-    options.onStage?.('ready');
-    return {
-      uri,
-      engine: 'cloud_frontier',
-      memoryCount: payload.memories.length,
-      photoCount: payload.photos.length,
-    };
+    return await generateAndShareScrapbookFromPayload(payload, options);
   }
 
   if (!options.allowLocalFallback) {

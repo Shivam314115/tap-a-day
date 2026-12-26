@@ -21,5 +21,6 @@ expo-env.d.ts
 
 scrapbook-service/.venv/
 scrapbook-service/.env
-scrapbook-service/__pycache__/
+**/__pycache__/
+*.pyc
 scrapbook-service/.pytest_cache/
